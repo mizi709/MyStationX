@@ -1,0 +1,45 @@
+--------- beginning of main
+--------- beginning of system
+12-14 02:11:07.385  3208  3208 I QA5     : Home 60
+12-14 02:11:07.725  3208  3208 I QA5     : TV 18
+12-14 02:11:08.173  3208  3208 I QA5     : Prayer 14/12/2026  •  PLS01 Fajr   06:06
+12-14 02:11:10.924  3208  3208 I QA5     : browser home 3
+12-14 02:11:10.924  3208  3208 I QA5     : browser radio 60
+12-14 02:11:10.924  3208  3208 I QA5     : browser fav 0
+12-14 02:11:10.924  3208  3208 I QA5     : browser recent 0
+12-14 02:11:15.758  3208  3208 I QA5     : browser recent 0
+12-14 02:11:16.877  3208  3208 I QA5     : Radio Connecting… 0
+12-14 02:11:18.699  3208  3208 I QA5     : Radio Connecting… 0
+12-14 02:11:20.504  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 0
+12-14 02:11:22.359  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 1207
+12-14 02:11:24.169  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 2793
+12-14 02:11:25.973  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 3850
+12-14 02:11:27.781  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 5265
+12-14 02:11:29.585  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 6537
+12-14 02:11:31.389  3208  3208 I QA5     : Radio LIVE  ·  22.05 kHz 7643
+12-14 02:11:31.517  3208  3208 I QA5     : paused true
+12-14 02:11:31.763  3208  3208 I QA5     : stopped true
+12-14 02:11:39.256  3208  3208 I SONA    : First frame platform
+12-14 02:11:39.511  3208  3208 I QA5     : HLS 96 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:40.772  3208  3208 I QA5     : HLS 513 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:42.032  3208  3208 I QA5     : HLS 684 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:43.291  3208  3208 I QA5     : HLS 1196 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:44.572  3208  3208 I QA5     : HLS 1537 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:45.833  3208  3208 I QA5     : HLS 1815 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:47.093  3208  3208 I QA5     : HLS 1985 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:48.374  3208  3208 I QA5     : HLS 2327 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:49.630  3208  3208 I QA5     : HLS 2759 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:50.954  3208  3208 I QA5     : HLS 2967 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:52.258  3208  3208 I QA5     : HLS 3223 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:53.520  3208  3208 I QA5     : HLS 3543 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:54.793  3208  3208 I QA5     : HLS 4055 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:56.049  3208  3208 I QA5     : HLS 4140 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:58.451  3208  3208 I QA5     : HLS 4902 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:11:59.719  3208  3208 I QA5     : HLS 5399 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:00.976  3208  3208 I QA5     : HLS 5740 3 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:02.233  3208  3208 I QA5     : HLS 6039 4 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:03.496  3208  3208 I QA5     : HLS 6039 4 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:04.749  3208  3208 I QA5     : HLS 6039 4 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:06.031  3208  3208 I QA5     : HLS 6039 4 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:07.288  3208  3208 I QA5     : HLS 6039 4 Format(0, null, null, video/avc, avc1.4D4015, -1, null, [426, 240, -1.0, ColorInfo(BT709, Limited range, SDR SMPTE 170M, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+12-14 02:12:07.290  3208  3227 I QA5     : END
