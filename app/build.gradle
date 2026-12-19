@@ -7,10 +7,16 @@ android {
         applicationId "my.sonar.raya.direct"
         minSdk 21
         targetSdk 35
-        versionCode 6
-        versionName "0.6.0"
+        versionCode 7
+        versionName "0.6.1"
+        manifestPlaceholders = [appLabel: "MyStationX"]
     }
-    buildTypes { debug { applicationIdSuffix ".test" } }
+    buildTypes {
+        debug {
+            applicationIdSuffix ".test.watchdog"
+            manifestPlaceholders = [appLabel: "MyStationX Radio Fix"]
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
