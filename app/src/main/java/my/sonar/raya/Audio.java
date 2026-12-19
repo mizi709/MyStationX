@@ -25,7 +25,6 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     Item item;
     MediaSession session;
     Handler h=new Handler(Looper.getMainLooper());
-    int retry;
     boolean desired,recovering;
     long since;
     int dry,reconnects,buffering;
@@ -38,19 +37,23 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
             "   •   Buffer  "+(p.getTotalBufferedDuration()/1000)+" s";
     }
     final RadioHealth health=new RadioHealth();
+    RadioHealth.Mode healthMode(){
+        return RadioHealth.mode(desired,p.getPlayWhenReady(),
+            p.getPlaybackSuppressionReason()!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,p.isPlaying());
+    }
     final Runnable monitor=new Runnable(){
         public void run(){
             if(!desired||recovering||item==null||live!=Audio.this)return;
-            if(health.tick(SystemClock.elapsedRealtime(),p.getCurrentPosition(),p.isPlaying())){
+            if(health.tick(SystemClock.elapsedRealtime(),p.getCurrentPosition(),healthMode())){
                 fail();return;
             }
             h.postDelayed(this,5000);
         }
     };
-    void monitorStart(){h.removeCallbacks(monitor);if(desired)h.postDelayed(monitor,5000);}
+    void monitorStart(){h.removeCallbacks(monitor);if(desired&&!recovering)h.post(monitor);}
     boolean requested(){return desired&&item!=null;}
     void end(){
-        desired=recovering=false;item=null;queue.clear();track=program=error="";
+        version++;desired=recovering=false;health.interrupt();item=null;queue.clear();track=program=error="";
         h.removeCallbacksAndMessages(null);guideTimer.removeCallbacksAndMessages(null);
         tone.close();p.stop();p.clearMediaItems();session.setMetadata(null);
         idle();
@@ -105,7 +108,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         drive(all,CarRadio.match(all,q,getSharedPreferences("sona",0).getString("lastRadio","")));
     }
     final List<String> links=new ArrayList<>();
-    String stream;int version;
+    String stream;int version,recoveryVersion;
     void discover(Item x,boolean force){
         int ticket=version;
         io.execute(()->{
@@ -118,7 +121,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void select(Item x){
         version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
         stream=links.get(0);discover(x,false);
-        since=SystemClock.elapsedRealtime();dry=reconnects=buffering=0;health.reset();desired=true;recovering=false;item=x;idx=queue.indexOf(x);track=program="";retry=0;error="";
+        since=SystemClock.elapsedRealtime();dry=reconnects=buffering=0;health.reset();desired=true;recovering=false;item=x;idx=queue.indexOf(x);track=program="";error="";
         startForeground(9,note());artwork=null;metadata();prepare();
         if(x.img.startsWith("local:"))images.execute(()->{
             try(java.io.InputStream src=getAssets().open(x.img.substring(6))){
@@ -142,8 +145,6 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void skip(int d){if(queue.size()>1)select(queue.get((idx+d+queue.size())%queue.size()));}
     final Handler guideTimer=new Handler(Looper.getMainLooper());
-    final Runnable watch=()->{if(p.getPlaybackState()==Player.STATE_BUFFERING&&p.getPlayWhenReady()){fail();}};
-    void arm(){h.removeCallbacks(watch);if(p.getPlaybackState()==Player.STATE_BUFFERING&&p.getPlayWhenReady())h.postDelayed(watch,28000);}
     
     public void onCreate(){
         super.onCreate();live=this;initLang(this);
@@ -152,7 +153,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         p=new ExoPlayer.Builder(this).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(24000,55000,1800,5500).build()).build();
         p.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener(){
             public void onAudioUnderrun(EventTime time,int size,long duration,long elapsed){
-                if(item!=null&&desired&&!recovering){dry++;health.underrun(SystemClock.elapsedRealtime());}
+                if(item!=null&&!recovering&&healthMode()!=RadioHealth.Mode.INACTIVE){dry++;health.underrun(SystemClock.elapsedRealtime());}
             }
         });
         p.setWakeMode(getApplicationContext().getSystemService(WIFI_SERVICE)==null?C.WAKE_MODE_LOCAL:C.WAKE_MODE_NETWORK);p.setHandleAudioBecomingNoisy(true);
@@ -176,22 +177,26 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void pause(){
         if(item==null)return;
-        desired=recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
+        version++;desired=recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         p.pause();p.stop();changed();
     }
-    void resume(){if(item==null||desired)return;desired=true;health.reset();discover(item,false);
-        retry=0;prepare();}
+    void resume(){if(item==null||desired)return;version++;desired=true;health.reset();discover(item,false);prepare();}
     void toggle(){if(requested())pause();else resume();}
     void prepare(){
         if(!desired||item==null||live!=this)return;
-        recovering=false;error="";h.removeCallbacksAndMessages(null);
+        recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if(stream.contains(".m3u8")){
             media.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
                 .setTargetOffsetMs(20000).setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build());
         }
-        p.setMediaItem(media.build(),C.TIME_UNSET);p.prepare();p.play();changed();
-        arm();monitorStart();
+        final int ticket=version;
+        p.setMediaItem(media.build(),C.TIME_UNSET);
+        if(!desired||recovering||version!=ticket||live!=this)return;
+        p.prepare();
+        if(!desired||recovering||version!=ticket||live!=this)return;
+        p.play();changed();
+        if(desired&&!recovering&&version==ticket&&live==this)monitorStart();
     }
     public int onStartCommand(Intent intent,int flags,int id){
         if(intent==null||!token.equals(intent.getStringExtra("auth"))||"car".equals(intent.getAction()))return START_NOT_STICKY;
@@ -220,7 +225,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     String status(){
         if(!error.isEmpty())return error;
         if(!p.getPlayWhenReady())return tr("Dijeda");
-        if(!p.isPlaying())return retry>0?tr("Menyambung semula…"):tr("Menyambung…");
+        if(!p.isPlaying())return health.attempts()>0?tr("Menyambung semula…"):tr("Menyambung…");
         Format f=p.getAudioFormat();
         if(!track.isEmpty())return track;
         if(!program.isEmpty())return "EPG • "+program;
@@ -240,31 +245,55 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(9,note());if(observer!=null)observer.run();
     }
     void fail(){
-        if(item==null||!desired||recovering||live!=this)return;
+        if(item==null||recovering||live!=this||healthMode()==RadioHealth.Mode.INACTIVE)return;
         recovering=true;h.removeCallbacksAndMessages(null);
-        int delay=health.retry();retry++;
+        int delay=health.retry();
+        final Item expected=item;
+        final int ticket=version,attemptTicket=++recoveryVersion;
         p.stop();
+        // A synchronous play-intent change during stop must win over auto-recovery.
+        if(!RadioHealth.canRetry(desired,recovering,live==this&&item==expected&&version==ticket&&recoveryVersion==attemptTicket,p.getPlayWhenReady()))return;
         if(delay>=0){
             error=tr("Menyambung semula…");
-            final Item expected=item;if(retry==1)discover(expected,true);
-            h.postDelayed(()->{if(item==expected&&desired&&recovering){reconnects++;stream=links.get((links.indexOf(stream)+1)%links.size());prepare();}},delay);
+            if(health.attempts()==1)discover(expected,true);
+            h.postDelayed(new Runnable(){
+                public void run(){
+                    RadioHealth.RetryAction action=RadioHealth.retryAction(desired,recovering,
+                        live==Audio.this&&item==expected&&version==ticket&&recoveryVersion==attemptTicket,
+                        p.getPlayWhenReady(),p.getPlaybackSuppressionReason()!=Player.PLAYBACK_SUPPRESSION_REASON_NONE);
+                    if(action==RadioHealth.RetryAction.CANCEL)return;
+                    // Audio focus/output suppression is not a bad stream. Wait without consuming retries.
+                    if(action==RadioHealth.RetryAction.DEFER){h.postDelayed(this,5000);return;}
+                    reconnects++;stream=links.get((links.indexOf(stream)+1)%links.size());prepare();
+                }
+            },delay);
         }else{
             desired=recovering=false;p.pause();error=tr("Tiada siaran • Cuba lagi");
-            h.postDelayed(()->{if(!desired)end();},90000);
+            h.postDelayed(()->{if(!desired&&version==ticket&&item==expected&&live==Audio.this)end();},90000);
         }
         changed();
     }
     public void onPlayerError(PlaybackException e){fail();}
-    public void onPlaybackStateChanged(int state){if(item==null)return;if(state==Player.STATE_BUFFERING&&desired)buffering++;arm();
-        if(state==Player.STATE_ENDED){
-            fail();
-        }else changed();}
-    public void onIsPlayingChanged(boolean b){if(b){Daily.success(this,item,stream);retry=0;monitorStart();}else if(!recovering)health.interrupt();changed();}
+    public void onPlaybackStateChanged(int state){
+        if(item==null)return;
+        if(state==Player.STATE_BUFFERING&&desired){buffering++;health.breakStability();}
+        if(state==Player.STATE_ENDED)fail();else changed();
+    }
+    public void onIsPlayingChanged(boolean b){
+        if(b&&desired&&!recovering)Daily.success(this,item,stream);
+        else if(!b&&!recovering)health.breakStability();
+        changed();
+    }
+    public void onPlaybackSuppressionReasonChanged(int reason){
+        if(reason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE)health.interrupt();
+        changed();
+    }
     public void onPlayWhenReadyChanged(boolean play,int reason){
-        if(!play&&desired&&!recovering){
-            desired=false;h.removeCallbacksAndMessages(null);health.interrupt();
+        if(!play&&desired){
+            // Includes a pause/noisy-output event while a reconnect is pending.
+            version++;desired=recovering=false;error="";h.removeCallbacksAndMessages(null);health.interrupt();
         }
-        arm();changed();
+        changed();
     }
     public void onDestroy(){live=null;guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
 }
