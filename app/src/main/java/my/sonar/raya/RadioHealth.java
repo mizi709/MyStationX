@@ -1,25 +1,56 @@
 package my.sonar.raya;
 
-/** Monotonic clock in milliseconds. Never treats a user pause as a network failure. */
+/** Monotonic clock in milliseconds; intent, actual playback and suppression are distinct. */
 final class RadioHealth {
  static final int[] DELAYS={1200,2500,5000,9000,15000,25000};
- private long lastPosition=-1,unchangedSince=-1,stableSince=-1,lastRecovery=-1;
+ static final long FROZEN_MS=15000, WAITING_MS=28000, STABLE_MS=60000;
+ enum Mode { INACTIVE, WAITING, PLAYING }
+ enum RetryAction { CANCEL, DEFER, RECONNECT }
+ static Mode mode(boolean desired,boolean playWhenReady,boolean suppressed,boolean playing){
+  if(!desired||!playWhenReady||suppressed)return Mode.INACTIVE;
+  return playing?Mode.PLAYING:Mode.WAITING;
+ }
+ /** A delayed reconnect must still belong to the same active request. */
+ static boolean canRetry(boolean desired,boolean recovering,boolean sameRequest,boolean playWhenReady){
+  return desired&&recovering&&sameRequest&&playWhenReady;
+ }
+ static RetryAction retryAction(boolean desired,boolean recovering,boolean sameRequest,boolean playWhenReady,boolean suppressed){
+  if(!canRetry(desired,recovering,sameRequest,playWhenReady))return RetryAction.CANCEL;
+  return suppressed?RetryAction.DEFER:RetryAction.RECONNECT;
+ }
+
+ private long lastPosition=-1,lastProgress=-1,playingSince=-1,stableSince=-1,lastRecovery=-1;
  private final long[] recent=new long[4];
  private int underruns,attempt;
  void reset(){attempt=0;lastRecovery=-1;interrupt();}
- void interrupt(){lastPosition=unchangedSince=stableSince=-1;underruns=0;}
+ /** User pause, suppression, or a new attempt: clear samples, not the retry budget. */
+ void interrupt(){lastPosition=lastProgress=-1;breakStability();underruns=0;}
+ /** A short buffering transition must not erase the no-progress clock or underrun history. */
+ void breakStability(){playingSince=stableSince=-1;}
+ int attempts(){return attempt;}
  int retry(){interrupt();return attempt<DELAYS.length?DELAYS[attempt++]:-1;}
  void underrun(long now){
   recent[underruns++%recent.length]=now;
  }
- boolean tick(long now,long position,boolean playing){
-  if(!playing){interrupt();return false;}
-  if(stableSince<0)stableSince=now;
-  if(position!=lastPosition){lastPosition=position;unchangedSince=now;}
-  if(now-stableSince>=60000&&now-unchangedSince<5000)attempt=0;
-  boolean stalled=unchangedSince>=0&&now-unchangedSince>=15000;
+ boolean tick(long now,long position,Mode mode){
+  if(mode==Mode.INACTIVE){interrupt();return false;}
+  if(lastProgress<0){lastProgress=now;lastPosition=position;}
+  boolean progressed=mode==Mode.PLAYING&&position!=lastPosition;
+  // Buffering positions can change on a live timeline; don't count them as playback.
+  lastPosition=position;
+  if(progressed)lastProgress=now;
+  if(mode==Mode.PLAYING){
+   if(playingSince<0){playingSince=now;stableSince=now;}
+   else if(!progressed)stableSince=-1;
+   else if(stableSince<0)stableSince=now;
+   if(stableSince>=0&&now-stableSince>=STABLE_MS)attempt=0;
+  }else breakStability();
+
+  boolean frozen=mode==Mode.PLAYING&&now-Math.max(playingSince,lastProgress)>=FROZEN_MS;
+  // Also covers startup and BUFFERING/READY oscillations without actual progress.
+  boolean waiting=now-lastProgress>=WAITING_MS;
   boolean repeated=underruns>=recent.length&&now-recent[underruns%recent.length]<=30000;
-  if(stalled||(repeated&&now-stableSince>=20000&&(lastRecovery<0||now-lastRecovery>=90000))){
+  if(frozen||waiting||(repeated&&playingSince>=0&&now-playingSince>=20000&&(lastRecovery<0||now-lastRecovery>=90000))){
    lastRecovery=now;interrupt();return true;
   }
   return false;
