@@ -18,6 +18,18 @@ public class SmartTest {
   System.out.println("PASS pinned radio height and station viewport budget for 11 phone, tablet, TV and boundary profiles");
   String main=Files.readString(Path.of("app/src/main/java/my/sonar/raya/Main.java"));
   JSONArray heard=new JSONArray();
+  JSONObject yuna=new JSONObject().put("id","suria1").put("station","Suria FM").put("track","YUNA • DAN SEBENARNYA").put("time",1000000L);
+  JSONObject replay=new JSONObject(yuna.toString()).put("id","suria2").put("track","Yuna  •  Dan Sebenarnya").put("time",1180000L);
+  JSONArray legacy=new JSONArray().put(replay).put(yuna);
+  JSONArray compact=Smart.recentSongs(legacy,null);
+  assert compact.length()==1&&compact.getJSONObject(0).getString("id").equals("suria2");
+  assert Smart.recentSongs(new JSONArray().put(yuna),replay).length()==1;
+  System.out.println("PASS Suria FM Yuna duplicates after restart and existing 3 minute history pair");
+  assert Smart.recentSongs(legacy,new JSONObject(replay.toString()).put("id","other").put("station","ERA")).length()==2;
+  assert Smart.recentSongs(legacy,new JSONObject(replay.toString()).put("id","later").put("time",1780001L)).length()==2;
+  assert Smart.recentSongs(legacy,new JSONObject(replay.toString()).put("id","edge").put("time",1780000L)).length()==1;
+  assert Smart.recentSongs(legacy,new JSONObject(replay.toString()).put("id","song").put("track","Yuna • Other")).length()==2;
+  System.out.println("PASS station boundaries, ten minute cutoff and different song retention");
   for(int i=0;i<150;i++){
    heard=Smart.recentSongs(heard,new JSONObject().put("id","track"+i).put("time",i));
    assert heard.length()==Math.min(i+1,50);

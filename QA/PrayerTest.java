@@ -5,6 +5,19 @@ import java.time.format.*;
 public class PrayerTest {
  public static void main(String[] args){
   PrayerMath.Alignment gate=new PrayerMath.Alignment();
+  PrayerMath.Stability stable=new PrayerMath.Stability();
+  for(int i=0;i<2000;i+=100)assert !stable.sample(i%200==0?359:1,3,true,i);
+  assert stable.sample(0,3,true,2000);
+  assert !stable.sample(0,1,true,2100);
+  assert !stable.sample(1,3,false,2200);
+  assert !stable.sample(Double.NaN,3,true,2300);
+  System.out.println("PASS compass stability across true north and invalid sensor conditions");
+  stable.reset();
+  for(int i=0;i<5000;i+=100)assert !stable.sample(i%200==0?291:295,2,true,i);
+  assert !stable.sample(295,2,true,6500);
+  for(int i=6600;i<8500;i+=100)assert !stable.sample(295,2,true,i);
+  assert stable.sample(295,2,true,8500);
+  System.out.println("PASS calibration movement and sensor gap restart the two second check");
   assert !gate.sample(359,2,1,true,0);
   assert !gate.sample(359,1,0,true,150);
   assert !gate.sample(359,0,1,true,299);

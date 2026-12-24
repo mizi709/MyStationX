@@ -178,6 +178,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void select(Item x){
         if(x==null||x.u.isEmpty())return;
+        history.last="";history.previous=null;
         tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
         version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));

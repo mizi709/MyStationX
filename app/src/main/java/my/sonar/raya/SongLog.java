@@ -19,6 +19,24 @@ final class SongLog {
   try{return new JSONArray(p.getString(KEY,"[]"));}catch(Exception ignored){return new JSONArray();}
  }
  static File file(Context c,String id){return new File(c.getCacheDir(),"heard-"+id+".jpg");}
+ static void save(Context app,SharedPreferences prefs,JSONArray old,JSONArray list){
+  prefs.edit().putString(KEY,list.toString()).apply();
+  Set<String> keep=new HashSet<>();
+  for(int i=0;i<list.length();i++)keep.add(list.optJSONObject(i).optString("id"));
+  for(int i=0;i<old.length();i++){
+   JSONObject r=old.optJSONObject(i);
+   if(r!=null&&!keep.contains(r.optString("id")))file(app,r.optString("id")).delete();
+  }
+ }
+ static void clean(Context app){
+  worker.execute(()->{
+   try{
+    SharedPreferences p=Reminders.prefs(app);
+    JSONArray old=entries(p),list=Smart.recentSongs(old,null);
+    if(old.length()!=list.length())save(app,p,old,list);
+   }catch(Exception ignored){}
+  });
+ }
  void record(Audio a){
   if(a.item==null||a.item.k!=0||!a.p.isPlaying()||a.song.label.isEmpty())return;
   String name=a.item.t,track=a.song.label,key=name+"\n"+track;
@@ -36,8 +54,7 @@ final class SongLog {
     if(add){
      JSONObject row=new JSONObject().put("id",token).put("track",track).put("station",name).put("time",time);
      JSONArray list=Smart.recentSongs(old,row);
-     prefs.edit().putString(KEY,list.toString()).apply();
-     if(old.length()>=50)file(app,old.getJSONObject(49).getString("id")).delete();
+     save(app,prefs,old,list);
     }else if(old.length()==0||!token.equals(old.getJSONObject(0).getString("id")))return;
     if(art!=null&&!art.isRecycled()){
      Bitmap small=Bitmap.createScaledBitmap(art,96,96,true);
@@ -48,13 +65,24 @@ final class SongLog {
   });
  }
  static void show(Main a){
-  JSONArray rows=entries(a.prefs);
-  if(rows.length()==0){a.toast(ms?"Belum ada lagu dikenal pasti":"No identified songs yet");return;}
-  BaseAdapter adapter=new BaseAdapter(){
+  class History implements SharedPreferences.OnSharedPreferenceChangeListener{
+   JSONArray rows=entries(a.prefs);
+   BaseAdapter adapter;
+   AlertDialog dialog;
+   String title(){return (ms?"Sejarah lagu":"Song history")+"  ·  "+rows.length();}
+   public void onSharedPreferenceChanged(SharedPreferences p,String k){
+    if(!KEY.equals(k)||!dialog.isShowing())return;
+    rows=entries(p);adapter.notifyDataSetChanged();dialog.setTitle(title());
+   }
+  }
+  History history=new History();
+  clean(a.getApplicationContext());
+  if(history.rows.length()==0){a.toast(ms?"Belum ada lagu dikenal pasti":"No identified songs yet");return;}
+  history.adapter=new BaseAdapter(){
    final java.text.SimpleDateFormat date=new java.text.SimpleDateFormat("dd MMM · h:mm a",Locale.getDefault());
-   public int getCount(){return rows.length();}
+   public int getCount(){return history.rows.length();}
    public long getItemId(int i){return i;}
-   public JSONObject getItem(int i){return rows.optJSONObject(i);}
+   public JSONObject getItem(int i){return history.rows.optJSONObject(i);}
    public View getView(int i,View old,ViewGroup parent){
     LinearLayout row=(LinearLayout)old;
     if(row==null){
@@ -78,10 +106,10 @@ final class SongLog {
     return row;
    }
   };
-  new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
-   .setTitle((ms?"Sejarah lagu":"Song history")+"  ·  "+rows.length())
-   .setAdapter(adapter,(dialog,i)->{
-     JSONObject r=rows.optJSONObject(i);
+  history.dialog=new AlertDialog.Builder(a,android.R.style.Theme_Material_Dialog_Alert)
+   .setTitle((ms?"Sejarah lagu":"Song history")+"  ·  "+history.rows.length())
+   .setAdapter(history.adapter,(dialog,i)->{
+     JSONObject r=history.rows.optJSONObject(i);
      new AlertDialog.Builder(a).setTitle(r.optString("station")).setMessage(r.optString("track"))
       .setPositiveButton(ms?"Salin":"Copy",(d,n)->{
        android.content.ClipboardManager c=(android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -97,5 +125,7 @@ final class SongLog {
        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);if(r!=null)file(app,r.optString("id")).delete();}
       });
      }).show()).show();
+  a.prefs.registerOnSharedPreferenceChangeListener(history);
+  history.dialog.setOnDismissListener(dialog->a.prefs.unregisterOnSharedPreferenceChangeListener(history));
  }
 }

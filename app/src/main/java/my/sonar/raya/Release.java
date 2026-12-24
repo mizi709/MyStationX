@@ -70,7 +70,7 @@ final class Release {
   for(byte b:md.digest())h.append(Integer.toHexString((b&255)|256).substring(1));
   if(!hash.contentEquals(h))throw new IOException("Digest");
  }
- static final long ACTIVE=300000L, BACKGROUND=900000L, LATER=86400000L;
+ static final long ACTIVE=3600000L, BACKGROUND=ACTIVE, LATER=86400000L;
  static boolean due(long last,long now){return last<=0||now<last||now-last>=ACTIVE;}
  static boolean remind(int latest,int seen,long when,long now){
   return latest>0&&(latest!=seen||now<when||now-when>=LATER);

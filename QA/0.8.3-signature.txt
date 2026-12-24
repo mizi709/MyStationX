@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): true
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=MyStationX, OU=Mizi
+Signer #1 certificate SHA-256 digest: 28aceb256fa0c71dfe54f37fe340c50ab2a9d797255a194fd743ae7a19dc36ea
+Signer #1 certificate SHA-1 digest: 04037b5418993362af0d8cd02bcb872d615bdf82
+Signer #1 certificate MD5 digest: 78e1e5612e885296715f76589b5a3bda
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 16cb20db50a73a9acc9cd9a8b781f188bc1310477ae3a32edf833e2f5ce4f644
+Signer #1 public key SHA-1 digest: de278a12238653f6d78ee209e19f2b010098d795
+Signer #1 public key MD5 digest: d923df148c9fe6c76ea404f869fe97b4

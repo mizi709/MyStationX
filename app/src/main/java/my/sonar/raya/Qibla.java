@@ -24,8 +24,12 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
  boolean buzz;
  void vibrationControl(LinearLayout box){
   try{
-   motor=(Vibrator)getSystemService(VIBRATOR_SERVICE);
-   if(motor==null||!motor.hasVibrator())return;
+   if(Build.VERSION.SDK_INT>=31){
+    VibratorManager manager=getSystemService(VibratorManager.class);
+    motor=manager==null?null:manager.getDefaultVibrator();
+   }
+   if(motor==null)motor=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+   if(motor==null||!motor.hasVibrator()){motor=null;return;}
   }catch(RuntimeException unavailable){motor=null;return;}
   android.content.SharedPreferences prefs=getSharedPreferences("qibla",0);
   buzz=prefs.getBoolean("vibrate",true);
@@ -37,12 +41,52 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   });
   box.addView(toggle,-1,-2);
  }
- void pulse(){
-  if(!active||!buzz||motor==null||!hasWindowFocus())return;
+ final PrayerMath.Stability check=new PrayerMath.Stability();
+ long checkUntil;
+ TextView sensorStatus;
+ void calibration(){
+  if(!available){toast(t("No compass sensor","Tiada sensor kompas"));return;}
+  new AlertDialog.Builder(this).setTitle(t("Calibrate compass","Kalibrasi kompas"))
+    .setMessage(t("Remove magnetic cases. Move away from speakers and metal. Slowly trace a figure eight with the phone several times, turning your wrist. Then tap Check and hold the phone flat and still for two seconds. Android handles sensor calibration. Compare with a verified Qibla marker.",
+    "Tanggalkan sarung magnet. Jauhi pembesar suara dan logam. Gerakkan telefon perlahan membentuk angka 8 beberapa kali sambil memusing pergelangan tangan. Tekan Semak dan pegang telefon mendatar tanpa bergerak selama dua saat. Android mengendalikan kalibrasi sensor. Bandingkan dengan tanda kiblat yang disahkan."))
+    .setNegativeButton(android.R.string.cancel,null)
+    .setPositiveButton(t("Check","Semak"),(d,n)->{
+      check.reset();alignment.reset();heading=Double.NaN;
+      checkUntil=SystemClock.elapsedRealtime()+15000;
+      sensorStatus.setText(t("Checking • hold flat and still","Menyemak • pegang mendatar dan stabil"));
+      handler.removeCallbacks(timeout);handler.postDelayed(timeout,15000);
+      refresh();
+    }).show();
+ }
+ final Runnable timeout=()->{
+  if(checkUntil==0)return;
+  checkUntil=0;check.reset();
+  sensorStatus.setText(t("Unstable or weak sensor • try again","Bacaan tidak stabil atau lemah • cuba lagi"));
+  refresh();
+ };
+ void toast(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
+ void pulse(boolean test){
+  if(!active||(!buzz&&!test)||motor==null||!hasWindowFocus())return;
   try{
-   if(Build.VERSION.SDK_INT>=26)motor.vibrate(VibrationEffect.createOneShot(90,VibrationEffect.DEFAULT_AMPLITUDE));
-   else motor.vibrate(90L);
-  }catch(RuntimeException ignored){}
+   long[] rhythm={0,200,120,200};
+   if(Build.VERSION.SDK_INT>=26){
+    VibrationEffect effect=motor.hasAmplitudeControl()
+     ?VibrationEffect.createWaveform(rhythm,new int[]{0,255,0,255},-1)
+     :VibrationEffect.createWaveform(rhythm,-1);
+    if(Build.VERSION.SDK_INT>=33){
+     motor.vibrate(effect,VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+    }else{
+     android.media.AudioAttributes attrs=new android.media.AudioAttributes.Builder()
+      .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+      .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+     motor.vibrate(effect,attrs);
+    }
+   }else motor.vibrate(rhythm,-1);
+   if(test)toast(t("Two pulses requested. If absent, check system haptics.","Dua getaran diminta. Jika tiada, semak tetapan getaran sistem."));
+  }catch(RuntimeException failure){
+   if(!dial.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS))
+    toast(t("Check system vibration settings","Semak tetapan getaran sistem"));
+  }
  }
  int quality=-1;
  long last;
@@ -72,6 +116,10 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   dial=new Dial();box.addView(dial,-1,dp(264));
   hint=label(box,17,-1);source=label(box,14,0xffb2bfcc);
   vibrationControl(box);
+  LinearLayout actions=new LinearLayout(this);box.addView(actions,-1,-2);
+  button(actions,t("Calibrate","Kalibrasi"),this::calibration);
+  if(motor!=null)button(actions,t("Test vibration","Uji getaran"),()->pulse(true));
+  sensorStatus=label(box,14,0xff86f1d4);
   label(box,14,0xffb2bfcc).setText(t("Lay the phone flat, away from metal and magnets. Rotate the phone until the arrow points up. Check against a verified local direction.","Letak telefon mendatar, jauh daripada logam dan magnet. Pusing telefon sehingga anak panah menghala ke atas. Semak dengan tanda kiblat yang disahkan."));
   setContentView(scroll);
   if(state!=null&&state.containsKey("lat"))use(state.getDouble("lat"),state.getDouble("lon"),0,true);
@@ -93,7 +141,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   return s!=null&&sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_UI);
  }
  protected void onPause(){
-  active=false;alignment.reset();handler.removeCallbacksAndMessages(null);unregister();
+  active=false;checkUntil=0;check.reset();sensorStatus.setText("");alignment.reset();handler.removeCallbacksAndMessages(null);unregister();
   if(sensors!=null)sensors.unregisterListener(this);
   heading=Double.NaN;super.onPause();
  }
@@ -151,7 +199,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
    }catch(Exception e){input.setError(t("Check coordinates","Semak koordinat"));}
   });
  }
- public void onAccuracyChanged(Sensor s,int q){if(s.getType()!=Sensor.TYPE_ACCELEROMETER){quality=q;if(q<2){alignment.interrupt();heading=Double.NaN;if(active)refresh();}}}
+ public void onAccuracyChanged(Sensor s,int q){if(s.getType()!=Sensor.TYPE_ACCELEROMETER){quality=q;if(q<2){check.reset();sensorStatus.setText("");alignment.interrupt();heading=Double.NaN;if(active)refresh();}}}
  public void onSensorChanged(SensorEvent e){
   if(!active)return;
   int type=e.sensor.getType();
@@ -170,7 +218,14 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   if(quality<2||screen[8]<0.85)heading=Double.NaN;
   else heading=Double.isNaN(heading)?value:PrayerMath.norm(heading+0.25*PrayerMath.delta(value,heading));
   boolean usable=available&&hasWindowFocus()&&(manual||fresh(best))&&quality>=2&&screen[8]>=0.85;
-  if(alignment.sample(bearing,heading,value,usable,last))pulse();
+  if(checkUntil>0){
+   if(last>=checkUntil){timeout.run();return;}
+   if(check.sample(value,quality,hasWindowFocus()&&screen[8]>=0.96,last)){
+    checkUntil=0;handler.removeCallbacks(timeout);alignment.reset();
+    sensorStatus.setText(quality>=3?t("Stable • high sensor quality","Stabil • kualiti sensor tinggi"):t("Stable • medium sensor quality","Stabil • kualiti sensor sederhana"));
+   }
+  }
+  if(alignment.sample(bearing,heading,value,usable&&checkUntil==0,last))pulse(false);
   refresh();
  }
  void refresh(){
@@ -178,7 +233,8 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   String title=ready?String.format(Locale.US,t("%.1f° from true north","%.1f° dari utara benar"),bearing):t("Location needed","Lokasi diperlukan");
   if(!title.contentEquals(target.getText()))target.setText(title);
   String msg;
-  if(!ready)msg=t("Check your coordinates","Semak koordinat anda");
+  if(checkUntil>0)msg=t("Hold flat for 2 seconds","Pegang mendatar selama 2 saat");
+  else if(!ready)msg=t("Check your coordinates","Semak koordinat anda");
   else if(!available)msg=t("No compass sensor. Use the bearing above.","Tiada sensor kompas. Gunakan bacaan di atas.");
   else if(Double.isNaN(heading))msg=quality<2?t("Calibrate with a figure eight","Gerakkan telefon membentuk angka 8"):t("Hold flat and wait for sensor","Pegang mendatar dan tunggu bacaan");
   else{

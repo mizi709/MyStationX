@@ -24,10 +24,19 @@ final class Smart {
  }
  static JSONArray recentSongs(JSONArray old,JSONObject row)throws Exception{
   JSONArray list=new JSONArray();
-  list.put(row);
-  for(int i=0;i<old.length()&&list.length()<50;i++){
-   JSONObject prior=old.optJSONObject(i);
-   if(prior!=null&&!prior.optString("id").equals(row.getString("id")))list.put(prior);
+  Set<String> ids=new HashSet<>();
+  Map<String,Long> seen=new HashMap<>();
+  for(int i=-1;i<old.length()&&list.length()<50;i++){
+   JSONObject entry=i<0?row:old.optJSONObject(i);
+   if(entry==null||!ids.add(entry.optString("id")))continue;
+   long time=entry.optLong("time");
+   String station=key(entry.optString("station")),track=key(entry.optString("track"));
+   if(!station.isEmpty()&&!track.isEmpty()&&time>0){
+    String k=station+"|"+track;
+    Long previous=seen.put(k,time);
+    if(previous!=null&&Math.abs(previous-time)<=600000L)continue;
+   }
+   list.put(entry);
   }
   return list;
  }

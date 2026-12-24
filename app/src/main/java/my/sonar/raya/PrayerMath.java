@@ -1,6 +1,18 @@
 package my.sonar.raya;
 import java.util.Locale;
 final class PrayerMath {
+ static final class Stability {
+  double reference;
+  long start=-1,previous=-1;
+  void reset(){start=previous=-1;}
+  boolean sample(double value,int quality,boolean flat,long now){
+   if(quality<2||!flat||Double.isNaN(value)||Double.isInfinite(value)){reset();return false;}
+   if(start<0||previous>now||now-previous>300||Math.abs(delta(reference,value))>2){
+    start=now;reference=value;
+   }
+   previous=now;return now-start>=2000;
+  }
+ }
  static final class Alignment {
   static final double WINDOW=3;
   long inside=-1,outside=-1,last=-1;

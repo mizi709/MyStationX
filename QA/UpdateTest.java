@@ -76,10 +76,10 @@ public final class UpdateTest {
   assert !Release.endpoint(true,t).equals(Release.endpoint(true,t+1));
   assert Release.endpoint(false,t).startsWith(Release.ROOT+"latest.json?slot=");
   assert !Release.endpoint(false,t).equals(Release.endpoint(false,t+Release.ACTIVE));
-  System.out.println("PASS unique API probes and five-minute backup URL rotation");
-  assert Release.due(0,t)&&!Release.due(t,t+299999)&&Release.due(t,t+300000)&&Release.due(t,t-1);
-  assert Release.BACKGROUND==900000;
-  System.out.println("PASS active 5-minute gate, cold start, clock correction and 15-minute periodic fallback");
+  System.out.println("PASS unique API probes and hourly backup URL rotation");
+  assert Release.due(0,t)&&!Release.due(t,t+3599999)&&Release.due(t,t+3600000)&&Release.due(t,t-1);
+  assert Release.BACKGROUND==3600000;
+  System.out.println("PASS active hourly gate, cold start, clock correction and hourly periodic fallback");
   assert !Release.remind(13,13,t,t+300000)&&!Release.remind(13,13,t,t+86399999);
   assert Release.remind(13,13,t,t+86400000)&&Release.remind(14,13,t,t+1);
   System.out.println("PASS Later suppresses the same version for 24h without hiding the next release");

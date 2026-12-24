@@ -1,14 +1,21 @@
-# MyStationX 0.8.2 • Mizi
+# MyStationX 0.8.3 • Mizi
 
-[Download MyStationX-0.8.2.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.2.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 20. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.3.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.3.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 21. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.3 • Song history, Qibla and hourly updates
+
+Song history merges the same artist and title on the same station within ten minutes, keeping the newest entry. Existing history is cleaned on opening or adding a song. The list refreshes while open and retains up to 50 entries. The oldest recordings of metadata and their cached thumbnails are evicted. Audio is never recorded.
+
+Prayer → Qibla compass → Calibrate guides a figure-eight movement followed by a two-second stability check. Android handles sensor calibration. Stable readings do not establish absolute heading accuracy. Verify with a known local direction. Test vibration requests two pulses on supported hardware. Device haptic settings may affect feedback.
+
+The update interval is one hour while active, with an hourly OS-scheduled background job. Users still running 0.8.2 check at their previous five-minute cadence. Notification visibility depends on playback, focus, system settings and the user's Later selection. Manual checks remain available. Tests cover simulated timestamps and sensor traces. Hardware verification remains necessary.
 ## 0.8.2 • Automatic update detection
 
 Automatic checks and Settings → App updates both start with the GitHub contents API on the updates branch. Each API request has a fresh URL. Automatic checks fall back to GitHub Raw on HTTP errors (including rate limits), network errors, invalid metadata or a feed older than the installed build. An equal API version does not trigger a second automatic request. Manual checks cross-check Raw on equality. Neither source may replace a newer pending offer with an older version. The APK still downloads only after user approval.
 
-The five-minute interval applies while open or playing. Background jobs remain OS scheduled. While playback is active the app uses a notification when permitted and can present the pending offer on return to an idle, focused screen. Do not force-stop the app during testing.
+In 0.8.2 the five-minute interval applied while open or playing. In 0.8.3 it is one hour. Background jobs remain OS scheduled. While playback is active the app uses a notification when permitted and can present the pending offer on return to an idle, focused screen. Do not force-stop the app during testing.
 
-QA/AutoProbe.java is an optional live JVM test. Compile with Release.java and org.json, then run with the installed and expected numeric version codes. It uses curl for HTTPS transport and the production due and probe logic for two automatic ticks five minutes apart. A release can be published between ticks. This exercise does not test Android JobScheduler, notification rendering or installation.
+QA/AutoProbe.java is an optional live JVM test. Compile with Release.java and org.json, then run with the installed and expected numeric version codes. It uses curl for HTTPS transport and the production due and probe logic for two automatic ticks one interval apart. A release can be published between ticks. This exercise does not test Android JobScheduler, notification rendering or installation.
 ## 0.8.1 • Auto Ambient
 
 Settings → Auto Ambient offers Off, 1, 3, 5 (default), 10, 15, 30 and 60 minutes. The focused app keeps the screen awake during active radio playback while this option is on. A single delayed callback opens the fullscreen display after inactivity. Touch, remote input and station changes restart the wait. Metadata updates do not. Leaving the app, opening a dialog or pausing cancels the countdown.
@@ -42,7 +49,7 @@ Online artwork is enabled by default. When embedded artwork is missing, matching
 Manual checks start with the GitHub contents API and cross-check raw GitHub if no upgrade is returned. In 0.7.4 through 0.8.1 automatic checks used Raw first. Version 0.8.2 supersedes that policy. A newer pending release takes precedence over stale results. The update button still requires confirmation. JVM tests ran three times (71 checks per run). Hardware installation and playback require device testing.
 ## Updates
 
-Checks start automatically. The app checks GitHub on first launch and approximately every five minutes while open or playing, with an overdue check on return. Android JobScheduler provides a 15-minute background fallback subject to network, power limits and OS scheduling. No exact alarm or keepalive service is used for app updates. Force-stopping suspends checks. GitHub caches can delay visibility.
+Checks start automatically. The app checks GitHub on first launch and approximately every hour while open or playing, with an overdue check on return. Android JobScheduler provides an hourly background fallback subject to network, power limits and OS scheduling. No exact alarm or keepalive service is used for app updates. Force-stopping suspends checks. GitHub caches can delay visibility.
 
 Android 13+ may request notification permission. If disabled, open the app for the in-app offer. Updates are optional. Later defers that release for 24 hours. A newer release can still be offered. Settings → App updates checks manually. Playback should be stopped before installation. Android Auto uses the phone installation.
 
