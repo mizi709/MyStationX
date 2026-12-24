@@ -9,8 +9,30 @@ final class Release {
  static final String ROOT="https://raw.githubusercontent.com/mizi709/MyStationX/updates/";
  static final int LIMIT=48*1024*1024;
  static final String API="https://api.github.com/repos/mizi709/MyStationX/contents/latest.json?ref=updates";
- static String endpoint(boolean manual,long now){
-  return manual?API+"&check="+now:ROOT+"latest.json?slot="+(now/ACTIVE);
+ static String endpoint(boolean api,long now){
+  return api?API+"&check="+now:ROOT+"latest.json?slot="+(now/ACTIVE);
+ }
+ interface Source { String read(String url)throws Exception; }
+ static String valid(Source source,String url){
+  try{
+   String body=source.read(url);
+   if(body==null||body.length()>8192)return null;
+   new Release(body);
+   return body;
+  }catch(Exception unavailable){return null;}
+ }
+ static final class Probe{
+  final String body;
+  final boolean confirmed;
+  Probe(String body,boolean confirmed){this.body=body;this.confirmed=confirmed;}
+  boolean upgrade(int local)throws Exception{return body!=null&&new Release(body).code>local;}
+ }
+ static Probe probe(Source source,long now,int local,String pending,boolean manual)throws Exception{
+  String api=valid(source,endpoint(true,now));
+  int code=api==null?-1:new Release(api).code;
+  boolean fallback=code<local||(manual&&code==local);
+  String raw=fallback?valid(source,endpoint(false,now)):null;
+  return new Probe(newest(newest(api,raw),pending),code>=local);
  }
  static String newest(String first,String second)throws Exception{
   if(second==null||second.isEmpty())return first;

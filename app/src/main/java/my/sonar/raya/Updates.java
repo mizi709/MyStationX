@@ -51,6 +51,7 @@ final class Updates {
    long now=System.currentTimeMillis(),last=prefs(app).getLong("probe",0);
    boolean due=Release.due(last,now);
    if(due)io.execute(()->check(app,false));
+   if(visible()&&!busy()&&screen.get().hasWindowFocus()&&prefs(app).contains("available"))pending(screen.get(),false);
    ui.postDelayed(this,due?Release.ACTIVE:Math.max(1000,Release.ACTIVE-(now-last)));
   }
  };
@@ -150,15 +151,10 @@ final class Updates {
      Build.VERSION.SDK_INT>=28?remote.getLongVersionCode():remote.versionCode,remote.versionName,r.name,r.code,
      Build.VERSION.SDK_INT>=28?local.getLongVersionCode():local.versionCode,cert(remote),cert(local)))throw new IOException("Package mismatch");
  }
- static String fetch(boolean api,long now){
-  try{
-   HttpURLConnection h=open(Release.endpoint(api,now));
-   try{
-    String body=new String(read(h.getInputStream(),8192),"UTF-8");
-    new Release(body);
-    return body;
-   }finally{h.disconnect();}
-  }catch(Exception e){return null;}
+ static String fetch(String url)throws IOException{
+  HttpURLConnection h=open(url);
+  try{return new String(read(h.getInputStream(),8192),"UTF-8");}
+  finally{h.disconnect();}
  }
  static void check(Context c,boolean manual){
   if(!Release.ID.equals(c.getPackageName()))return;
@@ -166,19 +162,18 @@ final class Updates {
   if(!manual&&!Release.due(p.getLong("probe",0),System.currentTimeMillis()))return;
   if(!working.compareAndSet(false,true)){if(manual)message("Please wait…","Sila tunggu…");return;}
   try{
-   p.edit().putLong("probe",System.currentTimeMillis()).apply();
+   long started=System.currentTimeMillis();
+   if(!manual&&!Release.due(p.getLong("probe",0),started))return;
+   p.edit().putLong("probe",started).apply();
    int local=installed(c);
    if(local<1||local==Integer.MAX_VALUE)throw new IOException("Local version unavailable");
-   long now=System.currentTimeMillis();
-   String primary=fetch(manual,now);
-   String other=(primary==null||manual&&new Release(primary).code<=local)?fetch(!manual,now):null;
-   String network=Release.newest(primary,other);
-   final String json=Release.newest(network,p.getString("available",""));
+   Release.Probe probe=Release.probe(Updates::fetch,started,local,p.getString("available",""),manual);
+   final String json=probe.body;
    if(json==null)throw new IOException("No release");
    Release r=new Release(json);
-   if(r.code<=local){
+   if(!probe.upgrade(local)){
     if(manual){
-     if(primary==null||new Release(primary).code<local||r.code<local||!r.name.equals(c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName))
+     if(!probe.confirmed||r.code<local||!r.name.equals(c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName))
       message("Could not confirm latest version. Retry shortly.","Versi terkini belum dapat disahkan. Cuba lagi.");
      else message("Up to date • v"+r.name,"Versi terkini • v"+r.name);
     }

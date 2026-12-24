@@ -1,7 +1,14 @@
-# MyStationX 0.8.1 • Mizi
+# MyStationX 0.8.2 • Mizi
 
-[Download MyStationX-0.8.1.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.1.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 19. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.2.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.2.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 20. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.2 • Automatic update detection
+
+Automatic checks and Settings → App updates both start with the GitHub contents API on the updates branch. Each API request has a fresh URL. Automatic checks fall back to GitHub Raw on HTTP errors (including rate limits), network errors, invalid metadata or a feed older than the installed build. An equal API version does not trigger a second automatic request. Manual checks cross-check Raw on equality. Neither source may replace a newer pending offer with an older version. The APK still downloads only after user approval.
+
+The five-minute interval applies while open or playing. Background jobs remain OS scheduled. While playback is active the app uses a notification when permitted and can present the pending offer on return to an idle, focused screen. Do not force-stop the app during testing.
+
+QA/AutoProbe.java is an optional live JVM test. Compile with Release.java and org.json, then run with the installed and expected numeric version codes. It uses curl for HTTPS transport and the production due and probe logic for two automatic ticks five minutes apart. A release can be published between ticks. This exercise does not test Android JobScheduler, notification rendering or installation.
 ## 0.8.1 • Auto Ambient
 
 Settings → Auto Ambient offers Off, 1, 3, 5 (default), 10, 15, 30 and 60 minutes. The focused app keeps the screen awake during active radio playback while this option is on. A single delayed callback opens the fullscreen display after inactivity. Touch, remote input and station changes restart the wait. Metadata updates do not. Leaving the app, opening a dialog or pausing cancels the countdown.
@@ -32,7 +39,7 @@ Three runs of 73 JVM checks include 11 screen size calculations and static layou
 
 Online artwork is enabled by default. When embedded artwork is missing, matching sends the artist and song title to Apple. Choose Radio → Album art → Offline only to disable online matching. Saved preferences remain in effect. Matches depend on station metadata and catalogue availability.
 
-Manual checks start with the GitHub contents API and cross-check raw GitHub if no upgrade is returned. Automatic checks use a rotating five-minute raw URL and fall back to the API on failure. A newer pending release takes precedence over stale results. The update button still requires confirmation. JVM tests ran three times (71 checks per run). Hardware installation and playback require device testing.
+Manual checks start with the GitHub contents API and cross-check raw GitHub if no upgrade is returned. In 0.7.4 through 0.8.1 automatic checks used Raw first. Version 0.8.2 supersedes that policy. A newer pending release takes precedence over stale results. The update button still requires confirmation. JVM tests ran three times (71 checks per run). Hardware installation and playback require device testing.
 ## Updates
 
 Checks start automatically. The app checks GitHub on first launch and approximately every five minutes while open or playing, with an overdue check on return. Android JobScheduler provides a 15-minute background fallback subject to network, power limits and OS scheduling. No exact alarm or keepalive service is used for app updates. Force-stopping suspends checks. GitHub caches can delay visibility.

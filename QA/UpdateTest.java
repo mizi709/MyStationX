@@ -41,6 +41,30 @@ public final class UpdateTest {
   long t=1700000000000L;
   String old=v.toString();
   String newer=new JSONObject(old).put("versionCode",15).put("versionName","0.7.4").toString();
+  java.util.List<String> calls=new java.util.ArrayList<>();
+  Release.Probe ready=Release.probe(url->{calls.add(url);return url.startsWith(Release.API)?newer:old;},t,12,"",false);
+  assert ready.confirmed&&ready.upgrade(12)&&ready.body.equals(newer)&&calls.size()==1&&calls.get(0).startsWith(Release.API);
+  System.out.println("PASS automatic API-first detects newer release without consulting stale Raw");
+  for(String bad:new String[]{"403","429","timeout","bad","wrong","older"}){
+   calls.clear();
+   Release.Probe backup=Release.probe(url->{
+    calls.add(url);
+    if(url.startsWith(Release.ROOT))return newer;
+    if(bad.equals("bad"))return "{";
+    if(bad.equals("older"))return old;
+    if(bad.equals("wrong"))return new JSONObject(newer).put("applicationId","other").toString();
+    throw new IOException(bad);
+   },t,13,"",false);
+   assert !backup.confirmed&&backup.upgrade(13)&&calls.size()==2&&calls.get(0).startsWith(Release.API)&&calls.get(1).startsWith(Release.ROOT);
+  }
+  System.out.println("PASS automatic Raw fallback on API rate limits, timeout, malformed, wrong package or older feed");
+  calls.clear();
+  Release.Probe same=Release.probe(url->{calls.add(url);return old;},t,12,"",false);
+  assert same.confirmed&&!same.upgrade(12)&&calls.size()==1;
+  assert Release.probe(url->null,t,12,newer,false).upgrade(12);
+  assert !Release.probe(url->null,t,12,"",false).upgrade(12);
+  assert Release.probe(url->url.startsWith(Release.API)?old:newer,t,12,"",true).upgrade(12);
+  System.out.println("PASS equal version, pending update retention, offline and manual cross-check");
   assert Release.newest(old,newer).equals(newer)&&Release.newest(newer,old).equals(newer);
   assert Release.newest(Release.newest(old,old),newer).equals(newer);
   System.out.println("PASS newer pending or network release wins over stale feed");
@@ -52,7 +76,7 @@ public final class UpdateTest {
   assert !Release.endpoint(true,t).equals(Release.endpoint(true,t+1));
   assert Release.endpoint(false,t).startsWith(Release.ROOT+"latest.json?slot=");
   assert !Release.endpoint(false,t).equals(Release.endpoint(false,t+Release.ACTIVE));
-  System.out.println("PASS manual GitHub API and five-minute automatic URL rotation");
+  System.out.println("PASS unique API probes and five-minute backup URL rotation");
   assert Release.due(0,t)&&!Release.due(t,t+299999)&&Release.due(t,t+300000)&&Release.due(t,t-1);
   assert Release.BACKGROUND==900000;
   System.out.println("PASS active 5-minute gate, cold start, clock correction and 15-minute periodic fallback");
