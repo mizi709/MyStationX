@@ -19,6 +19,31 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
  Location best;
  final float[] matrix=new float[9],screen=new float[9],angles=new float[3];
  float[] gravity,field;
+ final PrayerMath.Alignment alignment=new PrayerMath.Alignment();
+ Vibrator motor;
+ boolean buzz;
+ void vibrationControl(LinearLayout box){
+  try{
+   motor=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+   if(motor==null||!motor.hasVibrator())return;
+  }catch(RuntimeException unavailable){motor=null;return;}
+  android.content.SharedPreferences prefs=getSharedPreferences("qibla",0);
+  buzz=prefs.getBoolean("vibrate",true);
+  Switch toggle=new Switch(this);
+  toggle.setText(t("Vibrate when aligned","Getar apabila sejajar"));
+  toggle.setTextColor(Color.WHITE);toggle.setMinHeight(dp(48));toggle.setChecked(buzz);
+  toggle.setOnCheckedChangeListener((v,on)->{
+   buzz=on;alignment.reset();prefs.edit().putBoolean("vibrate",on).apply();
+  });
+  box.addView(toggle,-1,-2);
+ }
+ void pulse(){
+  if(!active||!buzz||motor==null||!hasWindowFocus())return;
+  try{
+   if(Build.VERSION.SDK_INT>=26)motor.vibrate(VibrationEffect.createOneShot(90,VibrationEffect.DEFAULT_AMPLITUDE));
+   else motor.vibrate(90L);
+  }catch(RuntimeException ignored){}
+ }
  int quality=-1;
  long last;
  String t(String en,String bm){return Library.ms?bm:en;}
@@ -46,6 +71,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   target=label(box,19,0xff86f1d4);
   dial=new Dial();box.addView(dial,-1,dp(264));
   hint=label(box,17,-1);source=label(box,14,0xffb2bfcc);
+  vibrationControl(box);
   label(box,14,0xffb2bfcc).setText(t("Lay the phone flat, away from metal and magnets. Rotate the phone until the arrow points up. Check against a verified local direction.","Letak telefon mendatar, jauh daripada logam dan magnet. Pusing telefon sehingga anak panah menghala ke atas. Semak dengan tanda kiblat yang disahkan."));
   setContentView(scroll);
   if(state!=null&&state.containsKey("lat"))use(state.getDouble("lat"),state.getDouble("lon"),0,true);
@@ -67,14 +93,14 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   return s!=null&&sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_UI);
  }
  protected void onPause(){
-  active=false;handler.removeCallbacksAndMessages(null);unregister();
+  active=false;alignment.reset();handler.removeCallbacksAndMessages(null);unregister();
   if(sensors!=null)sensors.unregisterListener(this);
   heading=Double.NaN;super.onPause();
  }
  void unregister(){try{if(locations!=null)locations.removeUpdates(this);}catch(Exception ignored){}}
  final Runnable watch=new Runnable(){public void run(){
   if(!active)return;
-  if(SystemClock.elapsedRealtime()-last>4000){heading=Double.NaN;refresh();}
+  if(SystemClock.elapsedRealtime()-last>4000){alignment.interrupt();heading=Double.NaN;refresh();}
   if(!manual&&best!=null&&!fresh(best))locate();
   handler.postDelayed(this,2000);
  }};
@@ -84,7 +110,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   return age>=0&&age<180000000000L;
  }
  void locate(){
-  unregister();best=null;bearing=heading=Double.NaN;refresh();
+  alignment.reset();unregister();best=null;bearing=heading=Double.NaN;refresh();
   source.setText(t("Use Manual or enable location.","Pilih Manual atau aktifkan lokasi."));
   if(!allowed()||locations==null)return;
   for(String p:new String[]{"gps","network","passive"})try{
@@ -103,7 +129,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
  public void onStatusChanged(String p,int s,Bundle b){}
  double lat,lon;
  void use(double a,double b,float accuracy,boolean entered){
-  if(entered)heading=Double.NaN;manual=entered;lat=a;lon=b;
+  if(entered){alignment.reset();heading=Double.NaN;}manual=entered;lat=a;lon=b;
   if(entered){unregister();best=null;}
   bearing=PrayerMath.bearing(a,b);
   declination=new GeomagneticField((float)a,(float)b,0,System.currentTimeMillis()).getDeclination();
@@ -125,7 +151,7 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
    }catch(Exception e){input.setError(t("Check coordinates","Semak koordinat"));}
   });
  }
- public void onAccuracyChanged(Sensor s,int q){if(s.getType()!=Sensor.TYPE_ACCELEROMETER)quality=q;}
+ public void onAccuracyChanged(Sensor s,int q){if(s.getType()!=Sensor.TYPE_ACCELEROMETER){quality=q;if(q<2){alignment.interrupt();heading=Double.NaN;if(active)refresh();}}}
  public void onSensorChanged(SensorEvent e){
   if(!active)return;
   int type=e.sensor.getType();
@@ -137,12 +163,14 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   }
   int r=getWindowManager().getDefaultDisplay().getRotation();
   int x=r==1?2:r==2?129:r==3?130:1,y=r==1?129:r==2?130:r==3?1:2;
-  SensorManager.remapCoordinateSystem(matrix,x,y,screen);
+  if(!SensorManager.remapCoordinateSystem(matrix,x,y,screen)){alignment.interrupt();return;}
   SensorManager.getOrientation(screen,angles);
   last=SystemClock.elapsedRealtime();
   double value=PrayerMath.norm(Math.toDegrees(angles[0])+declination);
   if(quality<2||screen[8]<0.85)heading=Double.NaN;
   else heading=Double.isNaN(heading)?value:PrayerMath.norm(heading+0.25*PrayerMath.delta(value,heading));
+  boolean usable=available&&hasWindowFocus()&&(manual||fresh(best))&&quality>=2&&screen[8]>=0.85;
+  if(alignment.sample(bearing,heading,value,usable,last))pulse();
   refresh();
  }
  void refresh(){
@@ -155,9 +183,12 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
   else if(Double.isNaN(heading))msg=quality<2?t("Calibrate with a figure eight","Gerakkan telefon membentuk angka 8"):t("Hold flat and wait for sensor","Pegang mendatar dan tunggu bacaan");
   else{
    double turn=PrayerMath.delta(bearing,heading);
-   msg=Math.abs(turn)<=3?t("Aligned • estimate","Sejajar • anggaran"):String.format(Locale.US,turn>0?t("Turn right %.0f°","Pusing kanan %.0f°"):t("Turn left %.0f°","Pusing kiri %.0f°"),Math.abs(turn));
+   msg=alignment.confirmed?t("Aligned • estimate","Sejajar • anggaran"):
+       Math.abs(turn)<=PrayerMath.Alignment.WINDOW?t("Hold steady…","Pegang seketika…"):String.format(Locale.US,turn>0?t("Turn right %.0f°","Pusing kanan %.0f°"):t("Turn left %.0f°","Pusing kiri %.0f°"),Math.abs(turn));
   }
-  if(!msg.contentEquals(hint.getText()))hint.setText(msg);
+  if(!msg.contentEquals(hint.getText())){
+   hint.setTextColor(alignment.confirmed?0xff86f1d4:Color.WHITE);hint.setText(msg);
+  }
   dial.invalidate();
  }
  final class Dial extends View {
@@ -169,6 +200,9 @@ public final class Qibla extends Activity implements LocationListener,SensorEven
    p.setColor(0xff133138);c.drawCircle(0,0,98,p);
    boolean valid=!Double.isNaN(heading)&&!Double.isNaN(bearing);
    if(!valid){p.setColor(0xff9abbbb);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(24);c.drawText("—",0,8,p);return;}
+   if(alignment.confirmed){
+    p.setStyle(Paint.Style.STROKE);p.setColor(0xff86f1d4);p.setStrokeWidth(3);c.drawCircle(0,0,99,p);p.setStyle(Paint.Style.FILL);
+   }
    c.save();c.rotate((float)-heading);
    for(int i=0;i<72;i++){p.setColor(i%9==0?-1:0xff61858a);p.setStrokeWidth(i%9==0?2:1);c.drawLine(0,-96,0,i%9==0?-86:-91,p);c.rotate(5);}
    p.setColor(-1);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(11);c.drawText("N",0,-75,p);c.restore();

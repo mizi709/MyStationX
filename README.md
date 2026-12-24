@@ -1,7 +1,12 @@
-# MyStationX 0.7.5 • Mizi
+# MyStationX 0.7.6 • Mizi
 
-[Download MyStationX-0.7.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 16. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.7.6.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.6.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 17. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.7.6 • Qibla feedback
+
+Prayer → Qibla compass gives a 90 ms pulse on supported phones by default. A switch saves the preference locally. A green ring marks stable alignment. Both raw and filtered readings must remain within ±3° for 300 ms. The next pulse requires moving at least 7° away for 300 ms, then realigning. This tolerance describes the UI and does not guarantee sensor accuracy. Keep the phone flat and away from magnetic interference.
+
+Three identical runs of 76 JVM checks include simulated sensor traces. Hardware vibration, compass accuracy and physical installation remain untested.
 ## 0.7.5 • Pinned radio player
 
 The Radio banner stays above the scrolling tools, filters and station list. The layout switches to compact controls on short displays. Below 460 dp in height, the duplicate mini player is hidden on this tab. Tap the station name for playback options or long-press to toggle favourites in this mode. Other tabs and Android Auto media templates keep their existing controls.

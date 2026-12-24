@@ -4,6 +4,43 @@ import java.time.*;
 import java.time.format.*;
 public class PrayerTest {
  public static void main(String[] args){
+  PrayerMath.Alignment gate=new PrayerMath.Alignment();
+  assert !gate.sample(359,2,1,true,0);
+  assert !gate.sample(359,1,0,true,150);
+  assert !gate.sample(359,0,1,true,299);
+  assert gate.sample(359,0,1,true,300)&&gate.confirmed;
+  for(int i=301;i<3000;i+=60)assert !gate.sample(359,359,359,true,i);
+  System.out.println("PASS north wrap, inclusive 3 degree edge, 300 ms dwell and one pulse on sustained alignment");
+  for(int i=3000;i<=3400;i+=100)assert !gate.sample(359,4,4,true,i);
+  for(int i=3500;i<=3900;i+=100)assert !gate.sample(359,359,359,true,i);
+  assert gate.locked&&gate.confirmed;
+  assert !gate.sample(359,7,7,true,4000);
+  assert !gate.sample(359,7,7,true,4200);
+  assert !gate.sample(359,359,359,true,4300)&&gate.locked;
+  for(int i=4400;i<=4700;i+=100)assert !gate.sample(359,6,6,true,i);
+  assert !gate.locked;
+  for(int i=4800;i<5100;i+=100)assert !gate.sample(359,359,359,true,i);
+  assert gate.sample(359,359,359,true,5100);
+  System.out.println("PASS jitter, short departure and deliberate 7 degree re-arm");
+  gate.reset();
+  for(int i=0;i<=900;i+=100){
+   assert !gate.sample(291,291,291,false,i);
+   assert !gate.sample(Double.NaN,291,291,true,i);
+   assert !gate.sample(291,Double.NaN,291,true,i);
+   assert !gate.sample(291,291,Double.NaN,true,i);
+   assert !gate.sample(291,291,298,true,i);
+  }
+  assert !gate.confirmed;
+  assert !gate.sample(291,291,291,true,1000);
+  assert !gate.sample(291,291,291,true,1400);
+  assert !gate.sample(291,291,291,true,1550);
+  gate.interrupt();
+  assert !gate.sample(291,291,291,true,1700);
+  assert !gate.sample(291,291,291,true,1850);
+  assert gate.sample(291,291,291,true,2000);
+  gate.interrupt();
+  for(int i=2100;i<=2600;i+=100)assert !gate.sample(291,291,291,true,i);
+  System.out.println("PASS invalid location, sensor dropout, raw heading disagreement, stale samples and lock retention");
   DateTimeFormatter f=DateTimeFormatter.ofPattern("h:mm a",Locale.US);
   for(int m=0;m<1440;m++){
    LocalTime t=LocalTime.of(m/60,m%60);

@@ -1,6 +1,32 @@
 package my.sonar.raya;
 import java.util.Locale;
 final class PrayerMath {
+ static final class Alignment {
+  static final double WINDOW=3;
+  long inside=-1,outside=-1,last=-1;
+  boolean locked,confirmed;
+  void interrupt(){inside=outside=last=-1;confirmed=false;}
+  void reset(){interrupt();locked=false;}
+  boolean sample(double target,double filtered,double raw,boolean valid,long now){
+   double error=Math.abs(delta(target,filtered)),instant=Math.abs(delta(target,raw));
+   if(!valid||Double.isNaN(error)||Double.isNaN(instant)){interrupt();return false;}
+   if(last>=0&&(now<last||now-last>250))interrupt();
+   last=now;
+   if(error<=WINDOW&&instant<=WINDOW){
+    outside=-1;
+    if(inside<0)inside=now;
+    confirmed=now-inside>=300;
+    if(confirmed&&!locked){locked=true;return true;}
+   }else{
+    confirmed=false;inside=-1;
+    if(error>=7&&instant>=7){
+     if(outside<0)outside=now;
+     if(now-outside>=300)locked=false;
+    }else outside=-1;
+   }
+   return false;
+  }
+ }
  static String clock(int h,int m){
   return String.format(Locale.US,"%d:%02d %s",h%12==0?12:h%12,m,h<12?"AM":"PM");
  }
