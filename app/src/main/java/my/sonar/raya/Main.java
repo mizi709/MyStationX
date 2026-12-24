@@ -33,7 +33,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.0";
+    String version="0.7.1";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -94,7 +94,7 @@ public class Main extends Activity {
         try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){} setup();sync(false);
     }
     protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);
+        super.onNewIntent(intent);setIntent(intent);
         if("my.sonar.OPEN_PRAYER".equals(intent.getAction()))switchTab(2);
     }
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("setting",options.which);b.putInt("tab",tab);b.putString("query",query);}
@@ -525,6 +525,11 @@ public class Main extends Activity {
     }
     public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)pics.trimToSize(800000);}
     protected void onResume(){super.onResume();active=true;
+        Updates.foreground(this);
+        if("my.sonar.UPDATE".equals(getIntent().getAction())){
+            setIntent(new Intent(this,Main.class));
+            if(Updates.apk(this).exists())Updates.offer(this);else Updates.manual(this);
+        }
         if(prefs.getInt("alerts",0)!=0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}

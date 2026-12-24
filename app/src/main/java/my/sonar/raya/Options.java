@@ -30,6 +30,8 @@ final class Options {
   top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
   a.body.addView(top,-1,-2);a.space(a.body,8);
   a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
+  a.space(a.body,8);
+  a.body.addView(a.chip(t("App updates","Kemas kini aplikasi")+"  •  v"+a.version,false,()->Updates.menu(a)),-1,a.dp(45));
   String[] titles={"Equalizer",t("Appearance","Tema"),t("Video quality","Kualiti video"),t("Subtitles","Sari kata"),tr("Paparan video"),"Language / Bahasa",t("Daily update","Kemas kini harian"),tr("Auto-tune sekarang"),tr("Status katalog"),tr("Import M3U"),tr("Kosongkan sejarah"),tr("Tentang MyStationX"),"H.264 + AAC","VP8 + Opus"};
   String[] values={eq()[p.getInt("eq",0)],themes[p.getInt("theme",0)],quality()[qualityId()],subs()[p.getInt("subs",0)],outputs()[p.getInt("surface",0)],ms?"Bahasa Melayu":"English",Daily.on(a)?t("On · when online","Aktif · dalam talian"):t("Off","Mati"),t("Radio and TV","Radio dan TV"),t("Last refresh","Kemas kini terakhir"),"HLS / DASH",t("Recent stations","Stesen terkini"),"Mizi  ·  v"+a.version,t("Stereo test","Ujian stereo"),t("Stereo test","Ujian stereo")};
   LinearLayout row=null;int cols=a.wide?2:1;
