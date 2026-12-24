@@ -7,6 +7,20 @@ import static my.sonar.raya.Library.*;
 
 public class SmartTest {
  public static void main(String[] args)throws Exception{
+  int[][] screens={{360,800,0,164},{800,360,0,72},{320,480,0,106},{600,960,0,164},{1024,768,0,160},{960,540,1,104},{1280,720,1,160},{640,360,1,72},{440,460,0,104},{439,639,0,106},{755,640,0,160}};
+  for(int[] screen:screens){
+   int w=screen[0],h=screen[1];boolean tv=screen[2]==1;
+   int banner=Smart.paneHeight(w,h,tv);
+   assert banner==screen[3];
+   int list=h-banner-9-(tv?21:0)-(tv||w>=755?61:58)-(w>=880?0:65)-(h<460?0:tv?54:60);
+   assert list>=100;
+  }
+  System.out.println("PASS pinned radio height and station viewport budget for 11 phone, tablet, TV and boundary profiles");
+  String main=Files.readString(Path.of("app/src/main/java/my/sonar/raya/Main.java"));
+  assert main.indexOf("root.addView(pinned,")>=0&&main.indexOf("root.addView(pinned,")<main.indexOf("root.addView(scroll,");
+  assert main.contains("pinned.addView(hero,")&&main.contains("pinned.removeAllViews()")&&main.contains("scroll.addView(body,");
+  assert main.contains("controls.addView(heroButton,")&&main.contains("controls.addView(heroStop,");
+  System.out.println("PASS source structure: independent pinned container, scroll body and compact transport buttons");
   String raw=Files.readString(Path.of("app/src/main/assets/seed.json"));
   List<Item> stations=unpack(new JSONArray(raw));
   List<Item> picks=Smart.picks(stations,List.of(stations.get(0)),List.of(stations.get(1)),stations.get(2).id());

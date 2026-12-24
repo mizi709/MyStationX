@@ -25,6 +25,7 @@ public class Main extends Activity {
     Map<Integer,List<Item>> extra=new HashMap<>();
     int tab=0,cols,pad,limit=12,serial=0,waiting=0;
     boolean wide,tv,active;String query="",filter="",field="",message="";
+    LinearLayout pinned;int paneHeight;boolean shortRadio;
     LinearLayout root,body,mini,nav,bar,grid;ScrollView scroll;TextView count;
     View hero,selected;SharedPreferences prefs;float density;
     TextView heroName,heroInfo,heroFlag,heroButton,heroStop,miniStatus,miniPause,miniStar;
@@ -33,7 +34,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.4";
+    String version="0.7.5";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -122,6 +123,9 @@ public class Main extends Activity {
         if(topNav){flex(bar);bar.addView(nav,-2,dp(54));}flex(bar);
         bar.addView(icon(2,tr("Cari"),this::search),dp(45),dp(45));
         root.addView(bar,-1,dp(wide?61:58));
+        pinned=line(true);
+        pinned.setPadding(dp(pad),dp(4),dp(pad),dp(5));
+        root.addView(pinned,-1,-2);
         scroll=new ScrollView(this);scroll.setVerticalScrollBarEnabled(false);scroll.setClipToPadding(false);scroll.setFocusable(false);
         body=line(true);body.setPadding(dp(pad),dp(5),dp(pad),dp(18));scroll.addView(body,-1,-2);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -233,6 +237,11 @@ public class Main extends Activity {
         if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);
         artDetail=sleepDetail=smartDetail=null;
         lastCover=null;wave=null;heroSeed=heroItem=null;heroImage=null;body.removeAllViews();scroll.scrollTo(0,0);selected=null;hero=null;shown.clear();
+        pinned.removeAllViews();pinned.setVisibility(View.GONE);
+        Configuration cfg=getResources().getConfiguration();
+        paneHeight=Smart.paneHeight(cfg.screenWidthDp,cfg.screenHeightDp,tv);
+        shortRadio=false;
+        if(mini.getChildCount()>0)mini.setVisibility(View.VISIBLE);
         chosen=null;prayer.stop();if(tab==3){options.draw();return;}if(tab==2){prayer.show();return;}
         int width=getResources().getConfiguration().screenWidthDp;
         cols=wide?Math.min(8,Math.max(4,(width-2*pad)/165)):width>=500?3:2;
@@ -241,9 +250,17 @@ public class Main extends Activity {
             if(tab!=4&&!field.equals("ForYou")&&!filter.isEmpty()&&!value(x,field).equals(filter))continue;
             shown.add(x);
         }
-        if(tab<2&&!shown.isEmpty()){
-            Item x=shown.get(0);
-            hero=banner(x);body.addView(hero,-1,dp(wide?160:164));space(body,10);if(tab==0)toolsRow();updateHero();
+        Audio svc=Audio.live;
+        Item current=svc!=null&&svc.item!=null&&svc.item.k==0?svc.item:null;
+        if(tab==0&&(!shown.isEmpty()||current!=null)){
+            Item seed=shown.isEmpty()?current:shown.get(0);
+            shortRadio=cfg.screenHeightDp<460;
+            if(shortRadio)mini.setVisibility(View.GONE);
+            hero=banner(seed);
+            pinned.addView(hero,-1,dp(paneHeight));pinned.setVisibility(View.VISIBLE);
+            toolsRow();updateHero();
+        }else if(tab==1&&!shown.isEmpty()){
+            hero=banner(shown.get(0));body.addView(hero,-1,dp(wide?160:164));space(body,10);updateHero();
         }
         LinearLayout heading=line(false);
         TextView head=txt(query.isEmpty()?headers[tab]:"“"+query+"”",wide?21:20,white,true);
@@ -321,6 +338,7 @@ public class Main extends Activity {
         FrameLayout box=new FrameLayout(this);box.setBackground(shape(card,19));box.setClipToOutline(true);
         box.addView(new Art(this,tab==0?10:0,accent),-1,-1);
         if(tab==0){wave=new RadioWave(this,false,levels);box.addView(wave,-1,-1);}
+        if(tab==0&&paneHeight<150)return compactRadio(box,x);
         if(tab<2||!x.img.isEmpty()){
             ImageView art=new ImageView(this);
             if(x.k==2){art.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(art,-1,-1);
@@ -351,6 +369,36 @@ public class Main extends Activity {
         call.setOnLongClickListener(z->{if(heroItem!=null)details(heroItem);return true;});
         return box;
     }
+    View compactRadio(FrameLayout box,Item x){
+        boolean stack=getResources().getConfiguration().screenWidthDp<440;
+        int edge=paneHeight==72?8:12;
+        LinearLayout row=line(false);row.setPadding(dp(edge),0,dp(edge),0);
+        box.addView(row,-1,-1);
+        heroSeed=x;heroImage=new ImageView(this);heroImage.setClipToOutline(true);
+        int size=dp(stack?62:paneHeight-2*edge);row.addView(heroImage,size,size);space(row,12);
+        LinearLayout labels=line(true);labels.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(labels,weight(-1));
+        heroFlag=txt("",10,accent,true);heroFlag.setLetterSpacing(.1f);
+        if(!stack&&paneHeight>72)labels.addView(heroFlag,-1,dp(17));
+        heroName=txt(x.t,19,white,true);labels.addView(heroName,-1,-2);
+        heroInfo=txt(x.meta(),13,0xffeeeeff,false);labels.addView(heroInfo,-1,-2);
+        if(shortRadio){
+            action(labels,()->{Audio a=Audio.live;if(a!=null&&a.item!=null)now(a);else if(heroItem!=null)details(heroItem);},10);
+            labels.setOnLongClickListener(z->{if(heroItem!=null)remember(heroItem,true);return true;});
+        }
+        LinearLayout controls=line(false);
+        if(stack){space(labels,4);labels.addView(controls,-1,dp(44));}
+        else{space(row,8);row.addView(controls,-2,dp(48));}
+        heroButton=chip("",true,()->{
+            Audio player=Audio.live;
+            if(player!=null&&player.item==heroItem)player.toggle();else if(heroItem!=null)play(heroItem);
+        });
+        heroButton.setOnLongClickListener(z->{if(heroItem!=null)details(heroItem);return true;});
+        controls.addView(heroButton,-2,-1);space(controls,6);
+        heroStop=chip(stopText(),false,()->{if(Audio.live!=null)Audio.live.end();});
+        controls.addView(heroStop,-2,-1);
+        return box;
+    }
     int logoBg(Item x){return x.img.matches("local:live(13|23|32|56|6)")?0xff202338:white;}
     void updateHero(){
         if(heroSeed==null||tab>1)return;
@@ -369,7 +417,7 @@ public class Main extends Activity {
         if(heroItem!=x||lastCover!=cover){
             lastCover=cover;
             heroItem=x;heroName.setText(x.t);
-            heroName.setTextSize(TypedValue.COMPLEX_UNIT_DIP,x.t.length()>14?21:x.t.length()>8?26:34);
+            heroName.setTextSize(TypedValue.COMPLEX_UNIT_DIP,tab==0&&paneHeight<150?(paneHeight==104?24:19):x.t.length()>14?21:x.t.length()>8?26:34);
             if(heroImage!=null){heroImage.setBackground(shape(logoBg(x),21));heroImage.setVisibility(x.img.isEmpty()?View.GONE:View.VISIBLE);if(cover!=null){heroImage.setTag(null);heroImage.setVisibility(View.VISIBLE);heroImage.setImageBitmap(cover);}else if(!x.img.isEmpty())Library.art(heroImage,x.img);}
         }
         refreshTools();
@@ -563,7 +611,7 @@ public class Main extends Activity {
         }
         miniAudio=a;miniItem=a.item;hasNext=a.queue.size()>1;
         boolean focus=mini.hasFocus();int old=mini.indexOfChild(mini.getFocusedChild());
-        mini.setVisibility(0);mini.removeAllViews();mini.setBackgroundColor(mix(bg,accent,.15f));mini.setPadding(dp(pad),0,dp(pad),0);
+        mini.setVisibility(shortRadio?View.GONE:View.VISIBLE);mini.removeAllViews();mini.setBackgroundColor(mix(bg,accent,.15f));mini.setPadding(dp(pad),0,dp(pad),0);
         bars=new RadioWave(this,true,levels);int size=dp(wide?26:20);
         mini.addView(bars,size,size);space(mini,wide?8:4);
         LinearLayout name=line(true);name.setGravity(16);Item x=a.item;
@@ -602,7 +650,7 @@ public class Main extends Activity {
         if(!query.isEmpty()||!filter.isEmpty()){switchTab(tab);return;}
         if(scroll.getScrollY()>dp(5)){scroll.smoothScrollTo(0,0);if(heroSeed!=null)heroButton.requestFocus();else if(hero!=null)hero.requestFocus();else nav.getChildAt(tab).requestFocus();return;}
         if(tab!=0){switchTab(0);return;}
-        if(tv&&Audio.live!=null&&Audio.live.item!=null&&!mini.hasFocus()&&miniPause!=null){
+        if(tv&&!shortRadio&&Audio.live!=null&&Audio.live.item!=null&&!mini.hasFocus()&&miniPause!=null){
             miniPause.requestFocus();return;
         }
         super.onBackPressed();

@@ -5,6 +5,11 @@ import java.nio.*;
 import org.json.*;
 
 final class Smart {
+ static int paneHeight(int width,int height,boolean tv){
+  if(height>=640)return tv||width>=755?160:164;
+  if(width>=440)return height<460?72:104;
+  return 106;
+ }
  static List<Item> picks(List<Item> base,List<Item> fav,List<Item> recent,String last){
   Map<String,Integer> groups=new HashMap<>(),langs=new HashMap<>();
   Set<String> known=new HashSet<>();known.add(last);

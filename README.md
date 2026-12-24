@@ -1,7 +1,12 @@
-# MyStationX 0.7.4 • Mizi
+# MyStationX 0.7.5 • Mizi
 
-[Download MyStationX-0.7.4.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.4.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 15. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.7.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 16. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.7.5 • Pinned radio player
+
+The Radio banner stays above the scrolling tools, filters and station list. The layout switches to compact controls on short displays. Below 460 dp in height, the duplicate mini player is hidden on this tab. Tap the station name for playback options or long-press to toggle favourites in this mode. Other tabs and Android Auto media templates keep their existing controls.
+
+Three runs of 73 JVM checks include 11 screen size calculations and static layout checks. These do not exercise rendering, remote focus, installation or playback on physical devices.
 
 ## 0.7.4 • Artwork and update checks
 
