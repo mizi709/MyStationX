@@ -53,6 +53,25 @@ final class Options {
      if(svc==Audio.live&&svc.item!=null){svc.tools.sleep(mins[n]);a.toast(t("Timer","Pemasa")+" · "+svc.tools.timer());}
    }).show();
  }
+ void refreshArt(){
+  Audio svc=Audio.live;
+  if(svc!=null&&svc.item!=null){
+   svc.song.clear();svc.song.lookup=0;
+   svc.onMediaMetadataChanged(svc.p.getMediaMetadata());
+  }
+  a.refreshTools();
+ }
+ void artMenu(){
+  boolean online=p.getBoolean("showArt",true)&&p.getBoolean("onlineArt",false);
+  String info=t("Online matches send the artist and song title to Apple. No microphone or audio recording. A coloured track card appears if an album cover is missing.",
+    "Carian online menghantar artis dan tajuk lagu ke Apple. Tiada akses mikrofon atau rakaman audio. Kad lagu berwarna dipaparkan jika kulit album tiada.");
+  new AlertDialog.Builder(a).setTitle(t("Album art","Kulit album")).setMessage(info)
+    .setPositiveButton(online?t("Search again","Cari semula"):t("Enable online","Aktifkan online"),(d,n)->{
+      p.edit().putBoolean("showArt",true).putBoolean("onlineArt",true).apply();refreshArt();
+    }).setNeutralButton(t("Offline only","Luar talian"),(d,n)->{
+      p.edit().putBoolean("showArt",true).putBoolean("onlineArt",false).apply();refreshArt();
+    }).setNegativeButton(t("Cancel","Batal"),null).show();
+ }
  void smart(){
   String[] keys={"normalize","reconnect","recommend","showArt","onlineArt","homeAudio"};
   String[] items={t("Balance station volume","Seimbangkan volume stesen"),t("Smart reconnect","Sambung semula pintar"),
@@ -68,13 +87,13 @@ final class Options {
    .setPositiveButton(t("Save","Simpan"),(d,n)->{
     SharedPreferences.Editor edit=p.edit();
     for(int i=0;i<count;i++)edit.putBoolean(keys[i],on[i]);
+    if(!on[3])edit.putBoolean("onlineArt",false);
     edit.apply();
     Audio svc=Audio.live;
     if(svc!=null){
-     svc.tools.apply();svc.notifyChildrenChanged("quick");svc.song.clear();svc.song.lookup=0;
-     if(svc.item!=null){svc.onMediaMetadataChanged(svc.p.getMediaMetadata());svc.changed();}
+     svc.tools.apply();svc.notifyChildrenChanged("quick");
     }
-    a.toast(t("Saved","Disimpan"));
+    refreshArt();if(a.tab==0)a.render();a.toast(t("Saved","Disimpan"));
    }).setNegativeButton(t("Cancel","Batal"),null).show();
  }
  void alerts(){

@@ -1,6 +1,6 @@
-# MyStationX 0.7.2 • Mizi
+# MyStationX 0.7.3 • Mizi
 
-[Download MyStationX-0.7.2.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.2.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 13. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.7.3.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.3.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 14. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
 ## Updates
 
@@ -15,3 +15,9 @@ Only the manifest is fetched automatically. Update authorizes a specific release
 The ongoing source branch is release/0.7.0. Publish signed releases and latest.json atomically on updates following AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
 
 The three host JVM runs test update policy and payload validation. No physical installer, OEM permission dialog, background timing or head unit test. Device QA should check first launch, denied notifications, Later, opening from a notification, busy playback, declined and approved installation permission, Android confirmation and preservation of favourites.
+
+## 0.7.3 • Radio artwork and shortcuts
+
+Radio has Album art, Sleep timer and Smart audio below the banner. Album art → Enable online sends the artist and title to Apple for matching. Offline only keeps embedded images and local track cards. The station logo remains available without track data. A track card is a locally drawn fallback, not an album match.
+
+Accept the numbered HTTPS Apple artwork hosts with and without the -ssl suffix. Retry delayed requests after rapid changes and ignore stale results. The parser matched Elly Mazlein • Bungaku Bakawali in the Malaysia search response. Three identical runs of 68 JVM checks, two with a 32 MB heap. The audio service and HDMI recovery implementation are unchanged. Mi Box rendering and playback still require device testing.

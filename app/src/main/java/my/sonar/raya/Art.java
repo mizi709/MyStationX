@@ -44,6 +44,8 @@ class Art extends View {
         case 6:c.drawCircle(0,0,6.8f,p);c.drawCircle(0,0,2.2f,p);for(int i=0;i<8;i++){c.drawLine(0,-7,0,-10,p);c.rotate(45);}break;
         case 7:Path path=new Path();path.moveTo(-7,-9);path.lineTo(7,-9);path.lineTo(7,9);path.lineTo(0,4);path.lineTo(-7,9);path.close();c.drawPath(path,p);break;
         case 8:for(int y=-6;y<=6;y+=6){p.setStyle(Paint.Style.FILL);c.drawCircle(0,y,1.6f,p);}break;
+        case 11:c.drawRoundRect(-10,-10,10,10,4,4,p);c.drawCircle(0,0,6,p);c.drawPoint(0,0,p);break;
+        case 12:c.drawCircle(0,1,9,p);c.drawLine(0,1,0,-4,p);c.drawLine(0,1,4,3,p);c.drawLine(-3,-11,3,-11,p);break;
         case 9:float[] ht={3,6,10,4,8,4,2};p.setStrokeWidth(2.45f);for(int i=0;i<7;i++){p.setColor(Color.rgb(255,175-i*19,73+i*4));c.drawLine((i-3)*3.5f,-ht[i],(i-3)*3.5f,ht[i],p);}break;
         }
     }

@@ -33,7 +33,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.2";
+    String version="0.7.3";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -230,6 +230,8 @@ public class Main extends Activity {
         }
     }
     void render(){
+        if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);
+        artDetail=sleepDetail=smartDetail=null;
         lastCover=null;wave=null;heroSeed=heroItem=null;heroImage=null;body.removeAllViews();scroll.scrollTo(0,0);selected=null;hero=null;shown.clear();
         chosen=null;prayer.stop();if(tab==3){options.draw();return;}if(tab==2){prayer.show();return;}
         int width=getResources().getConfiguration().screenWidthDp;
@@ -241,7 +243,7 @@ public class Main extends Activity {
         }
         if(tab<2&&!shown.isEmpty()){
             Item x=shown.get(0);
-            hero=banner(x);body.addView(hero,-1,dp(wide?160:164));space(body,13);updateHero();
+            hero=banner(x);body.addView(hero,-1,dp(wide?160:164));space(body,10);if(tab==0)toolsRow();updateHero();
         }
         LinearLayout heading=line(false);
         TextView head=txt(query.isEmpty()?headers[tab]:"“"+query+"”",wide?21:20,white,true);
@@ -272,6 +274,49 @@ public class Main extends Activity {
             scroll.post(()->{scroll.scrollTo(0,y);if(tv&&grid!=null){View row=grid.getChildAt(2*(old/cols));if(row instanceof LinearLayout)((LinearLayout)row).getChildAt(0).requestFocus();}});
         }),-1,dp(46));
     }
+    TextView artDetail,sleepDetail,smartDetail;
+    TextView shortcut(LinearLayout row,String title,int glyph,Runnable click){
+        LinearLayout tile=line(false);tile.setGravity(16);tile.setBackground(shape(card,14));
+        int pad=dp(wide?14:6);tile.setPadding(pad,0,pad,0);
+        if(wide){tile.addView(new Art(this,glyph,accent),dp(23),dp(23));space(tile,10);}
+        LinearLayout text=line(true);text.setGravity(16);
+        TextView name=txt(title,wide?14:12,white,true),detail=txt("",wide?12:11,accent,false);
+        if(!wide){name.setGravity(17);detail.setGravity(17);}
+        text.addView(name,-1,dp(19));text.addView(detail,-1,dp(17));tile.addView(text,weight(-2));
+        if(wide)tile.addView(txt("›",20,muted,true));
+        action(tile,click,14);row.addView(tile,weight(dp(54)));return detail;
+    }
+    void toolsRow(){
+        LinearLayout row=line(false);
+        artDetail=shortcut(row,ms?"Kulit album":"Album art",11,options::artMenu);space(row,6);
+        sleepDetail=shortcut(row,ms?"Pemasa tidur":"Sleep timer",12,options::timer);space(row,6);
+        smartDetail=shortcut(row,ms?"Audio pintar":"Smart audio",6,options::smart);
+        body.addView(row,-1,-2);space(body,10);
+    }
+    void refreshTools(){
+        if(tab!=0||artDetail==null)return;
+        Audio svc=Audio.live;
+        boolean show=prefs.getBoolean("showArt",true),online=prefs.getBoolean("onlineArt",false);
+        String hint=ms?"Aktifkan online":"Enable online";
+        if(!show)hint=ms?"Mati":"Off";
+        else if(svc!=null&&svc.song.state==SongInfo.State.EMBEDDED)hint=ms?"Dari stesen":"From station";
+        else if(online){
+            SongInfo.State state=svc==null?SongInfo.State.STATION:svc.song.state;
+            switch(state){
+                case ALBUM:hint=ms?"Padanan album":"Album matched";break;
+                case WAIT:hint=ms?"Mencari…":"Searching…";break;
+                case MISS:hint=ms?"Tiada padanan":"No match";break;
+                case ERROR:hint=ms?"Cuba lagi":"Retry lookup";break;
+                default:hint=ms?"Tunggu lagu":"Waiting for song";
+            }
+        }
+        artDetail.setText(hint);
+        sleepDetail.setText(svc!=null&&svc.item!=null?svc.tools.timer():(ms?"Mati":"Off"));
+        smartDetail.setText(prefs.getBoolean("normalize",true)?(ms?"Volum stabil":"Volume balance"):(ms?"Tetapan EQ":"EQ settings"));
+        sleepDetail.removeCallbacks(timerRefresh);
+        if(active&&svc!=null&&svc.tools.until>0)sleepDetail.postDelayed(timerRefresh,30000);
+    }
+    final Runnable timerRefresh=this::refreshTools;
     View banner(Item x){
         FrameLayout box=new FrameLayout(this);box.setBackground(shape(card,19));box.setClipToOutline(true);
         box.addView(new Art(this,tab==0?10:0,accent),-1,-1);
@@ -280,7 +325,7 @@ public class Main extends Activity {
             ImageView art=new ImageView(this);
             if(x.k==2){art.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(art,-1,-1);
                 View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xff130f1c,0xb5130f1c,0x16130f1c}));box.addView(shade,-1,-1);}
-            else{art.setBackground(shape(white,21));art.setClipToOutline(true);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(wide?105:73),dp(wide?105:73),21);lp.rightMargin=dp(wide?55:20);box.addView(art,lp);}
+            else{art.setBackground(shape(white,21));art.setClipToOutline(true);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(wide?128:78),dp(wide?128:78),21);lp.rightMargin=dp(wide?32:14);box.addView(art,lp);}
             if(tab<2)heroImage=art;else Library.art(art,x.img);
         }
         LinearLayout a=line(true);a.setGravity(16);a.setPadding(dp(wide?27:20),0,dp(12),0);
@@ -327,8 +372,14 @@ public class Main extends Activity {
             heroName.setTextSize(TypedValue.COMPLEX_UNIT_DIP,x.t.length()>14?21:x.t.length()>8?26:34);
             if(heroImage!=null){heroImage.setBackground(shape(logoBg(x),21));heroImage.setVisibility(x.img.isEmpty()?View.GONE:View.VISIBLE);if(cover!=null){heroImage.setTag(null);heroImage.setVisibility(View.VISIBLE);heroImage.setImageBitmap(cover);}else if(!x.img.isEmpty())Library.art(heroImage,x.img);}
         }
+        refreshTools();
         boolean last=saved.equals(x.id());
         heroFlag.setText(liveRadio?(a.p.isPlaying()?(ms?"SEDANG DIMAINKAN":"NOW PLAYING"):(a.requested()?(ms?"MENYAMBUNG":"CONNECTING"):tr("Dijeda"))):last?(tab==0?(ms?"RADIO TERAKHIR":"LAST RADIO"):(ms?"TV TERAKHIR":"LAST WATCHED")):tab==0?"RADIO":"TV");
+        if(liveRadio&&cover!=null&&wide&&a.p.isPlaying()){
+            SongInfo.State state=a.song.state;
+            String kind=state==SongInfo.State.ALBUM?(ms?"KULIT ALBUM":"ALBUM ART"):state==SongInfo.State.EMBEDDED?(ms?"DARI STESEN":"STATION ART"):(ms?"KAD LAGU":"TRACK CARD");
+            heroFlag.setText(heroFlag.getText()+"  /  "+kind);
+        }
         heroInfo.setText(liveRadio?a.status():x.meta());
         heroButton.setText(liveRadio?pauseText(a):tab==1?(ms?"▶  Tonton":"▶  Watch"):(ms?"▶  Dengar":"▶  Listen"));
         if(!liveRadio&&heroStop.hasFocus())heroButton.requestFocus();
@@ -529,7 +580,7 @@ public class Main extends Activity {
         if(prefs.getInt("alerts",0)!=0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
+    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==84)Updates.pending(this,false);

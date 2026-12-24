@@ -43,6 +43,25 @@ public class SmartTest {
   assert Smart.cover(rows,new String[]{"Artist","Song (Live)"}).isEmpty();
   row.put("artworkUrl100","https://is1.mzstatic.com.bad.example/wrong");assert Smart.cover(rows,song).isEmpty();
   System.out.println("PASS metadata parsing, exact artwork match, variant and host rejection");
+  String[] actual=Smart.song("","ELLY MAZLEIN • BUNGAKU BAKAWALI");
+  assert actual!=null;
+  JSONObject coverRow=new JSONObject().put("artistName","Elly Mazlein").put("trackName","Bungaku Bakawali");
+  String ssl="https://is1-ssl.mzstatic.com/image/thumb/sample/100x100bb.jpg";
+  coverRow.put("artworkUrl100",ssl);
+  JSONArray albums=new JSONArray().put(coverRow);
+  assert Smart.cover(albums,actual).equals(ssl);
+  assert Smart.larger(ssl).endsWith("/300x300bb.jpg");
+  assert Smart.cover(albums,new String[]{actual[1],actual[0]}).equals(ssl);
+  System.out.println("PASS Suria FM artwork in both orders and 300px upgrade");
+  for(String bad:new String[]{"http://is1-ssl.mzstatic.com/a","https://is1-ssl.mzstatic.com.bad.example/a","https://is1-ssl.mzstatic.com@bad.example/a"}){coverRow.put("artworkUrl100",bad);assert Smart.cover(albums,actual).isEmpty();}
+  System.out.println("PASS reject insecure and spoofed host");
+  assert Smart.delay(0,1000)==0&&Smart.delay(2000,3000)==3000&&Smart.delay(2000,6000)==0;
+  System.out.println("PASS delayed lookup after rapid change");
+  if(args.length==1){
+   String live=Smart.cover(new JSONObject(Files.readString(Path.of(args[0]))).getJSONArray("results"),actual);
+   if(live.isEmpty())throw new AssertionError();
+   System.out.println("LIVE_ART="+Smart.larger(live));
+  }
   for(String zone:new String[]{"PLS01","KDH01","WLY01"}){
    String data=Files.readString(Path.of("QA/fixtures/"+zone+".json"));
    Calendar day=Times.now();day.clear();day.set(2026,11,1,0,0);

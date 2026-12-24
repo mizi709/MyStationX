@@ -29,7 +29,7 @@ final class Smart {
  static String[] song(String artist,String title){
   String a=clean(artist),t=clean(title);
   if(a.isEmpty()){
-   String[] parts=t.split("\\s+[-–—•]\\s+",2);if(parts.length!=2)return null;
+   String[] parts=t.split("\\s+[-–—•·]\\s+",2);if(parts.length!=2)return null;
    a=parts[0];t=parts[1];
   }
   if(a.length()>96||t.length()>120||key(a).isEmpty()||key(t).isEmpty()||t.contains("://")||a.contains("://"))return null;
@@ -41,9 +41,15 @@ final class Smart {
    String a=key(row.optString("artistName")),t=key(row.optString("trackName"));
    if(!(a.equals(key(pair[0]))&&t.equals(key(pair[1]))||a.equals(key(pair[1]))&&t.equals(key(pair[0]))))continue;
    String url=row.optString("artworkUrl100");
-   if(url.matches("https://is[0-9]+[.]mzstatic[.]com/[^ ]+"))return url;
+   if(url.matches("https://is[0-9]+(-ssl)?[.]mzstatic[.]com/[^ ]+"))return url;
   }
   return "";
+ }
+ static String larger(String url){
+  return url.endsWith("/100x100bb.jpg")?url.replace("/100x100bb.jpg","/300x300bb.jpg"):url;
+ }
+ static long delay(long previous,long now){
+  return previous<=0?0:Math.max(0,4000-(now-previous));
  }
  static boolean recoverDisplay(boolean keep,boolean selected,boolean desired,boolean busy,boolean ready,boolean suppressed){
   return keep&&selected&&desired&&!busy&&ready&&!suppressed;
