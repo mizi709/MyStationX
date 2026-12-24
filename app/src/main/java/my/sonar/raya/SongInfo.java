@@ -64,7 +64,7 @@ final class SongInfo {
   if(song==null&&data==null)return;
   if(same&&state!=State.STATION&&(data==null||state==State.EMBEDDED))return;
   final int key=++revision;
-  boolean online=song!=null&&a.tools.prefs.getBoolean("onlineArt",false);
+  boolean online=song!=null&&a.tools.prefs.getBoolean("onlineArt",true);
   state=online?State.WAIT:State.LOCAL;
   images.execute(()->{
    if(revision!=key)return;
@@ -77,7 +77,7 @@ final class SongInfo {
    a.tools.ui.post(()->{
     if(key!=revision||a!=Audio.live)return;
     queued=()->{
-     if(key!=revision||!a.tools.prefs.getBoolean("onlineArt",false))return;
+     if(key!=revision||!a.tools.prefs.getBoolean("onlineArt",true))return;
      lookup=SystemClock.elapsedRealtime();
      images.execute(()->lookup(key,song));
     };
@@ -86,7 +86,7 @@ final class SongInfo {
   });
  }
  void lookup(int key,String[] pair){
-  if(key!=revision||!a.tools.prefs.getBoolean("onlineArt",false))return;
+  if(key!=revision||!a.tools.prefs.getBoolean("onlineArt",true))return;
   try{
    String query=URLEncoder.encode(pair[0]+" "+pair[1],"UTF-8");
    JSONObject json=new JSONObject(new String(get("https://itunes.apple.com/search?country=MY&entity=song&limit=15&term="+query,220000),"UTF-8"));

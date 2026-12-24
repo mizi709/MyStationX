@@ -129,6 +129,10 @@ final class Updates {
   HttpURLConnection h=(HttpURLConnection)new URL(link).openConnection();
   h.setConnectTimeout(10000);h.setReadTimeout(20000);h.setUseCaches(false);h.setInstanceFollowRedirects(false);
   h.setRequestProperty("Cache-Control","no-cache");h.setRequestProperty("Accept-Encoding","identity");
+  if(link.startsWith(Release.API)){
+   h.setRequestProperty("Accept","application/vnd.github.raw+json");
+   h.setRequestProperty("User-Agent","MyStationX-Android");
+  }
   try{if(h.getResponseCode()!=200)throw new IOException("GitHub HTTP "+h.getResponseCode());return h;}
   catch(IOException e){h.disconnect();throw e;}
  }
@@ -146,6 +150,16 @@ final class Updates {
      Build.VERSION.SDK_INT>=28?remote.getLongVersionCode():remote.versionCode,remote.versionName,r.name,r.code,
      Build.VERSION.SDK_INT>=28?local.getLongVersionCode():local.versionCode,cert(remote),cert(local)))throw new IOException("Package mismatch");
  }
+ static String fetch(boolean api,long now){
+  try{
+   HttpURLConnection h=open(Release.endpoint(api,now));
+   try{
+    String body=new String(read(h.getInputStream(),8192),"UTF-8");
+    new Release(body);
+    return body;
+   }finally{h.disconnect();}
+  }catch(Exception e){return null;}
+ }
  static void check(Context c,boolean manual){
   if(!Release.ID.equals(c.getPackageName()))return;
   SharedPreferences p=prefs(c);
@@ -153,12 +167,21 @@ final class Updates {
   if(!working.compareAndSet(false,true)){if(manual)message("Please wait…","Sila tunggu…");return;}
   try{
    p.edit().putLong("probe",System.currentTimeMillis()).apply();
-   HttpURLConnection h=open(Release.ROOT+"latest.json");
-   String json;
-   try{json=new String(read(h.getInputStream(),8192),"UTF-8");}finally{h.disconnect();}
+   int local=installed(c);
+   if(local<1||local==Integer.MAX_VALUE)throw new IOException("Local version unavailable");
+   long now=System.currentTimeMillis();
+   String primary=fetch(manual,now);
+   String other=(primary==null||manual&&new Release(primary).code<=local)?fetch(!manual,now):null;
+   String network=Release.newest(primary,other);
+   final String json=Release.newest(network,p.getString("available",""));
+   if(json==null)throw new IOException("No release");
    Release r=new Release(json);
-   if(r.code<=installed(c)){
-    if(manual)message("Up to date","Versi terkini");
+   if(r.code<=local){
+    if(manual){
+     if(primary==null||new Release(primary).code<local||r.code<local||!r.name.equals(c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName))
+      message("Could not confirm latest version. Retry shortly.","Versi terkini belum dapat disahkan. Cuba lagi.");
+     else message("Up to date • v"+r.name,"Versi terkini • v"+r.name);
+    }
     return;
    }
    p.edit().putString("available",json).apply();

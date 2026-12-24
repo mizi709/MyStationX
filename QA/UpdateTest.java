@@ -39,6 +39,20 @@ public final class UpdateTest {
   assert !Release.accepts(Release.ID,12,"0.7.0",r.name,r.code,11,a,a);
   System.out.println("PASS signer check, package, version consistency, duplicate and downgrade guards");
   long t=1700000000000L;
+  String old=v.toString();
+  String newer=new JSONObject(old).put("versionCode",15).put("versionName","0.7.4").toString();
+  assert Release.newest(old,newer).equals(newer)&&Release.newest(newer,old).equals(newer);
+  assert Release.newest(Release.newest(old,old),newer).equals(newer);
+  System.out.println("PASS newer pending or network release wins over stale feed");
+  assert Release.newest(null,newer).equals(newer)&&Release.newest(newer,null).equals(newer);
+  assert Release.newest(newer,"bad").equals(newer)&&Release.newest(null,"bad")==null;
+  try{Release.newest(newer,new JSONObject(newer).put("sha256",r.hash.replace('a','b')).toString());throw new AssertionError();}catch(IOException expected){}
+  System.out.println("PASS unavailable primary, malformed cache and conflicting same-code digest");
+  assert Release.endpoint(true,t).startsWith(Release.API+"&check=");
+  assert !Release.endpoint(true,t).equals(Release.endpoint(true,t+1));
+  assert Release.endpoint(false,t).startsWith(Release.ROOT+"latest.json?slot=");
+  assert !Release.endpoint(false,t).equals(Release.endpoint(false,t+Release.ACTIVE));
+  System.out.println("PASS manual GitHub API and five-minute automatic URL rotation");
   assert Release.due(0,t)&&!Release.due(t,t+299999)&&Release.due(t,t+300000)&&Release.due(t,t-1);
   assert Release.BACKGROUND==900000;
   System.out.println("PASS active 5-minute gate, cold start, clock correction and 15-minute periodic fallback");

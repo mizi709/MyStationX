@@ -62,9 +62,9 @@ final class Options {
   a.refreshTools();
  }
  void artMenu(){
-  boolean online=p.getBoolean("showArt",true)&&p.getBoolean("onlineArt",false);
-  String info=t("Online matches send the artist and song title to Apple. No microphone or audio recording. A coloured track card appears if an album cover is missing.",
-    "Carian online menghantar artis dan tajuk lagu ke Apple. Tiada akses mikrofon atau rakaman audio. Kad lagu berwarna dipaparkan jika kulit album tiada.");
+  boolean online=p.getBoolean("showArt",true)&&p.getBoolean("onlineArt",true);
+  String info=t("Online by default. Matches send the artist and song title to Apple. No microphone or audio recording. A coloured track card appears if an album cover is missing.",
+    "Online aktif secara lalai. Carian menghantar artis dan tajuk lagu ke Apple. Tiada akses mikrofon atau rakaman audio. Kad lagu berwarna dipaparkan jika kulit album tiada.");
   new AlertDialog.Builder(a).setTitle(t("Album art","Kulit album")).setMessage(info)
     .setPositiveButton(online?t("Search again","Cari semula"):t("Enable online","Aktifkan online"),(d,n)->{
       p.edit().putBoolean("showArt",true).putBoolean("onlineArt",true).apply();refreshArt();
@@ -79,7 +79,7 @@ final class Options {
    t("Look up covers • sends artist and title to Apple","Cari kulit album • hantar artis dan tajuk ke Apple"),
    t("Keep HDMI radio on TV standby","Teruskan radio HDMI ketika TV standby")};
   int count=a.tv?6:5;boolean[] on=new boolean[count];
-  for(int i=0;i<count;i++)on[i]=p.getBoolean(keys[i],i!=4);
+  for(int i=0;i<count;i++)on[i]=p.getBoolean(keys[i],true);
   new AlertDialog.Builder(a).setTitle(t("Smart audio","Audio pintar"))
    .setMultiChoiceItems(Arrays.copyOf(items,count),on,(d,i,v)->on[i]=v)
    .setNeutralButton(t("Car EQ","EQ kereta"),(d,n)->choose(t("Android Auto • station controls","Android Auto • kawalan stesen"),

@@ -33,7 +33,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.3";
+    String version="0.7.4";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -296,7 +296,7 @@ public class Main extends Activity {
     void refreshTools(){
         if(tab!=0||artDetail==null)return;
         Audio svc=Audio.live;
-        boolean show=prefs.getBoolean("showArt",true),online=prefs.getBoolean("onlineArt",false);
+        boolean show=prefs.getBoolean("showArt",true),online=prefs.getBoolean("onlineArt",true);
         String hint=ms?"Aktifkan online":"Enable online";
         if(!show)hint=ms?"Mati":"Off";
         else if(svc!=null&&svc.song.state==SongInfo.State.EMBEDDED)hint=ms?"Dari stesen":"From station";

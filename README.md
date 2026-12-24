@@ -1,7 +1,13 @@
-# MyStationX 0.7.3 • Mizi
+# MyStationX 0.7.4 • Mizi
 
-[Download MyStationX-0.7.3.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.3.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 14. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.7.4.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.4.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 15. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+
+## 0.7.4 • Artwork and update checks
+
+Online artwork is enabled by default. When embedded artwork is missing, matching sends the artist and song title to Apple. Choose Radio → Album art → Offline only to disable online matching. Saved preferences remain in effect. Matches depend on station metadata and catalogue availability.
+
+Manual checks start with the GitHub contents API and cross-check raw GitHub if no upgrade is returned. Automatic checks use a rotating five-minute raw URL and fall back to the API on failure. A newer pending release takes precedence over stale results. The update button still requires confirmation. JVM tests ran three times (71 checks per run). Hardware installation and playback require device testing.
 ## Updates
 
 Checks start automatically. The app checks GitHub on first launch and approximately every five minutes while open or playing, with an overdue check on return. Android JobScheduler provides a 15-minute background fallback subject to network, power limits and OS scheduling. No exact alarm or keepalive service is used for app updates. Force-stopping suspends checks. GitHub caches can delay visibility.
@@ -18,6 +24,6 @@ The three host JVM runs test update policy and payload validation. No physical i
 
 ## 0.7.3 • Radio artwork and shortcuts
 
-Radio has Album art, Sleep timer and Smart audio below the banner. Album art → Enable online sends the artist and title to Apple for matching. Offline only keeps embedded images and local track cards. The station logo remains available without track data. A track card is a locally drawn fallback, not an album match.
+Version 0.7.3 introduced Album art, Sleep timer and Smart audio below the banner. Album art → Enable online sends the artist and title to Apple for matching. Offline only keeps embedded images and local track cards. The station logo remains available without track data. A track card is a locally drawn fallback, not an album match.
 
 Accept the numbered HTTPS Apple artwork hosts with and without the -ssl suffix. Retry delayed requests after rapid changes and ignore stale results. The parser matched Elly Mazlein • Bungaku Bakawali in the Malaysia search response. Three identical runs of 68 JVM checks, two with a 32 MB heap. The audio service and HDMI recovery implementation are unchanged. Mi Box rendering and playback still require device testing.

@@ -8,6 +8,19 @@ final class Release {
  static final String ID="my.sonar.raya.direct.test";
  static final String ROOT="https://raw.githubusercontent.com/mizi709/MyStationX/updates/";
  static final int LIMIT=48*1024*1024;
+ static final String API="https://api.github.com/repos/mizi709/MyStationX/contents/latest.json?ref=updates";
+ static String endpoint(boolean manual,long now){
+  return manual?API+"&check="+now:ROOT+"latest.json?slot="+(now/ACTIVE);
+ }
+ static String newest(String first,String second)throws Exception{
+  if(second==null||second.isEmpty())return first;
+  Release b;
+  try{b=new Release(second);}catch(Exception invalid){return first;}
+  if(first==null)return second;
+  Release a=new Release(first);
+  if(a.code==b.code&&!a.hash.equals(b.hash))throw new IOException("Release conflict");
+  return a.code>=b.code?first:second;
+ }
  final String name,hash;
  final int code;
  final long bytes;
