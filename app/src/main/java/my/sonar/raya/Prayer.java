@@ -49,6 +49,7 @@ final class Prayer implements LocationListener{
   controls.addView(a.chip(t("Refresh","Kemas kini"),false,()->{if(auto())locate();if(!code.isEmpty())download(true);}),a.weight(a.dp(42)));
   a.body.addView(controls,-1,-2);a.space(a.body,10);
   status=a.txt("",13,a.muted,false);status.setSingleLine(false);a.body.addView(status,-1,-2);a.space(a.body,10);
+  a.options.pauseButton();
   TextView compass=a.chip(t("Qibla compass","Kompas kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
   a.body.addView(compass,-1,a.dp(46));a.space(a.body,12);
   a.body.addView(a.chip(t("Daily notifications","Notifikasi harian"),a.prefs.getInt("alerts",0)!=0,a.options::alerts),-1,a.dp(45));a.space(a.body,10);
@@ -139,7 +140,7 @@ final class Prayer implements LocationListener{
   if(!zone.equals(code)){request++;updating=false;note="";checkAt=0;}
   code=zone;raw=a.prefs.getString("month"+code,"");
   if(!auto()||verified)status.setText(auto()?t("Estimated zone • Check near district borders","Anggaran zon • Semak di sempadan daerah"):t("Manual zone","Zon manual"));
-  paint();download(false);if(a.prefs.getInt("alerts",0)!=0)Reminders.update(a);
+  paint();download(false);if(a.prefs.getInt("alerts",0)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
  }
  boolean valid(){try{Times.read(raw,code,Times.now());return true;}catch(Exception e){return false;}}
  void download(boolean force){
@@ -160,7 +161,7 @@ final class Prayer implements LocationListener{
     updating=false;
     if(result.isEmpty())note=t("Refresh failed","Kemas kini gagal");
     else{
-     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();if(a.prefs.getInt("alerts",0)!=0)Reminders.update(a);
+     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();if(a.prefs.getInt("alerts",0)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
     }paint();
    });
   });

@@ -1,7 +1,15 @@
-# MyStationX 0.7.6 • Mizi
+# MyStationX 0.8.0 • Mizi
 
-[Download MyStationX-0.7.6.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.6.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 17. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.0.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.0.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 18. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.0 • Radio and prayer
+
+- Play a station and choose Radio → Ambient mode. The fullscreen view shares the existing audio meter, shows available artwork, a local clock and the next cached JAKIM prayer in Malaysian time. Close returns to browsing without stopping playback. The screen stays awake while the view is open.
+- Radio or Library → Song history lists up to 50 identified songs, newest first. Select an entry to copy its text. Station, artist/title and time are saved locally. Small 96 px covers are cached when available and may be evicted. Clear all asks for confirmation. No broadcast audio is stored.
+- Prayer or Settings → Smart Prayer Pause defaults to Off. Select 5, 10, 15, 20, 30, 45 or 60 minutes. Check the zone and monthly schedule in Prayer. Five daily prayers are considered independently of notification preferences. No Imsak or sunrise pause. Live radio resumes at the current broadcast position. Manual commands, station changes, zone or duration changes, expired sleep timers and lost private output can cancel automatic resume. TV playback is excluded.
+- Scheduling runs within the radio service without new wake locks. Device sleep or service termination may delay or prevent a trigger. Starts 60 seconds late and resumes 120 seconds late are skipped. In-app controls are for phones, tablets and Android TV. Android Auto retains its media interface.
+
+Validation covers 80 JVM checks repeated three times, including two 32 MB test heap runs, plus Android compilation and package verification. These tests do not measure app RAM, playback, rendering or timing on a physical device.
 ## 0.7.6 • Qibla feedback
 
 Prayer → Qibla compass gives a 90 ms pulse on supported phones by default. A switch saves the preference locally. A green ring marks stable alignment. Both raw and filtered readings must remain within ±3° for 300 ms. The next pulse requires moving at least 7° away for 300 ms, then realigning. This tolerance describes the UI and does not guarantee sensor accuracy. Keep the phone flat and away from magnetic interference.

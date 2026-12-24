@@ -50,7 +50,7 @@ public class Reminders extends BroadcastReceiver {
  }
  static void refresh(Context c,boolean force){
   SharedPreferences p=prefs(c);JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-  if(p.getInt("alerts",0)==0){jobs.cancel(734);jobs.cancel(735);return;}
+  if(p.getInt("alerts",0)==0&&p.getInt("pauseMinutes",0)==0){jobs.cancel(734);jobs.cancel(735);return;}
   String z=p.getString("zone","");if(z.isEmpty())return;
   ComponentName name=new ComponentName(c,PrayerSync.class);
   boolean exists=false;

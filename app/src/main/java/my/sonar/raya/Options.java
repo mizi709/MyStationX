@@ -31,6 +31,7 @@ final class Options {
   a.body.addView(top,-1,-2);a.space(a.body,8);
   a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
   a.space(a.body,8);
+  pauseButton();
   a.body.addView(a.chip(t("App updates","Kemas kini aplikasi")+"  •  v"+a.version,false,()->Updates.menu(a)),-1,a.dp(45));
   String[] titles={"Equalizer",t("Appearance","Tema"),t("Video quality","Kualiti video"),t("Subtitles","Sari kata"),tr("Paparan video"),"Language / Bahasa",t("Daily update","Kemas kini harian"),tr("Auto-tune sekarang"),tr("Status katalog"),tr("Import M3U"),tr("Kosongkan sejarah"),tr("Tentang MyStationX"),"H.264 + AAC","VP8 + Opus"};
   String[] values={eq()[p.getInt("eq",0)],themes[p.getInt("theme",0)],quality()[qualityId()],subs()[p.getInt("subs",0)],outputs()[p.getInt("surface",0)],ms?"Bahasa Melayu":"English",Daily.on(a)?t("On · when online","Aktif · dalam talian"):t("Off","Mati"),t("Radio and TV","Radio dan TV"),t("Last refresh","Kemas kini terakhir"),"HLS / DASH",t("Recent stations","Stesen terkini"),"Mizi  ·  v"+a.version,t("Stereo test","Ujian stereo"),t("Stereo test","Ujian stereo")};
@@ -43,6 +44,26 @@ final class Options {
    tile.addView(a.txt("›",22,a.muted,false));a.action(tile,()->{which=index;open(index);},14);row.addView(tile,a.weight(a.dp(65)));
    if(i==which)tile.post(()->{if(a.tab==3&&tile.isAttachedToWindow()&&!a.mini.hasFocus()){tile.requestFocus();tile.requestRectangleOnScreen(new android.graphics.Rect(0,0,tile.getWidth(),tile.getHeight()));}});
   }
+ }
+ void pauseButton(){
+  int minutes=p.getInt("pauseMinutes",0);
+  String title=t("Smart Prayer Pause","Jeda solat pintar");
+  a.body.addView(a.chip(title+"  •  "+(minutes==0?t("Off","Mati"):minutes+" min"),minutes>0,()->{
+   int[] choices={0,5,10,15,20,30,45,60};
+   String[] names=new String[choices.length];int selected=0;
+   for(int i=0;i<choices.length;i++){
+    names[i]=i==0?t("Off","Mati"):choices[i]+" min";
+    if(choices[i]==minutes)selected=i;
+   }
+   String zone=p.getString("zone","");
+   new AlertDialog.Builder(a).setTitle(title+" · "+(zone.isEmpty()?t("Set zone in Prayer","Pilih zon di Solat"):zone))
+    .setSingleChoiceItems(names,selected,(dialog,index)->{
+     dialog.dismiss();
+     p.edit().putInt("pauseMinutes",choices[index]).apply();Reminders.update(a);
+     if(index!=0)a.toast(zone.isEmpty()?t("Choose a zone in Prayer","Pilih zon dalam Solat"):t("Radio pauses at five prayers, then returns live","Jeda radio pada lima waktu, kemudian sambung siaran langsung"));
+     a.render();
+    }).setNegativeButton(t("Cancel","Batal"),null).show();
+  }),-1,a.dp(46));a.space(a.body,8);
  }
  void timer(){
   Audio svc=Audio.live;

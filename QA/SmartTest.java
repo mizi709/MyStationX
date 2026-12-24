@@ -17,6 +17,36 @@ public class SmartTest {
   }
   System.out.println("PASS pinned radio height and station viewport budget for 11 phone, tablet, TV and boundary profiles");
   String main=Files.readString(Path.of("app/src/main/java/my/sonar/raya/Main.java"));
+  JSONArray heard=new JSONArray();
+  for(int i=0;i<150;i++){
+   heard=Smart.recentSongs(heard,new JSONObject().put("id","track"+i).put("time",i));
+   assert heard.length()==Math.min(i+1,50);
+   assert heard.getJSONObject(0).getInt("time")==i;
+  }
+  assert heard.getJSONObject(49).getInt("time")==100;
+  heard=Smart.recentSongs(heard,new JSONObject().put("id","track149").put("time",149));
+  assert heard.length()==50&&heard.getJSONObject(1).getInt("time")==148;
+  System.out.println("PASS newest first, 150 song transitions, 50 record cap and repeated cover delivery");
+  for(int m:new int[]{5,10,15,20,30,45,60}){
+   assert Smart.shouldPause(m,0,0,true,false);
+   assert Smart.shouldPause(m,59999,0,true,false);
+   assert !Smart.shouldPause(m,60000,0,true,false);
+   assert !Smart.shouldPause(m,-1,0,true,false);
+   assert !Smart.shouldPause(m,0,1,true,false);
+   assert !Smart.shouldPause(m,0,0,false,false);
+   assert !Smart.shouldPause(m,0,0,true,true);
+  }
+  assert !Smart.shouldPause(0,0,0,true,false);
+  System.out.println("PASS prayer pause off, all durations, stale or early trigger, TV, buffering and recovery");
+  for(int bits=0;bits<64;bits++){
+   boolean ok=Smart.mayResume(10,(bits&1)==0?10:11,(bits&2)==0?15:0,(bits&4)==0?100:120000,(bits&8)==0,(bits&16)!=0,(bits&32)!=0);
+   assert ok==(bits==0);
+  }
+  System.out.println("PASS 64 resume cases for session changes, disabled, late, suppression, sleep timer and route loss");
+  String ambient=Files.readString(Path.of("app/src/main/java/my/sonar/raya/Ambient.java"));
+  assert ambient.contains("new RadioWave(a,true,a.levels)")&&ambient.contains("removeCallbacks(clock)")&&!ambient.contains("new ExoPlayer");
+  assert main.contains("if(ambient!=null)ambient.dismiss()")&&main.contains("Ambient.open(this)");
+  System.out.println("PASS source wiring for shared spectrum and ambient cleanup");
   assert main.indexOf("root.addView(pinned,")>=0&&main.indexOf("root.addView(pinned,")<main.indexOf("root.addView(scroll,");
   assert main.contains("pinned.addView(hero,")&&main.contains("pinned.removeAllViews()")&&main.contains("scroll.addView(body,");
   assert main.contains("controls.addView(heroButton,")&&main.contains("controls.addView(heroStop,");

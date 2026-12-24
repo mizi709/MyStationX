@@ -12,11 +12,13 @@ final class PlayerTools {
  final Handler ui=new Handler(Looper.getMainLooper());
  final SharedPreferences prefs;
  final boolean tv;
+ final RadioBreak prayer;
  boolean smart,normal,keep;
  long until,waiting=-1;
  float volume=1;
  PlayerTools(Audio owner){
   a=owner;prefs=a.getSharedPreferences("sona",0);
+  prayer=new RadioBreak(this);
   UiModeManager m=(UiModeManager)a.getSystemService(Context.UI_MODE_SERVICE);
   tv=a.getPackageManager().hasSystemFeature("android.software.leanback")||(m!=null&&m.getCurrentModeType()==4);
  }
@@ -85,8 +87,9 @@ final class PlayerTools {
   tickSoon();a.changed();
  }
  String timer(){return until==0?(ms?"Mati":"Off"):Math.max(0,(until-SystemClock.elapsedRealtime()+59999)/60000)+" min";}
- void stop(){until=0;waiting=-1;ui.removeCallbacks(tick);}
+ void stop(){prayer.cancel();until=0;waiting=-1;ui.removeCallbacks(tick);}
  void close(){
+  prayer.close();
   if(callback!=null&&Build.VERSION.SDK_INT>=23)try{
    ((AudioManager)a.getSystemService(Context.AUDIO_SERVICE)).unregisterAudioDeviceCallback((AudioDeviceCallback)callback);
   }catch(RuntimeException ignored){}

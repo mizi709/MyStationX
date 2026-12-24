@@ -50,7 +50,7 @@ final class SongInfo {
   a.tools.ui.post(()->{
    if(Audio.live!=a||a.item==null||revision!=key||!a.tools.prefs.getBoolean("showArt",true))return;
    if(image!=null)cover=image;
-   state=result;a.metadata();a.changed();
+   state=result;a.history.record(a);a.metadata();a.changed();
   });
  }
  void update(androidx.media3.common.MediaMetadata m){

@@ -34,7 +34,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.6";
+    String version="0.8.0";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -101,7 +101,7 @@ public class Main extends Activity {
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("setting",options.which);b.putInt("tab",tab);b.putString("query",query);}
     final Runnable relayout=()->{if(!isDestroyed()&&!isFinishing()&&active)setup();};
     public void onConfigurationChanged(Configuration c){
-        super.onConfigurationChanged(c);
+        super.onConfigurationChanged(c);if(ambient!=null)ambient.dismiss();
         if(tv){meterClock.removeCallbacks(relayout);meterClock.postDelayed(relayout,500);}else setup();
     }
     Options options;View chosen;
@@ -262,6 +262,7 @@ public class Main extends Activity {
         }else if(tab==1&&!shown.isEmpty()){
             hero=banner(shown.get(0));body.addView(hero,-1,dp(wide?160:164));space(body,10);updateHero();
         }
+        if(tab==4){body.addView(chip(ms?"Sejarah lagu":"Song history",false,()->SongLog.show(this)),-1,dp(46));space(body,8);}
         LinearLayout heading=line(false);
         TextView head=txt(query.isEmpty()?headers[tab]:"“"+query+"”",wide?21:20,white,true);
         heading.addView(head,weight(dp(32)));count=txt(""+shown.size(),13,muted,false);heading.addView(count);
@@ -303,12 +304,17 @@ public class Main extends Activity {
         if(wide)tile.addView(txt("›",20,muted,true));
         action(tile,click,14);row.addView(tile,weight(dp(54)));return detail;
     }
+    Ambient ambient;
     void toolsRow(){
         LinearLayout row=line(false);
         artDetail=shortcut(row,ms?"Kulit album":"Album art",11,options::artMenu);space(row,6);
         sleepDetail=shortcut(row,ms?"Pemasa tidur":"Sleep timer",12,options::timer);space(row,6);
         smartDetail=shortcut(row,ms?"Audio pintar":"Smart audio",6,options::smart);
-        body.addView(row,-1,-2);space(body,10);
+        body.addView(row,-1,-2);space(body,8);
+        LinearLayout moreTools=line(false);
+        moreTools.addView(chip(ms?"Mod ambien":"Ambient mode",false,()->Ambient.open(this)),weight(dp(44)));space(moreTools,8);
+        moreTools.addView(chip(ms?"Sejarah lagu":"Song history",false,()->SongLog.show(this)),weight(dp(44)));
+        body.addView(moreTools,-1,-2);space(body,10);
     }
     void refreshTools(){
         if(tab!=0||artDetail==null)return;
@@ -583,14 +589,16 @@ public class Main extends Activity {
             moving=max>0;
             if(moving||was){
                 if(play)phase=(phase+.035f+.085f*max)%628.31854f;
-                if(wave!=null&&wave.visible()){wave.phase=phase;wave.invalidate();}
-                if(bars!=null&&bars.visible())bars.invalidate();
+                if(ambient!=null&&ambient.running)ambient.spectrum.invalidate();
+                else if(wave!=null&&wave.visible()){wave.phase=phase;wave.invalidate();}
+                if(ambient==null&&bars!=null&&bars.visible())bars.invalidate();
             }
             if(holding&&!moving&&(a==null||a.item==null))removeStrip();
             if(play||moving)meterClock.postDelayed(this,tv?42:33);
         }
     };
     void mini(){
+        if(ambient!=null)ambient.update();
         if(mini==null)return;
         Audio a=Audio.live;
         updateHero();
@@ -625,10 +633,10 @@ public class Main extends Activity {
     public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)pics.trimToSize(800000);}
     protected void onResume(){super.onResume();active=true;
         Updates.foreground(this);
-        if(prefs.getInt("alerts",0)!=0)Reminders.update(this);
+        if(prefs.getInt("alerts",0)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
+    protected void onPause(){if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==84)Updates.pending(this,false);

@@ -24,6 +24,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     final Spectrum meter=new Spectrum();
     PlayerTools tools;
     final SongInfo song=new SongInfo(this);
+    final SongLog history=new SongLog();
     ExoPlayer p;
     Item item;
     MediaSession session;
@@ -177,12 +178,12 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void select(Item x){
         if(x==null||x.u.isEmpty())return;
-        song.clear();song.lookup=0;tools.waiting=-1;
+        tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
         version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
         stream=links.get(0);discover(x,false);
         since=SystemClock.elapsedRealtime();dry=reconnects=buffering=0;health.reset();desired=true;recovering=false;item=x;idx=queue.indexOf(x);track=program="";error="";
-        artwork=null;startForeground(9,note());metadata();prepare();
+        artwork=null;startForeground(9,note());metadata();prepare();tools.prayer.plan();
         if(x.img.matches("local:[a-zA-Z0-9]+"))images.execute(()->{
             try(java.io.InputStream src=getAssets().open(x.img.substring(6))){
                 android.graphics.Bitmap logo=android.graphics.BitmapFactory.decodeStream(src);
@@ -205,6 +206,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata m){
         if(item==null||item.k!=0)return;
         song.update(m);
+        history.record(this);
         track=!song.label.isEmpty()?song.label:m.title==null?"":join(m.artist==null?"":m.artist.toString(),m.title.toString());
         metadata();changed();
     }
@@ -244,12 +246,13 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         setSessionToken(session.getSessionToken());idle();session.setActive(true);
     }
     void pause(){
+        tools.prayer.cancel();
         if(item==null)return;
         tools.waiting=-1;
         version++;desired=recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         p.pause();p.stop();changed();
     }
-    void resume(){if(item==null||desired)return;tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();}
+    void resume(){if(item==null||desired)return;tools.prayer.cancel();tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();tools.prayer.plan();}
     void toggle(){if(requested())pause();else resume();}
     void prepare(){
         if(!desired||item==null||live!=this)return;
@@ -293,6 +296,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,tr("Tutup"),action("stop")).setOngoing(play).build();
     }
     String status(){
+        if(tools!=null&&tools.prayer.until>0)return tools.prayer.status();
         if(!error.isEmpty())return error;
         if(!p.getPlayWhenReady())return tr("Dijeda");
         if(!p.isPlaying())return health.attempts()>0?tr("Menyambung semula…"):tr("Menyambung…");
@@ -360,6 +364,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
+        if(b)history.record(this);
         Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);

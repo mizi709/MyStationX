@@ -5,6 +5,21 @@ import java.nio.*;
 import org.json.*;
 
 final class Smart {
+ static boolean shouldPause(int mins,long delay,int type,boolean playing,boolean recovering){
+  return mins>=1&&mins<=60&&delay>=0&&delay<60000&&type==0&&playing&&!recovering;
+ }
+ static boolean mayResume(int ticket,int version,int mins,long delay,boolean paused,boolean expired,boolean routeLost){
+  return ticket==version&&mins>=1&&mins<=60&&delay>=0&&delay<120000&&paused&&!expired&&!routeLost;
+ }
+ static JSONArray recentSongs(JSONArray old,JSONObject row)throws Exception{
+  JSONArray list=new JSONArray();
+  list.put(row);
+  for(int i=0;i<old.length()&&list.length()<50;i++){
+   JSONObject prior=old.optJSONObject(i);
+   if(prior!=null&&!prior.optString("id").equals(row.getString("id")))list.put(prior);
+  }
+  return list;
+ }
  static int paneHeight(int width,int height,boolean tv){
   if(height>=640)return tv||width>=755?160:164;
   if(width>=440)return height<460?72:104;
