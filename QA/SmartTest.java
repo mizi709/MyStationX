@@ -47,6 +47,26 @@ public class SmartTest {
   assert ambient.contains("new RadioWave(a,true,a.levels)")&&ambient.contains("removeCallbacks(clock)")&&!ambient.contains("new ExoPlayer");
   assert main.contains("if(ambient!=null)ambient.dismiss()")&&main.contains("Ambient.open(this)");
   System.out.println("PASS source wiring for shared spectrum and ambient cleanup");
+  Smart.Idle timer=new Smart.Idle();
+  Object station=new Object(),other=new Object();
+  assert timer.arm(1000,5,station,false)&&timer.deadline==301000;
+  for(int t=1001;t<301000;t+=100)assert !timer.arm(t,5,station,false);
+  assert timer.deadline==301000;
+  System.out.println("PASS default 5 minutes independent of track, meter and metadata refreshes");
+  assert timer.arm(300999,5,station,true)&&timer.deadline==600999;
+  assert timer.arm(301000,5,other,false)&&timer.deadline==601000;
+  timer.clear();assert timer.deadline==0&&timer.current==null;
+  assert timer.arm(400000,5,other,false)&&timer.deadline==700000;
+  System.out.println("PASS input at last millisecond, station change and re-entry after pause");
+  for(int delay:new int[]{1,3,5,10,15,30,60}){
+   assert timer.arm(500000,delay,station,true)&&timer.deadline==500000+delay*60000L;
+   assert !timer.arm(500001,0,station,true)&&timer.deadline==0;
+   assert !timer.arm(500002,delay,null,false)&&timer.deadline==0;
+  }
+  System.out.println("PASS seven selectable durations, Off and no station");
+  assert main.contains("s.p.isPlaying()")&&main.contains("hasWindowFocus()")&&main.contains("meterClock.removeCallbacks(idleCheck)");
+  assert ambient.contains("if(!automatic)return super.dispatchKeyEvent(e)")&&ambient.contains("KeyEvent.ACTION_UP")&&ambient.contains("MotionEvent.ACTION_DOWN)dismiss()");
+  System.out.println("PASS source wiring for remote key release, touch dismissal and manual control preservation");
   assert main.indexOf("root.addView(pinned,")>=0&&main.indexOf("root.addView(pinned,")<main.indexOf("root.addView(scroll,");
   assert main.contains("pinned.addView(hero,")&&main.contains("pinned.removeAllViews()")&&main.contains("scroll.addView(body,");
   assert main.contains("controls.addView(heroButton,")&&main.contains("controls.addView(heroStop,");

@@ -1,7 +1,14 @@
-# MyStationX 0.8.0 • Mizi
+# MyStationX 0.8.1 • Mizi
 
-[Download MyStationX-0.8.0.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.0.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 18. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.1.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.1.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 19. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.1 • Auto Ambient
+
+Settings → Auto Ambient offers Off, 1, 3, 5 (default), 10, 15, 30 and 60 minutes. The focused app keeps the screen awake during active radio playback while this option is on. A single delayed callback opens the fullscreen display after inactivity. Touch, remote input and station changes restart the wait. Metadata updates do not. Leaving the app, opening a dialog or pausing cancels the countdown.
+
+Tap or press a remote key delivered to the automatic display to return without stopping the radio. Android may handle system keys directly. Manual Ambient mode keeps its player controls. Android Auto retains its own media interface.
+
+QA includes simulated deadlines and static input wiring checks. No physical device or emulator interaction was tested.
 ## 0.8.0 • Radio and prayer
 
 - Play a station and choose Radio → Ambient mode. The fullscreen view shares the existing audio meter, shows available artwork, a local clock and the next cached JAKIM prayer in Malaysian time. Close returns to browsing without stopping playback. The screen stays awake while the view is open.

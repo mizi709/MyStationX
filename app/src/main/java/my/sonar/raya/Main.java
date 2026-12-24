@@ -34,7 +34,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.8.0";
+    String version="0.8.1";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -597,7 +597,55 @@ public class Main extends Activity {
             if(play||moving)meterClock.postDelayed(this,tv?42:33);
         }
     };
+    final Smart.Idle idle=new Smart.Idle();
+    boolean fingerDown,awake;
+    final Runnable idleCheck=()->{
+        if(!canIdle()){resetIdle();return;}
+        long left=idle.deadline-SystemClock.uptimeMillis();
+        if(left>0){rescheduleIdle(left);return;}
+        resetIdle();
+        Ambient.open(this,true);
+    };
+    void rescheduleIdle(long delay){meterClock.postDelayed(idleCheck,delay);}
+    boolean canIdle(){
+        Audio s=Audio.live;
+        return prefs!=null&&root!=null&&active&&hasWindowFocus()&&!isFinishing()&&!isDestroyed()
+            &&ambient==null&&s!=null&&s.item!=null&&s.item.k==0&&s.requested()&&s.p.isPlaying()
+            &&prefs.getInt("ambientMinutes",5)>0;
+    }
+    void resetIdle(){
+        meterClock.removeCallbacks(idleCheck);idle.clear();
+        if(awake){getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=false;}
+    }
+    void syncIdle(boolean input){
+        if(!canIdle()){resetIdle();return;}
+        if(!awake){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=true;}
+        if(fingerDown){meterClock.removeCallbacks(idleCheck);idle.clear();return;}
+        long now=SystemClock.uptimeMillis();
+        if(idle.arm(now,prefs.getInt("ambientMinutes",5),Audio.live.item,input)){
+            meterClock.removeCallbacks(idleCheck);meterClock.postAtTime(idleCheck,idle.deadline);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(!focus){fingerDown=false;resetIdle();}else syncIdle(true);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e){
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            fingerDown=action==MotionEvent.ACTION_DOWN;syncIdle(true);
+        }
+        return super.dispatchTouchEvent(e);
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+        syncIdle(true);return super.dispatchKeyEvent(e);
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
+        if(e.getActionMasked()==MotionEvent.ACTION_SCROLL||e.getActionMasked()==MotionEvent.ACTION_HOVER_MOVE)syncIdle(true);
+        return super.dispatchGenericMotionEvent(e);
+    }
     void mini(){
+        syncIdle(false);
         if(ambient!=null)ambient.update();
         if(mini==null)return;
         Audio a=Audio.live;
@@ -636,7 +684,7 @@ public class Main extends Activity {
         if(prefs.getInt("alerts",0)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
+    protected void onPause(){fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==84)Updates.pending(this,false);

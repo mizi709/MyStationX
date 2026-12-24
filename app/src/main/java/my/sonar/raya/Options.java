@@ -31,6 +31,9 @@ final class Options {
   a.body.addView(top,-1,-2);a.space(a.body,8);
   a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
   a.space(a.body,8);
+  int delay=p.getInt("ambientMinutes",5);
+  a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
+  a.space(a.body,8);
   pauseButton();
   a.body.addView(a.chip(t("App updates","Kemas kini aplikasi")+"  •  v"+a.version,false,()->Updates.menu(a)),-1,a.dp(45));
   String[] titles={"Equalizer",t("Appearance","Tema"),t("Video quality","Kualiti video"),t("Subtitles","Sari kata"),tr("Paparan video"),"Language / Bahasa",t("Daily update","Kemas kini harian"),tr("Auto-tune sekarang"),tr("Status katalog"),tr("Import M3U"),tr("Kosongkan sejarah"),tr("Tentang MyStationX"),"H.264 + AAC","VP8 + Opus"};
@@ -44,6 +47,20 @@ final class Options {
    tile.addView(a.txt("›",22,a.muted,false));a.action(tile,()->{which=index;open(index);},14);row.addView(tile,a.weight(a.dp(65)));
    if(i==which)tile.post(()->{if(a.tab==3&&tile.isAttachedToWindow()&&!a.mini.hasFocus()){tile.requestFocus();tile.requestRectangleOnScreen(new android.graphics.Rect(0,0,tile.getWidth(),tile.getHeight()));}});
   }
+ }
+ void ambientTimer(){
+  int[] choices={0,1,3,5,10,15,30,60};
+  int current=p.getInt("ambientMinutes",5),selected=0;
+  String[] labels=new String[choices.length];
+  for(int i=0;i<choices.length;i++){
+   labels[i]=i==0?t("Off","Mati"):choices[i]+" min";
+   if(choices[i]==current)selected=i;
+  }
+  new AlertDialog.Builder(a).setTitle(t("Auto Ambient • keeps screen awake during radio playback","Ambien automatik • skrin kekal hidup semasa radio dimainkan"))
+   .setSingleChoiceItems(labels,selected,(dialog,i)->{
+    p.edit().putInt("ambientMinutes",choices[i]).apply();dialog.dismiss();
+    a.syncIdle(true);a.render();
+   }).setNegativeButton(t("Cancel","Batal"),null).show();
  }
  void pauseButton(){
   int minutes=p.getInt("pauseMinutes",0);

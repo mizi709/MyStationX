@@ -17,9 +17,10 @@ final class Ambient extends Dialog {
  Bitmap previous;
  long minute=-1;
  boolean running;
- Ambient(Main main){
+ final boolean automatic;
+ Ambient(Main main,boolean auto){
   super(main,android.R.style.Theme_Material_NoActionBar_Fullscreen);
-  a=main;
+  a=main;automatic=auto;
   android.content.res.Configuration cfg=a.getResources().getConfiguration();
   int w=cfg.screenWidthDp,h=cfg.screenHeightDp;
   boolean landscape=w>=h||a.tv;
@@ -54,26 +55,46 @@ final class Ambient extends Dialog {
   buttons.addView(toggle,a.dp(90),a.dp(46));a.space(buttons,8);
   buttons.addView(a.chip(ms?"Henti":"Stop",false,()->{Audio s=Audio.live;dismiss();if(s!=null)s.end();}),a.dp(78),a.dp(46));a.space(buttons,8);
   buttons.addView(a.chip(ms?"Tutup":"Close",false,this::dismiss),a.dp(78),a.dp(46));
-  panel.addView(buttons,-1,a.dp(50));setContentView(panel);
+  if(automatic){
+   TextView hint=a.txt(ms?"Sentuh atau tekan remote untuk kembali":"Tap or press a remote key to return",14,a.muted,false);
+   hint.setGravity(Gravity.CENTER);panel.addView(hint,-1,a.dp(40));
+  }else panel.addView(buttons,-1,a.dp(50));
+  setContentView(panel);
   Window window=getWindow();
   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   window.getDecorView().setSystemUiVisibility(5894);
-  setOnDismissListener(d->{if(a.ambient==this)a.ambient=null;});
+  setOnDismissListener(d->{if(a.ambient==this){a.ambient=null;a.syncIdle(true);}});
  }
- static void open(Main a){
+ @Override public boolean dispatchTouchEvent(MotionEvent e){
+  if(!automatic)return super.dispatchTouchEvent(e);
+  if(e.getActionMasked()==MotionEvent.ACTION_DOWN)dismiss();
+  return true;
+ }
+ @Override public boolean dispatchKeyEvent(KeyEvent e){
+  if(!automatic)return super.dispatchKeyEvent(e);
+  // Consume the whole press so OK or Back cannot reach the underlying screen.
+  if(e.getAction()==KeyEvent.ACTION_UP||e.getAction()==KeyEvent.ACTION_MULTIPLE)dismiss();
+  return true;
+ }
+ @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
+  if(automatic&&e.getActionMasked()==MotionEvent.ACTION_SCROLL){dismiss();return true;}
+  return super.dispatchGenericMotionEvent(e);
+ }
+ static void open(Main a){open(a,false);}
+ static void open(Main a,boolean auto){
   Audio s=Audio.live;
   if(s==null||s.item==null||s.item.k!=0){a.toast(ms?"Mainkan radio dahulu":"Play a radio station first");return;}
   if(a.ambient!=null&&a.ambient.isShowing())return;
-  a.ambient=new Ambient(a);a.ambient.show();
+  a.resetIdle();a.ambient=new Ambient(a,auto);a.ambient.show();
  }
  protected void onStart(){
-  super.onStart();getWindow().setLayout(-1,-1);running=true;toggle.requestFocus();clock.run();
+  super.onStart();getWindow().setLayout(-1,-1);running=true;if(!automatic)toggle.requestFocus();clock.run();
  }
  protected void onStop(){running=false;a.meterClock.removeCallbacks(clock);art.setImageDrawable(null);previous=null;super.onStop();}
  void update(){
   Audio s=Audio.live;
   if(!running)return;
-  if(s==null||s.item==null||s.item.k!=0){dismiss();return;}
+  if(s==null||s.item==null||s.item.k!=0||(automatic&&!s.requested())){dismiss();return;}
   station.setText(s.item.t);String text=s.status();
   if(!text.contentEquals(track.getText()))track.setText(text);
   toggle.setText(a.pauseText(s));

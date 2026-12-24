@@ -5,6 +5,17 @@ import java.nio.*;
 import org.json.*;
 
 final class Smart {
+ static final class Idle {
+  long deadline;
+  Object current;
+  int minutes;
+  void clear(){deadline=0;current=null;minutes=0;}
+  boolean arm(long now,int delay,Object radio,boolean input){
+   if(delay<=0||radio==null){clear();return false;}
+   if(!input&&current==radio&&minutes==delay&&deadline!=0)return false;
+   current=radio;minutes=delay;deadline=now+delay*60000L;return true;
+  }
+ }
  static boolean shouldPause(int mins,long delay,int type,boolean playing,boolean recovering){
   return mins>=1&&mins<=60&&delay>=0&&delay<60000&&type==0&&playing&&!recovering;
  }
