@@ -35,7 +35,12 @@ final class Release {
   for(byte b:md.digest())h.append(Integer.toHexString((b&255)|256).substring(1));
   if(!hash.contentEquals(h))throw new IOException("Digest");
  }
- static boolean automatic(int mode,boolean allowed,boolean active,boolean supported,boolean attempted){
-  return mode==2&&allowed&&!active&&supported&&!attempted;
+ static final long ACTIVE=300000L, BACKGROUND=900000L, LATER=86400000L;
+ static boolean due(long last,long now){return last<=0||now<last||now-last>=ACTIVE;}
+ static boolean remind(int latest,int seen,long when,long now){
+  return latest>0&&(latest!=seen||now<when||now-when>=LATER);
+ }
+ static boolean consent(int code,String hash,int selected,String approved,long start,long now){
+  return code>0&&code==selected&&hash.equals(approved)&&start>0&&now>=start&&now-start<=600000L;
  }
 }

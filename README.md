@@ -1,19 +1,17 @@
-# MyStationX 0.7.1 • Mizi
+# MyStationX 0.7.2 • Mizi
 
-Android phone, TV, Mi Box and Android Auto media. Package `my.sonar.raya.direct.test`, versionCode 12. Release branch `release/0.7.0` contains Android sources. The earlier [0.7.0 checkpoint](https://github.com/mizi709/MyStationX/commit/063a3517b77fe8631ceba6c0cd777fa60ef082f5) precedes the updater. See QA/README-0.7.0.md for audio, prayer and hardware limitations.
+[Download MyStationX-0.7.2.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.2.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 13. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
-## Install and update
+## Updates
 
-[Download the signed APK](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.7.1.apk). Install once over 0.6.2 through 0.7.0 with the matching certificate. Original Beta 0.6.0 uses a different signer. Do not uninstall without protecting user data. Use Settings → App updates to check now, allow notifications and manage installation permission for MyStationX.
+Checks start automatically. The app checks GitHub on first launch and approximately every five minutes while open or playing, with an overdue check on return. Android JobScheduler provides a 15-minute background fallback subject to network, power limits and OS scheduling. No exact alarm or keepalive service is used for app updates. Force-stopping suspends checks. GitHub caches can delay visibility.
 
-- JobScheduler requests hourly checks with network connectivity. Android decides the exact time. App startup also checks if overdue. Force-stop and power management can delay jobs.
-- Default Auto downloads newer versions on unmetered networks. Notify-only and Off are available. Check now may use mobile data. No GitHub login or embedded token.
-- The app reads latest.json from the public updates branch. It constructs a fixed HTTPS URL using the version number. It checks file length, SHA-256, package, version, installed signer and downgrade protection. It streams the APK into cache, then rechecks the digest while writing the PackageInstaller session.
-- Android 12+ may permit automatic self-update after permission is granted. The app defers silent install during active playback and foreground use. When confirmation is necessary, use the phone or TV notification or Settings → App updates. Do not install from a head unit while driving. Android Auto runs the phone installation.
-- The public updates branch is an atomic APK and manifest feed. A source commit alone does not trigger installation. Push the APK first as a verified blob, then publish it and latest.json in the same commit. Keep earlier APK paths intact. Never republish an existing version code. See AGENTS.md for the release checklist.
+Android 13+ may request notification permission. If disabled, open the app for the in-app offer. Updates are optional. Later defers that release for 24 hours. A newer release can still be offered. Settings → App updates checks manually. Playback should be stopped before installation. Android Auto uses the phone installation.
 
-## Build and verify
+Only the manifest is fetched automatically. Update authorizes a specific release. If necessary, Android opens the install permission screen for MyStationX. This permission is separate from notification permission. Return within ten minutes to continue. The app checks the APK size, SHA-256, application ID, version, and signing certificate before requesting Android confirmation. It never requests unattended installation. Older builds follow their own update rules until upgraded.
 
-JDK 21, Android SDK 35 and Gradle wrapper. Use the release variant and keep signing material outside the repository. The distributed binary was built from these sources with AAPT2, ECJ, D8, zipalign and apksigner. See native/ for native rebuild instructions. Run bash QA/test.sh with ANDROID_HOME set. Use QA/UpdateTest.java with two arguments, the manifest and downloaded APK, for a payload check.
+## Build and validation
 
-The JVM tests exercise policy logic and payload validation. Installer confirmation, background scheduling, OEM restrictions, playback continuity and the device upgrade path require real devices. No GitHub Actions publishing.
+The ongoing source branch is release/0.7.0. Publish signed releases and latest.json atomically on updates following AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
+
+The three host JVM runs test update policy and payload validation. No physical installer, OEM permission dialog, background timing or head unit test. Device QA should check first launch, denied notifications, Later, opening from a notification, busy playback, declined and approved installation permission, Android confirmation and preservation of favourites.

@@ -1,0 +1,74 @@
+PASS 60 radio, 18 TV, 13 film/action/anime. Local art OK
+PASS radio voice matching, resume, video exclusion
+PASS movie and anime import, backup priority, Media Prima and news excluded
+Zone 6.4414,100.1986 = PLS01
+Zone 3.139,101.687 = WLY01
+Zone 6.1194,100.367 = KDH01
+Zone 5.414,100.328 = PNG01
+Zone 1.493,103.741 = JHR02
+Zone 51.0,0.0 = 
+PLS01 14/12/2026 [06:06, 07:21, 13:16, 16:36, 19:07, 20:22]
+KDH01 14/12/2026 [06:07, 07:19, 13:16, 16:37, 19:08, 20:22]
+WLY01 14/12/2026 [05:57, 07:09, 13:11, 16:33, 19:08, 20:22]
+PASS 93 date rows, wrong year and zone rejection, next prayer skips sunrise
+PASS backup and last working URL ERA https://stream.rcs.revma.com/gs7xxfmbv4uvv
+PASS backup and last working URL Suria FM https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac
+PASS backup and last working URL Perlis FM https://playerservices.streamtheworld.com/api/livestream-redirect/PERLIS_FM.mp3
+PASS backup and last working URL TV1 https://d25tgymtnqzu8s.cloudfront.net/smil:tv1/manifest.mpd
+PASS backup and last working URL TV2 https://d25tgymtnqzu8s.cloudfront.net/smil:tv2/manifest.mpd
+PASS backup and last working URL TV Okey https://d25tgymtnqzu8s.cloudfront.net/smil:okey/manifest.mpd
+PASS backup and last working URL Berita RTM https://d25tgymtnqzu8s.cloudfront.net/smil:berita/manifest.mpd
+PASS station identity, deduplication, host filtering and EQ frequency matching
+PASS fixed HTTPS origin, invalid path, wrong package, excessive size and digest format
+PASS intact, corrupt, truncated and oversized payload
+PASS signer check, package, version consistency, duplicate and downgrade guards
+PASS active 5-minute gate, cold start, clock correction and 15-minute periodic fallback
+PASS Later suppresses the same version for 24h without hiding the next release
+PASS consent bound to selected version, hash and ten-minute permission return window
+PASS recommendations prioritise affinity and exclude TV, favourites and recent stations
+PASS display recovery intent table including pause, suppression and duplicate recovery
+PASS timer disabled, not due, due and late
+PASS offline defer limit, opt-out and network return
+PASS RMS detection, bounded attenuation, gentle recovery and silence hold
+PASS metadata parsing, exact artwork match, variant and host rejection
+PASS PLS01 • 31 days, imsak, Fajr, no sunrise alert, Maghrib merge, midnight, missing next month
+PASS KDH01 • 31 days, imsak, Fajr, no sunrise alert, Maghrib merge, midnight, missing next month
+PASS WLY01 • 31 days, imsak, Fajr, no sunrise alert, Maghrib merge, midnight, missing next month
+PASS 22050 Hz: seven bands, mono and opposite-phase stereo, unchanged buffers, stale frames rejected
+PASS 44100 Hz: seven bands, mono and opposite-phase stereo, unchanged buffers, stale frames rejected
+PASS 48000 Hz: seven bands, mono and opposite-phase stereo, unchanged buffers, stale frames rejected
+PASS disabled analysis and silence
+PASS smooth decay reaches rest in 19 ticks
+PASS unsupported format stays idle
+PASS 60 unique grouped radio stations with bundled Android Auto icons
+PASS parked TV MY 5
+PASS parked TV Movies 7
+PASS parked TV Action 4
+PASS parked TV Anime 2
+PASS last station, favourite priority, deduplication and TV exclusion
+PASS first-run fallback and voice lookup
+PASS 1440 clock minutes including noon and midnight
+PASS bearing [6.4414, 100.1986, 291.042]
+PASS bearing [3.139, 101.687, 292.538]
+PASS bearing [5.98, 116.07, 290.618]
+PASS bearing [51.507, -0.128, 118.987]
+PASS bearing [-33.87, 151.2, 277.504]
+PASS bearing [40.71, -74.0, 58.486]
+PASS invalid coordinates and north wrap
+PASS four underruns with short buffering transitions after 30 minutes
+PASS sparse underruns and buffering do not force reconnect
+PASS interruption clears initial playback clock and underrun history
+PASS 120 virtual minutes with live timeline resets at 30, 60, 90 and 120 minutes
+PASS frozen playback after minute 30 detected on third 5-second interval
+PASS inactive and paused clock never triggers recovery
+PASS repeated audio underruns and 90-second cooldown
+PASS retry budget and stable session reset
+PASS prolonged buffering after minute 30 (30s since last progress)
+PASS startup buffering threshold (28s simulated samples)
+PASS flapping READY/BUFFERING without position progress
+PASS changing position while buffering cannot mask stall
+PASS short startup and rebuffer events with genuine progress
+PASS intent/pause/suppression truth table and fresh watchdog after focus return
+PASS six backoff reconnects then terminal failure despite short READY pulses
+PASS buffering between polls cannot replenish retry budget; stable playback can
+PASS delayed retry guard, pause during backoff, stale and duplicate callbacks

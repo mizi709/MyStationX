@@ -38,8 +38,16 @@ public final class UpdateTest {
   assert !Release.accepts(Release.ID,12,"0.7.1",r.name,r.code,13,a,a);
   assert !Release.accepts(Release.ID,12,"0.7.0",r.name,r.code,11,a,a);
   System.out.println("PASS signer check, package, version consistency, duplicate and downgrade guards");
-  for(int mode=0;mode<3;mode++)for(int i=0;i<16;i++)
-   assert Release.automatic(mode,(i&1)!=0,(i&2)!=0,(i&4)!=0,(i&8)!=0)==(mode==2&&i==5);
-  System.out.println("PASS 48 update policy combinations including active playback, consent and repeat attempts");
+  long t=1700000000000L;
+  assert Release.due(0,t)&&!Release.due(t,t+299999)&&Release.due(t,t+300000)&&Release.due(t,t-1);
+  assert Release.BACKGROUND==900000;
+  System.out.println("PASS active 5-minute gate, cold start, clock correction and 15-minute periodic fallback");
+  assert !Release.remind(13,13,t,t+300000)&&!Release.remind(13,13,t,t+86399999);
+  assert Release.remind(13,13,t,t+86400000)&&Release.remind(14,13,t,t+1);
+  System.out.println("PASS Later suppresses the same version for 24h without hiding the next release");
+  assert Release.consent(13,"a",13,"a",t,t+2000);
+  assert !Release.consent(14,"a",13,"a",t,t+2000)&&!Release.consent(13,"b",13,"a",t,t+2000);
+  assert !Release.consent(13,"a",13,"a",t,t+600001)&&!Release.consent(13,"a",13,"a",t,t-1);
+  System.out.println("PASS consent bound to selected version, hash and ten-minute permission return window");
  }
 }

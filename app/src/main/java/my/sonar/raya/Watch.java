@@ -118,7 +118,7 @@ public class Watch extends Activity implements Player.Listener {
             }
         },it.k==2?55000:18000);
     }
-    protected void onStart(){super.onStart();if(it==null)return;Updates.video=true;build();if(it.k==1)schedule();
+    protected void onStart(){super.onStart();if(it==null)return;Updates.video=true;Updates.activityChanged(this);build();if(it.k==1)schedule();
     }
     void build(){
         Pixels.Factory factory=new Pixels.Factory(this,rgb?layer:null);
@@ -244,7 +244,7 @@ public class Watch extends Activity implements Player.Listener {
         super.onPause();
     }
     protected void onStop(){
-        Updates.video=false;
+        Updates.video=false;Updates.activityChanged(this);
         generation++;updates.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);
         if(p!=null){wanted=p.getPlayWhenReady();keep();if(p.getPlaybackState()==Player.STATE_ENDED)position=0;
             if(it.k==2&&it.u.startsWith("https:"))getSharedPreferences("sona",0).edit().putLong("time:"+it.id(),position).apply();

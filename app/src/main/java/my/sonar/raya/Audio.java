@@ -360,6 +360,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
+        Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);
         else if(!b&&!recovering)health.breakStability();
@@ -380,5 +381,5 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         super.onTrimMemory(level);
         if(level>=10)pics.trimToSize(800000);
     }
-    public void onDestroy(){if(tools!=null)tools.close();song.clear();live=null;guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
+    public void onDestroy(){if(tools!=null)tools.close();song.clear();live=null;Updates.activityChanged(this);guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
 }

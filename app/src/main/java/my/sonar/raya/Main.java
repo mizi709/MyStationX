@@ -33,7 +33,7 @@ public class Main extends Activity {
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.7.1";
+    String version="0.7.2";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -526,16 +526,13 @@ public class Main extends Activity {
     public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)pics.trimToSize(800000);}
     protected void onResume(){super.onResume();active=true;
         Updates.foreground(this);
-        if("my.sonar.UPDATE".equals(getIntent().getAction())){
-            setIntent(new Intent(this,Main.class));
-            if(Updates.apk(this).exists())Updates.offer(this);else Updates.manual(this);
-        }
         if(prefs.getInt("alerts",0)!=0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;stopMeter();prayer.stop();super.onPause();}
+    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
+        if(code==84)Updates.pending(this,false);
         if(code==54&&tab==2)prayer.permissionResult();
         if(code==83){Reminders.update(this);if(!Reminders.permitted(this))toast(ms?"Notifikasi tidak dibenarkan":"Notification permission denied");}
     }

@@ -15,88 +15,114 @@ import static my.sonar.raya.Library.*;
 
 final class Updates {
  static final int JOB=740,NOTE=741;
- static final long HOUR=3600000L;
  static final AtomicBoolean working=new AtomicBoolean();
  static volatile boolean video;
  static WeakReference<Main> screen=new WeakReference<>(null);
  static final Handler ui=new Handler(Looper.getMainLooper());
+ static Context app;
+ static AlertDialog dialog;
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("releases",0);}
- static int mode(Context c){return prefs(c).getInt("mode",2);}
  static String t(String en,String bm){return ms?bm:en;}
  static File apk(Context c){return new File(c.getCacheDir(),"mystationx-update.apk");}
  static int installed(Context c){
   try{return c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionCode;}
   catch(Exception e){return Integer.MAX_VALUE;}
  }
+ static boolean busy(){return video||(Audio.live!=null&&Audio.live.item!=null&&Audio.live.requested());}
+ static boolean visible(){Main a=screen.get();return a!=null&&a.active&&!a.isFinishing()&&!a.isDestroyed();}
  static void schedule(Context c){
   if(!Release.ID.equals(c.getPackageName()))return;
   try{
    JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-   if(mode(c)==0){jobs.cancel(JOB);return;}
-   for(JobInfo j:jobs.getAllPendingJobs())if(j.getId()==JOB&&j.getIntervalMillis()==HOUR)return;
+   for(JobInfo j:jobs.getAllPendingJobs())if(j.getId()==JOB&&j.getIntervalMillis()==Release.BACKGROUND)return;
    jobs.schedule(new JobInfo.Builder(JOB,new ComponentName(c,UpdateJob.class))
-    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(HOUR).build());
+    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(Release.BACKGROUND).build());
   }catch(RuntimeException e){android.util.Log.w("MyStationX","Update job unavailable");}
  }
- static void foreground(Main a){
-  screen=new WeakReference<>(a);
-  if(!Release.ID.equals(a.getPackageName()))return;
-  Context c=a.getApplicationContext();
-  schedule(c);
-  SharedPreferences p=prefs(c);
-  if(p.getInt("ready",0)>0&&p.getInt("ready",0)<=installed(c))cleanup(c);
-  if(p.getBoolean("allowReturn",false)){
-   p.edit().remove("allowReturn").apply();
-   if(allowed(c)&&p.getInt("ready",0)>installed(c)){offer(a);return;}
-   if(!allowed(c))return;
-  }
-  if(p.getInt("ready",0)>installed(c)&&apk(c).isFile()&&!"my.sonar.UPDATE".equals(a.getIntent().getAction())
-      &&!busy()&&mode(c)>0&&System.currentTimeMillis()-p.getLong("prompted",0)>86400000L){
-   p.edit().putLong("prompted",System.currentTimeMillis()).apply();
-   offer(a);return;
-  }
-  long elapsed=System.currentTimeMillis()-p.getLong("checked",0);
-  if(!"my.sonar.UPDATE".equals(a.getIntent().getAction())&&mode(c)>0&&(elapsed<0||elapsed>=HOUR))io.execute(()->check(c,false));
+ static void activityChanged(Context context){
+  if(!Release.ID.equals(context.getPackageName()))return;
+  app=context.getApplicationContext();
+  ui.removeCallbacks(pulse);
+  if(visible()||busy())ui.post(pulse);
  }
+ static final Runnable pulse=new Runnable(){
+  public void run(){
+   if(app==null||(!visible()&&!busy()))return;
+   long now=System.currentTimeMillis(),last=prefs(app).getLong("probe",0);
+   boolean due=Release.due(last,now);
+   if(due)io.execute(()->check(app,false));
+   ui.postDelayed(this,due?Release.ACTIVE:Math.max(1000,Release.ACTIVE-(now-last)));
+  }
+ };
  static void cleanup(Context c){
   apk(c).delete();
-  prefs(c).edit().remove("ready").remove("record").remove("attempt").remove("sid").apply();
+  prefs(c).edit().clear().apply();
+  cancelNote(c);
+ }
+ static void cancelNote(Context c){
   ((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTE);
  }
  static boolean allowed(Context c){return Build.VERSION.SDK_INT<26||c.getPackageManager().canRequestPackageInstalls();}
- static void allow(Main a){
-  if(Build.VERSION.SDK_INT>=26)try{
-   prefs(a).edit().putBoolean("allowReturn",true).apply();
-   a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));
-  }catch(Exception e){a.toast(t("Open Install unknown apps in Android settings","Buka pemasangan aplikasi tidak diketahui di tetapan Android"));}
+ static void foreground(Main a){
+  screen=new WeakReference<>(a);
+  if(!Release.ID.equals(a.getPackageName()))return;
+  schedule(a);activityChanged(a);
+  SharedPreferences p=prefs(a);
+  boolean tap="my.sonar.UPDATE".equals(a.getIntent().getAction());
+  if(tap)a.setIntent(new Intent(a,Main.class));
+  if(p.contains("approved")){
+   String json=p.getString("available","");
+   boolean accepted=false;
+   try{
+    Release r=new Release(json);
+    accepted=Release.consent(r.code,r.hash,p.getInt("approved",0),p.getString("digest",""),p.getLong("since",0),System.currentTimeMillis());
+   }catch(Exception ignored){}
+   p.edit().remove("approved").remove("digest").remove("since").apply();
+   if(accepted&&allowed(a)){begin(a,json);return;}
+   if(accepted){a.toast(t("Installation not allowed","Pemasangan tidak dibenarkan"));return;}
+  }
+  if(tap){pending(a,true);return;}
+  if(Build.VERSION.SDK_INT>=33&&a.tab!=2&&!Reminders.permitted(a)&&!p.getBoolean("askedPush",false)){
+   p.edit().putBoolean("askedPush",true).apply();
+   a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},84);return;
+  }
+  pending(a,false);
  }
- static void menu(Main a){
-  SharedPreferences p=prefs(a);long stamp=p.getLong("checked",0);
-  String last=stamp==0?"—":android.text.format.DateFormat.format("dd MMM, h:mm a",stamp).toString();
-  boolean ready=p.getInt("ready",0)>installed(a)&&apk(a).isFile();
-  String[] modes={t("Off","Mati"),t("Notify only","Notifikasi sahaja"),t("Auto • unmetered","Auto • tanpa caj data bermeter")};
-  String[] items={ready?t("Install downloaded update","Pasang kemas kini"):t("Check now","Semak sekarang"),
-   t("Hourly checks","Semakan setiap jam")+"  ·  "+modes[mode(a)],
-   allowed(a)?t("Install permission granted","Kebenaran pemasangan aktif"):t("Allow installation","Benarkan pemasangan"),
-   t("Allow notifications","Benarkan notifikasi")};
-  new AlertDialog.Builder(a).setTitle("MyStationX "+a.version+"\n"+t("Last check • ","Semakan terakhir • ")+last)
-   .setItems(items,(d,n)->{
-    if(n==0){if(ready)offer(a);else manual(a);}
-    if(n==1)new AlertDialog.Builder(a).setTitle(t("App updates","Kemas kini aplikasi")).setSingleChoiceItems(modes,mode(a),(dlg,i)->{
-     p.edit().putInt("mode",i).apply();schedule(a);dlg.dismiss();
-     if(i==0)((NotificationManager)a.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTE);
-     if(i>0&&Build.VERSION.SDK_INT>=33&&!Reminders.permitted(a))a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},84);
-    }).show();
-    if(n==2){if(!allowed(a))allow(a);else a.toast(t("Permission granted","Kebenaran aktif"));}
-    if(n==3){
-     if(Build.VERSION.SDK_INT>=33&&!Reminders.permitted(a))a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},84);
-     else try{a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+a.getPackageName())));}catch(Exception ignored){}
-    }
-   }).setNegativeButton(android.R.string.cancel,null).show();
- }
+ static void menu(Main a){manual(a);}
  static void manual(Main a){
-  a.toast(t("Checking GitHub…","Menyemak GitHub…"));
+  a.toast(t("Checking updates…","Menyemak kemas kini…"));
   Context c=a.getApplicationContext();io.execute(()->check(c,true));
+ }
+ static void pending(Main a,boolean explicit){
+  if(a==null||!a.active||a.isFinishing()||a.isDestroyed())return;
+  SharedPreferences p=prefs(a);String json=p.getString("available","");
+  try{
+   Release r=new Release(json);
+   if(r.code<=installed(a)){cleanup(a);if(explicit)manual(a);return;}
+   if(explicit||Release.remind(r.code,p.getInt("shown",0),p.getLong("at",0),System.currentTimeMillis()))offer(a,json,r);
+  }catch(Exception empty){if(explicit)manual(a);}
+ }
+ static void offer(Main a,String json,Release r){
+  if(dialog!=null&&dialog.isShowing())return;
+  if(!a.active||a.isFinishing()||a.isDestroyed())return;
+  cancelNote(a);
+  prefs(a).edit().putInt("shown",r.code).putLong("at",System.currentTimeMillis()).apply();
+  String size=String.format(java.util.Locale.US,"%.1f MB",r.bytes/1000000.0);
+  String msg=t("Download and install this update?","Muat turun dan pasang kemas kini ini?")+"  ("+size+")";
+  if(!allowed(a))msg+=t("\nAndroid will ask you to allow installation from MyStationX.","\nAndroid akan minta kebenaran pemasangan daripada MyStationX.");
+  if(busy())msg+=t("\nStop playback before installing.","\nHentikan siaran sebelum memasang.");
+  dialog=new AlertDialog.Builder(a).setTitle("MyStationX "+r.name).setMessage(msg)
+    .setNegativeButton(t("Later","Nanti"),null)
+    .setPositiveButton(t("Update","Kemas kini"),(d,n)->{
+     if(busy()){a.toast(t("Stop playback, then tap App updates","Hentikan siaran, kemudian tekan Kemas kini aplikasi"));return;}
+     if(allowed(a)){begin(a,json);return;}
+     if(Build.VERSION.SDK_INT>=26)try{
+      prefs(a).edit().putInt("approved",r.code).putString("digest",r.hash).putLong("since",System.currentTimeMillis()).apply();
+      a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+a.getPackageName())));
+     }catch(Exception e){prefs(a).edit().remove("approved").apply();a.toast(t("Installation setting unavailable","Tetapan pemasangan tidak tersedia"));}
+    }).create();
+  dialog.setOnDismissListener(d->{if(dialog==d)dialog=null;});
+  dialog.show();dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
  }
  static void message(String en,String bm){ui.post(()->{Main a=screen.get();if(a!=null&&a.active)a.toast(t(en,bm));});}
  static HttpURLConnection open(String link)throws IOException{
@@ -121,86 +147,73 @@ final class Updates {
      Build.VERSION.SDK_INT>=28?local.getLongVersionCode():local.versionCode,cert(remote),cert(local)))throw new IOException("Package mismatch");
  }
  static void check(Context c,boolean manual){
-  if(!manual&&mode(c)==0)return;
-  if(!working.compareAndSet(false,true)){if(manual)message("Already checking","Semakan sedang berjalan");return;}
-  File tmp=new File(c.getCacheDir(),"release.part");
+  if(!Release.ID.equals(c.getPackageName()))return;
+  SharedPreferences p=prefs(c);
+  if(!manual&&!Release.due(p.getLong("probe",0),System.currentTimeMillis()))return;
+  if(!working.compareAndSet(false,true)){if(manual)message("Please wait…","Sila tunggu…");return;}
   try{
-   SharedPreferences p=prefs(c);
+   p.edit().putLong("probe",System.currentTimeMillis()).apply();
    HttpURLConnection h=open(Release.ROOT+"latest.json");
    String json;
    try{json=new String(read(h.getInputStream(),8192),"UTF-8");}finally{h.disconnect();}
    Release r=new Release(json);
-   p.edit().putLong("checked",System.currentTimeMillis()).apply();
    if(r.code<=installed(c)){
     if(manual)message("Up to date","Versi terkini");
     return;
    }
-   if(Thread.currentThread().isInterrupted()||(!manual&&mode(c)==0))return;
-   File dest=apk(c);
-   boolean cached=p.getInt("ready",0)==r.code&&dest.isFile()&&dest.length()==r.bytes;
-   if(cached)try(InputStream in=new FileInputStream(dest)){r.copy(in,null);}catch(Exception err){cached=false;}
-   if(!cached){
-    ConnectivityManager cm=(ConnectivityManager)c.getSystemService(Context.CONNECTIVITY_SERVICE);
-    if(!manual&&(mode(c)!=2||cm==null||cm.isActiveNetworkMetered())){notice(c,r.name,false,null);return;}
-    if(manual)message("Downloading "+r.name,"Memuat turun "+r.name);
-    HttpURLConnection download=open(r.url());
-    try(InputStream in=download.getInputStream();OutputStream out=new FileOutputStream(tmp)){r.copy(in,out);}
-    finally{download.disconnect();}
-    verify(c,tmp,r);
-    if(!tmp.renameTo(dest))throw new IOException("Storage");
-   }else verify(c,dest,r);
-   p.edit().putInt("ready",r.code).putString("record",json).apply();
+   p.edit().putString("available",json).apply();
    ui.post(()->{
     Main a=screen.get();
-    if(manual&&a!=null&&a.active){offer(a);return;}
-    if(mode(c)==0&&!manual)return;
-    if(Release.automatic(mode(c),allowed(c),busy()||(a!=null&&a.active),Build.VERSION.SDK_INT>=31,p.getInt("attempt",0)==r.code))
-      io.execute(()->install(c,false));
-    else notice(c,r.name,true,null);
+    if(visible()&&(manual||!busy())&&a.hasWindowFocus()){pending(a,manual);return;}
+    if(Release.remind(r.code,p.getInt("shown",0),p.getLong("at",0),System.currentTimeMillis())
+       &&Release.remind(r.code,p.getInt("notified",0),p.getLong("notifiedAt",0),System.currentTimeMillis())
+       &&notice(c,r.name,false,null))
+      p.edit().putInt("notified",r.code).putLong("notifiedAt",System.currentTimeMillis()).apply();
    });
-  }catch(Exception ex){if(manual)message("Update check failed. Try again.","Semakan gagal. Cuba lagi.");}
-  finally{tmp.delete();working.set(false);}
+  }catch(Exception e){if(manual)message("Check failed. Try again.","Semakan gagal. Cuba lagi.");}
+  finally{working.set(false);}
  }
- static boolean busy(){return video||(Audio.live!=null&&Audio.live.item!=null&&Audio.live.requested());}
- static void offer(Main a){
-  if(!a.active||a.isFinishing()||a.isDestroyed())return;
-  try{
-   Release r=new Release(prefs(a).getString("record",""));
-   if(r.code<=installed(a)||!apk(a).exists()){manual(a);return;}
-   boolean permitted=allowed(a);
-   new AlertDialog.Builder(a).setTitle("MyStationX "+r.name).setMessage(permitted?
-     t("Verified update. Close playback before installation.","Kemas kini disahkan. Hentikan siaran sebelum pemasangan."):
-     t("Allow MyStationX to install its own updates.","Benarkan MyStationX memasang kemas kini sendiri."))
-     .setPositiveButton(permitted?t("Install","Pasang"):t("Settings","Tetapan"),(d,i)->{
-      if(!permitted){allow(a);return;}
-      if(busy()){a.toast(t("Stop playback first","Hentikan siaran dahulu"));return;}
-      Context c=a.getApplicationContext();io.execute(()->install(c,true));
-     }).setNegativeButton(t("Later","Kemudian"),null).show();
-  }catch(Exception e){cleanup(a);manual(a);}
+ static void begin(Main a,String json){
+  if(busy()){a.toast(t("Stop playback before updating","Hentikan siaran sebelum mengemas kini"));return;}
+  if(!allowed(a))return;
+  Context c=a.getApplicationContext();
+  a.toast(t("Preparing update…","Menyediakan kemas kini…"));
+  io.execute(()->install(c,json));
  }
- static void install(Context c,boolean manual){
-  if(!working.compareAndSet(false,true)){if(manual)message("Try again shortly","Cuba semula sebentar lagi");return;}
+ static void install(Context c,String selected){
+  if(!working.compareAndSet(false,true)){message("Try again shortly","Cuba sebentar lagi");return;}
   SharedPreferences p=prefs(c);
+  File tmp=new File(c.getCacheDir(),"release.part");
   PackageInstaller installer=c.getPackageManager().getPackageInstaller();int sid=-1;
   try{
-   Release r=new Release(p.getString("record",""));File f=apk(c);
-   verify(c,f,r);
+   Release r=new Release(selected);
+   if(!selected.equals(p.getString("available",""))||!allowed(c)||r.code<=installed(c))throw new IOException("Release changed");
+   File f=apk(c);
+   boolean cached=f.isFile()&&f.length()==r.bytes;
+   if(cached)try(InputStream in=new FileInputStream(f)){r.copy(in,null);}catch(Exception e){cached=false;}
+   if(!cached){
+    HttpURLConnection h=open(r.url());
+    try(InputStream in=h.getInputStream();OutputStream out=new FileOutputStream(tmp)){r.copy(in,out);}
+    finally{h.disconnect();}
+    verify(c,tmp,r);
+    if(!tmp.renameTo(f))throw new IOException("Storage");
+   }else verify(c,f,r);
    int old=p.getInt("sid",-1);
    if(old>=0&&installer.getSessionInfo(old)!=null)try{installer.abandonSession(old);}catch(Exception ignored){}
    PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
    params.setAppPackageName(Release.ID);params.setSize(r.bytes);
-   if(Build.VERSION.SDK_INT>=31)params.setRequireUserAction(manual?PackageInstaller.SessionParams.USER_ACTION_REQUIRED:PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+   if(Build.VERSION.SDK_INT>=31)params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
    sid=installer.createSession(params);
    try(PackageInstaller.Session s=installer.openSession(sid)){
     try(InputStream in=new FileInputStream(f);OutputStream out=s.openWrite("base.apk",0,r.bytes)){r.copy(in,out);s.fsync(out);}
-    if(!manual&&mode(c)!=2){installer.abandonSession(sid);return;}
+
     Intent status=new Intent(c,UpdateResult.class).setAction("my.sonar.INSTALL."+sid);
     PendingIntent pi=PendingIntent.getBroadcast(c,sid,status,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
     p.edit().putInt("sid",sid).putInt("attempt",r.code).commit();
     final int sessionId=sid;
     ui.post(()->{
      Main a=screen.get();
-     if(busy()||(!manual&&(mode(c)!=2||a!=null&&a.active))){
+     if(busy()||!visible()){
       try{installer.abandonSession(sessionId);}catch(Exception ignored){}
       p.edit().remove("attempt").remove("sid").apply();notice(c,r.name,true,null);return;
      }
@@ -210,19 +223,11 @@ final class Updates {
    }
   }catch(Exception e){
    if(sid>=0)try{installer.abandonSession(sid);}catch(Exception ignored){}
-   cleanup(c);message("Check and retry installation","Semak dan cuba pemasangan semula");
-  }finally{working.set(false);}
+   apk(c).delete();message("Check and retry installation","Semak dan cuba pemasangan semula");
+  }finally{tmp.delete();working.set(false);}
  }
- static void notice(Context c,String version,boolean ready,Intent approval){
-  if(!Reminders.permitted(c)){
-   if(ready)ui.post(()->{
-    Main a=screen.get();SharedPreferences p=prefs(c);
-    if(a!=null&&a.active&&!busy()&&mode(c)>0&&System.currentTimeMillis()-p.getLong("prompted",0)>86400000L){
-     p.edit().putLong("prompted",System.currentTimeMillis()).apply();offer(a);
-    }
-   });
-   return;
-  }
+ static boolean notice(Context c,String version,boolean ready,Intent approval){
+  if(!Reminders.permitted(c))return false;
   boolean bm=Reminders.prefs(c).getBoolean("ms",false);
   try{
    NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -232,6 +237,7 @@ final class Updates {
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,"updates"):new Notification.Builder(c);
    nm.notify(NOTE,b.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("MyStationX "+version)
       .setContentText(ready?(bm?"Tekan untuk pasang":"Tap to install"):(bm?"Kemas kini tersedia":"Update available")).setContentIntent(pi).setAutoCancel(true).build());
-  }catch(RuntimeException ignored){}
+   return true;
+  }catch(RuntimeException ignored){return false;}
  }
 }
