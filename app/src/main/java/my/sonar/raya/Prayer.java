@@ -15,7 +15,7 @@ final class Prayer implements LocationListener{
  final Map<String,String> zones=new LinkedHashMap<>();
  static final String FINE=android.Manifest.permission.ACCESS_FINE_LOCATION,COARSE=android.Manifest.permission.ACCESS_COARSE_LOCATION;
  LocationManager lm;
- TextView place,headline,caption,status,source;
+ TextView imsak, countdown,place,headline,caption,status,source;
  TextView[] values=new TextView[6];
  String[] names;
  String code="",raw="",note="";
@@ -39,8 +39,8 @@ final class Prayer implements LocationListener{
   top.addView(a.txt("JAKIM  /  MYT",12,a.accent,true));a.body.addView(top,-1,a.dp(45));
   LinearLayout panel=a.line(true);int pad=a.dp(17);panel.setPadding(pad,pad,pad,pad);
   GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff134c49,0xff12252e});g.setCornerRadius(a.dp(20));panel.setBackground(g);
-  caption=a.txt("",13,0xff8cede1,true);headline=a.txt("",29,a.white,true);place=a.txt("",14,a.white,false);place.setSingleLine(false);
-  panel.addView(caption,-1,a.dp(23));panel.addView(headline,-1,a.dp(46));panel.addView(place,-1,-2);
+  caption=a.txt("",13,0xff8cede1,true);headline=a.txt("",24,a.white,true);place=a.txt("",14,a.white,false);place.setSingleLine(false);
+  panel.addView(caption,-1,a.dp(23));panel.addView(headline,-1,a.dp(46));countdown=a.txt("",14,0xff8cede1,false);panel.addView(countdown,-1,-2);panel.addView(place,-1,-2);
   a.body.addView(panel,-1,-2);a.space(a.body,12);
   LinearLayout controls=a.line(false);
   TextView gps=a.chip(t("Locate","Kesan"),auto(),this::enable);
@@ -49,17 +49,21 @@ final class Prayer implements LocationListener{
   controls.addView(a.chip(t("Refresh","Kemas kini"),false,()->{if(auto())locate();if(!code.isEmpty())download(true);}),a.weight(a.dp(42)));
   a.body.addView(controls,-1,-2);a.space(a.body,10);
   status=a.txt("",13,a.muted,false);status.setSingleLine(false);a.body.addView(status,-1,-2);a.space(a.body,10);
+  TextView compass=a.chip(t("Qibla compass","Kompas kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
+  a.body.addView(compass,-1,a.dp(46));a.space(a.body,12);
+  a.body.addView(a.chip(t("Daily notifications","Notifikasi harian"),a.prefs.getInt("alerts",0)!=0,a.options::alerts),-1,a.dp(45));a.space(a.body,10);
   int width=a.wide?6:3;
   for(int i=0;i<6;i+=width){
    LinearLayout row=a.line(false);
    for(int j=i;j<i+width;j++){
     if(j>i)a.space(row,6);
     LinearLayout box=a.line(true);box.setBackground(a.shape(a.card,13));box.setGravity(17);
-    box.addView(a.txt(names[j],13,a.muted,false));values[j]=a.txt("–",21,a.white,true);box.addView(values[j],-2,a.dp(35));
+    box.addView(a.txt(names[j],13,a.muted,false));values[j]=a.txt("–",16,a.white,true);if(Build.VERSION.SDK_INT>=26)values[j].setAutoSizeTextTypeUniformWithConfiguration(10,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);values[j].setGravity(17);box.addView(values[j],-1,a.dp(35));
     row.addView(box,a.weight(a.dp(78)));
    }
    a.body.addView(row,-1,-2);a.space(a.body,7);
   }
+  imsak=a.txt("",14,a.accent,true);a.body.addView(imsak,-1,-2);a.space(a.body,6);
   source=a.txt("",12,a.muted,false);source.setSingleLine(false);a.body.addView(source,-1,-2);
   if(a.tv)gps.requestFocus();
   if(a.active)start();
@@ -135,7 +139,7 @@ final class Prayer implements LocationListener{
   if(!zone.equals(code)){request++;updating=false;note="";checkAt=0;}
   code=zone;raw=a.prefs.getString("month"+code,"");
   if(!auto()||verified)status.setText(auto()?t("Estimated zone • Check near district borders","Anggaran zon • Semak di sempadan daerah"):t("Manual zone","Zon manual"));
-  paint();download(false);
+  paint();download(false);if(a.prefs.getInt("alerts",0)!=0)Reminders.update(a);
  }
  boolean valid(){try{Times.read(raw,code,Times.now());return true;}catch(Exception e){return false;}}
  void download(boolean force){
@@ -156,7 +160,7 @@ final class Prayer implements LocationListener{
     updating=false;
     if(result.isEmpty())note=t("Refresh failed","Kemas kini gagal");
     else{
-     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();
+     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();if(a.prefs.getInt("alerts",0)!=0)Reminders.update(a);
     }paint();
    });
   });
@@ -171,10 +175,28 @@ final class Prayer implements LocationListener{
   String date=String.format(Locale.US,"%02d/%02d/%d",now.get(5),now.get(2)+1,now.get(1));
   caption.setText(date+"  •  "+(code.isEmpty()?"MYT":code)+(auto()&&!verified&&!code.isEmpty()?t("  •  Last zone","  •  Zon terakhir"):""));
   place.setText(zones.containsKey(code)?zones.get(code):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));
-  headline.setText(code.isEmpty()?t("Select zone","Pilih zon"):times==null?t("No schedule","Tiada jadual"):next<0?t("After Isha","Selepas Isyak"):names[next]+"   "+times[next]);
-  for(int i=0;i<6;i++){values[i].setText(times==null?"–":times[i]);values[i].setTextColor(next==i?0xff8cede1:a.white);}
+  headline.setText(code.isEmpty()?t("Select zone","Pilih zon"):times==null?t("No schedule","Tiada jadual"):next<0?t("After Isha","Selepas Isyak"):names[next]+"   "+PrayerMath.display(times[next]));
+  for(int i=0;i<6;i++){values[i].setText(times==null?"–":PrayerMath.display(times[i]));values[i].setTextColor(next==i?0xff8cede1:a.white);}
+  int remaining=next<0?-1:PrayerMath.minutes(times[next])-now.get(11)*60-now.get(12);
+  if(next<0&&times!=null){
+   Calendar tomorrow=(Calendar)now.clone();tomorrow.add(Calendar.DATE,1);
+   try{
+    String dawn=Times.read(raw,code,tomorrow)[0];
+    headline.setText(names[0]+"   "+PrayerMath.display(dawn));
+    remaining=1440-now.get(11)*60-now.get(12)+PrayerMath.minutes(dawn);
+   }catch(Exception missing){}
+  }
+  countdown.setVisibility(remaining<0?8:0);
+  if(remaining>=0)countdown.setText(String.format(Locale.US,t("In %dh %02dm","Lagi %d jam %02d min"),remaining/60,remaining%60));
+  imsak.setVisibility(8);
+  if(times!=null&&(a.prefs.getInt("alerts",0)&2)!=0)try{
+   String value=Times.row(raw,code,now).optString("imsak");
+   if(value.matches("([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?")&&PrayerMath.minutes(value)<=PrayerMath.minutes(times[0])){
+    imsak.setText("Imsak   "+PrayerMath.display(value));imsak.setVisibility(0);
+   }
+  }catch(Exception ignored){}
   long stamp=a.prefs.getLong("updated"+code,0);
   Calendar updated=Times.now();updated.setTimeInMillis(stamp);
-  source.setText("e-Solat JAKIM"+(times!=null&&stamp>0?String.format(Locale.US,t(" • saved %1$td/%1$tm %1$tR"," • disimpan %1$td/%1$tm %1$tR"),updated):"")+"  "+note);
+  source.setText("e-Solat JAKIM"+(times!=null&&stamp>0?String.format(Locale.US,t(" • saved %1$td/%1$tm %1$tI:%1$tM %1$Tp"," • disimpan %1$td/%1$tm %1$tI:%1$tM %1$Tp"),updated).replace(" am"," AM").replace(" pm"," PM"):"")+"  "+note);
  }
 }

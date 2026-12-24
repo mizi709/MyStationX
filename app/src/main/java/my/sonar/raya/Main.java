@@ -29,10 +29,11 @@ public class Main extends Activity {
     View hero,selected;SharedPreferences prefs;float density;
     TextView heroName,heroInfo,heroFlag,heroButton,heroStop,miniStatus,miniPause,miniStar;
     ImageView heroImage;
+    Bitmap lastCover;
     Item heroSeed,heroItem,miniItem;
     Audio miniAudio;
     boolean hasNext;
-    String version="0.6.1";
+    String version="0.7.0";
     Runnable obs=this::mini;
     String pauseText(Audio a){return a.requested()?tr("Jeda"):tr("Main");}
     String stopText(){return ms?"Henti":"Stop";}
@@ -88,11 +89,20 @@ public class Main extends Activity {
         String[] raw={"Radio Malaysia","Siaran TV","Waktu Solat","Tetapan","Koleksi saya"};
         for(int n=0;n<5;n++)headers[n]=tr(raw[n]);prefs=getSharedPreferences("sona",0);colors();options=new Options(this);Daily.schedule(this);
         if(b!=null){options.which=b.getInt("setting");tab=Math.min(4,b.getInt("tab"));query=b.getString("query","");}
+        if(b==null&&"my.sonar.OPEN_PRAYER".equals(getIntent().getAction()))tab=2;
         try{seed=seed(this);}catch(Exception e){toast(tr("Katalog tidak dapat dibuka"));}
         try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){} setup();sync(false);
     }
+    protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        if("my.sonar.OPEN_PRAYER".equals(intent.getAction()))switchTab(2);
+    }
     protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putInt("setting",options.which);b.putInt("tab",tab);b.putString("query",query);}
-    public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);setup();}
+    final Runnable relayout=()->{if(!isDestroyed()&&!isFinishing()&&active)setup();};
+    public void onConfigurationChanged(Configuration c){
+        super.onConfigurationChanged(c);
+        if(tv){meterClock.removeCallbacks(relayout);meterClock.postDelayed(relayout,500);}else setup();
+    }
     Options options;View chosen;
     void colors(){int[] c=Options.colors[prefs.getInt("theme",0)];bg=c[0];card=c[1];accent=c[2];getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);}
     void setup(){
@@ -166,10 +176,12 @@ public class Main extends Activity {
         if(!favorite||!found)a.add(0,x);JSONArray j=new JSONArray();
         for(int i=0;i<Math.min(a.size(),favorite?250:30);i++)j.put(a.get(i).json());
         prefs.edit().putString(key,j.toString()).apply();
-        if(Audio.live!=null)Audio.live.notifyChildrenChanged(key);
+        if(Audio.live!=null){Audio.live.notifyChildrenChanged(key);Audio.live.notifyChildrenChanged("quick");if(favorite)Audio.live.changed();}
         if(favorite){toast(found?tr("Dikeluarkan daripada koleksi"):tr("Disimpan dalam koleksi"));if(tab==4)render();else if(Audio.live!=null)mini();}
     }
     List<Item> collect(){
+        if(tab==0&&field.equals("ForYou")&&!prefs.getBoolean("recommend",true)){filter=field="";}
+        if(tab==0&&field.equals("ForYou"))return Smart.picks(seed,saved("fav"),saved("recent"),prefs.getString("lastRadio",""));
         if(tab==4)return saved(filter.equals("Terkini")?"recent":filter.equals("Playlist")?"list":"fav");
         List<Item> all=new ArrayList<>(remote);
         List<Item> added=extra.get(tab);
@@ -203,11 +215,14 @@ public class Main extends Activity {
         LinearLayout b=line(false);h.addView(b);body.addView(h,-1,dp(43));
         String[] list=tab==0?new String[]{"Semua","Astro Radio","RTM","Media Prima","Tempatan","Bahasa","Star Media","Radio Browser"}:
          tab==1?new String[]{"Semua","RTM","Astro","Movies","Action","Anime","Import M3U","Negara"}:new String[]{"Disimpan","Playlist","Terkini"};
+        if(tab==0&&prefs.getBoolean("recommend",true)){
+            String[] alt=new String[list.length+1];alt[0]=list[0];alt[1]="ForYou";System.arraycopy(list,1,alt,2,list.length-1);list=alt;
+        }
         for(int n=0;n<list.length;n++){
             String s=list[n];boolean drop=Arrays.asList("Negara","Bahasa","Kategori","Genre").contains(s);
             boolean on=(n==0&&filter.isEmpty())||filter.equals(s)||(drop&&s.equals(field));
-            TextView v=chip(drop?tr(on?filter:s)+"  ▾":tr(s),on,()->{
-                if(s.equals("Import M3U"))playlist();else if(drop)pick(s);
+            TextView v=chip(s.equals("ForYou")?(ms?"Untuk anda":"For you"):drop?tr(on?filter:s)+"  ▾":tr(s),on,()->{
+                if(s.equals("ForYou"))apply("ForYou",s);else if(s.equals("Import M3U"))playlist();else if(drop)pick(s);
                 else if(s.equals("Semua")||s.equals("Disimpan")){query="";remote.clear();serial++;apply("","");}
                 else apply("Kumpulan",s);
             });
@@ -215,13 +230,13 @@ public class Main extends Activity {
         }
     }
     void render(){
-        heroSeed=heroItem=null;heroImage=null;body.removeAllViews();scroll.scrollTo(0,0);selected=null;hero=null;shown.clear();
+        lastCover=null;wave=null;heroSeed=heroItem=null;heroImage=null;body.removeAllViews();scroll.scrollTo(0,0);selected=null;hero=null;shown.clear();
         chosen=null;prayer.stop();if(tab==3){options.draw();return;}if(tab==2){prayer.show();return;}
         int width=getResources().getConfiguration().screenWidthDp;
         cols=wide?Math.min(8,Math.max(4,(width-2*pad)/165)):width>=500?3:2;
         for(Item x:collect()){
             if(!query.isEmpty()&&!(x.key()+" "+tr(x.c)+" "+tr(x.g)+" "+tr(x.l)).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
-            if(tab!=4&&!filter.isEmpty()&&!value(x,field).equals(filter))continue;
+            if(tab!=4&&!field.equals("ForYou")&&!filter.isEmpty()&&!value(x,field).equals(filter))continue;
             shown.add(x);
         }
         if(tab<2&&!shown.isEmpty()){
@@ -259,7 +274,8 @@ public class Main extends Activity {
     }
     View banner(Item x){
         FrameLayout box=new FrameLayout(this);box.setBackground(shape(card,19));box.setClipToOutline(true);
-        box.addView(new Art(this,0,accent),-1,-1);
+        box.addView(new Art(this,tab==0?10:0,accent),-1,-1);
+        if(tab==0){wave=new RadioWave(this,false,levels);box.addView(wave,-1,-1);}
         if(tab<2||!x.img.isEmpty()){
             ImageView art=new ImageView(this);
             if(x.k==2){art.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(art,-1,-1);
@@ -304,10 +320,12 @@ public class Main extends Activity {
                 if(recent.k==0&&recent.k==tab&&saved.equals(recent.id())&&recent.u.startsWith("https://")&&!recent.tag.equals("M3U"))x=recent;
             }catch(Exception ignored){}
         }
-        if(heroItem!=x){
+        Bitmap cover=liveRadio?a.song.cover:null;
+        if(heroItem!=x||lastCover!=cover){
+            lastCover=cover;
             heroItem=x;heroName.setText(x.t);
             heroName.setTextSize(TypedValue.COMPLEX_UNIT_DIP,x.t.length()>14?21:x.t.length()>8?26:34);
-            if(heroImage!=null){heroImage.setBackground(shape(logoBg(x),21));heroImage.setVisibility(x.img.isEmpty()?View.GONE:View.VISIBLE);if(!x.img.isEmpty())Library.art(heroImage,x.img);}
+            if(heroImage!=null){heroImage.setBackground(shape(logoBg(x),21));heroImage.setVisibility(x.img.isEmpty()?View.GONE:View.VISIBLE);if(cover!=null){heroImage.setTag(null);heroImage.setVisibility(View.VISIBLE);heroImage.setImageBitmap(cover);}else if(!x.img.isEmpty())Library.art(heroImage,x.img);}
         }
         boolean last=saved.equals(x.id());
         heroFlag.setText(liveRadio?(a.p.isPlaying()?(ms?"SEDANG DIMAINKAN":"NOW PLAYING"):(a.requested()?(ms?"MENYAMBUNG":"CONNECTING"):tr("Dijeda"))):last?(tab==0?(ms?"RADIO TERAKHIR":"LAST RADIO"):(ms?"TV TERAKHIR":"LAST WATCHED")):tab==0?"RADIO":"TV");
@@ -430,17 +448,64 @@ public class Main extends Activity {
     }
     void now(Audio a){
         if(a.item==null)return;
-        String[] options={ms?"Sebelumnya":"Previous",ms?"Seterusnya":"Next",ms?"Info dan playlist":"Info and playlist"};
+        String[] options={ms?"Sebelumnya":"Previous",ms?"Seterusnya":"Next",ms?"Info dan playlist":"Info and playlist",(ms?"Pemasa tidur":"Sleep timer")+"  ·  "+a.tools.timer()};
         new AlertDialog.Builder(this).setTitle(a.item.t+"\n"+a.status()).setItems(options,(d,n)->{
             if(a!=Audio.live)return;
-            if(n<2)a.skip(n==0?-1:1);else details(a.item);
+            if(n<2)a.skip(n==0?-1:1);else if(n==3)Main.this.options.timer();else if(a.item!=null)details(a.item);
         }).show();
     }
+    final float[] levels=new float[Spectrum.N],targetLevels=new float[Spectrum.N];
+    final Handler meterClock=new Handler(Looper.getMainLooper());
+    RadioWave wave,bars;
+    float phase;
+    boolean moving,holding;
+    void stopMeter(){
+        meterClock.removeCallbacks(meterFrame);
+        if(Audio.live!=null)Audio.live.meter.enabled=false;
+        Arrays.fill(levels,0);moving=false;if(wave!=null)wave.invalidate();if(bars!=null)bars.invalidate();
+    }
+    void removeStrip(){
+        holding=false;
+        boolean lost=mini.hasFocus();miniItem=null;miniAudio=null;bars=null;mini.removeAllViews();mini.setVisibility(View.GONE);
+        if(lost)nav.getChildAt(tab).requestFocus();
+    }
+    final Runnable meterFrame=new Runnable(){
+        public void run(){
+            if(!active)return;
+            Audio a=Audio.live;
+            boolean play=a!=null&&a.item!=null&&a.item.k==0&&a.desired&&!a.recovering&&a.p.isPlaying();
+            if(a!=null)a.meter.enabled=play;
+            if(!play||!a.meter.read(targetLevels))Arrays.fill(targetLevels,0);
+            boolean was=moving;float max=0;
+            for(int i=0;i<levels.length;i++){
+                levels[i]=Spectrum.ease(levels[i],targetLevels[i]);
+                max=Math.max(max,levels[i]);
+            }
+            moving=max>0;
+            if(moving||was){
+                if(play)phase=(phase+.035f+.085f*max)%628.31854f;
+                if(wave!=null&&wave.visible()){wave.phase=phase;wave.invalidate();}
+                if(bars!=null&&bars.visible())bars.invalidate();
+            }
+            if(holding&&!moving&&(a==null||a.item==null))removeStrip();
+            if(play||moving)meterClock.postDelayed(this,tv?42:33);
+        }
+    };
     void mini(){
         if(mini==null)return;
         Audio a=Audio.live;
         updateHero();
-        if(a==null||a.item==null){boolean lost=mini.hasFocus();miniItem=null;miniAudio=null;mini.removeAllViews();mini.setVisibility(View.GONE);if(lost)nav.getChildAt(tab).requestFocus();return;}
+        meterClock.removeCallbacks(meterFrame);
+        if(active)meterClock.post(meterFrame);
+        if(a==null||a.item==null){
+            if(active&&moving&&bars!=null){
+                holding=true;miniItem=null;miniAudio=null;
+                if(mini.hasFocus())nav.getChildAt(tab).requestFocus();
+                for(int n=0;n<mini.getChildCount();n++)mini.getChildAt(n).setEnabled(false);
+            }else removeStrip();
+            return;
+        }
+        holding=false;
         if(miniAudio==a&&miniItem==a.item&&miniStatus!=null&&mini.getChildCount()>0&&hasNext==(a.queue.size()>1)){
             miniStatus.setText(a.status());miniPause.setText(wide?pauseText(a):a.requested()?"Ⅱ":"▶");
             miniStar.setText(fav(a.item)?"★":"☆");return;
@@ -448,7 +513,8 @@ public class Main extends Activity {
         miniAudio=a;miniItem=a.item;hasNext=a.queue.size()>1;
         boolean focus=mini.hasFocus();int old=mini.indexOfChild(mini.getFocusedChild());
         mini.setVisibility(0);mini.removeAllViews();mini.setBackgroundColor(mix(bg,accent,.15f));mini.setPadding(dp(pad),0,dp(pad),0);
-        if(wide){mini.addView(new Art(this,9,accent),dp(26),dp(26));space(mini,8);}
+        bars=new RadioWave(this,true,levels);int size=dp(wide?26:20);
+        mini.addView(bars,size,size);space(mini,wide?8:4);
         LinearLayout name=line(true);name.setGravity(16);Item x=a.item;
         name.addView(txt(x.t,15,white,true));space(name,3);miniStatus=txt(a.status(),12,accent,false);name.addView(miniStatus);name.setOnLongClickListener(v->{details(x);return true;});action(name,()->now(a),6);mini.addView(name,weight(dp(55)));
         if(a.queue.size()>1){TextView next=chip("»",false,()->a.skip(1));next.setContentDescription("Next");mini.addView(next,dp(41),dp(44));space(mini,4);}
@@ -457,11 +523,16 @@ public class Main extends Activity {
         TextView stop=chip(wide?stopText():"■",false,a::end);stop.setContentDescription(stopText());stop.setTextSize(TypedValue.COMPLEX_UNIT_DIP,wide?14:18);mini.addView(stop,dp(wide?76:47),dp(44));
         if(focus&&old>=0&&old<mini.getChildCount())mini.getChildAt(old).requestFocus();
     }
-    protected void onResume(){super.onResume();active=true;if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;prayer.stop();super.onPause();}
+    public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)pics.trimToSize(800000);}
+    protected void onResume(){super.onResume();active=true;
+        if(prefs.getInt("alerts",0)!=0)Reminders.update(this);
+        if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
+        if(tab==2)prayer.start();Audio.observer=obs;mini();}
+    protected void onPause(){if(Audio.observer==obs)Audio.observer=null;active=false;stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==54&&tab==2)prayer.permissionResult();
+        if(code==83){Reminders.update(this);if(!Reminders.permitted(this))toast(ms?"Notifikasi tidak dibenarkan":"Notification permission denied");}
     }
     public boolean onKeyDown(int code,KeyEvent e){
         if(code==KeyEvent.KEYCODE_SEARCH){search();return true;}

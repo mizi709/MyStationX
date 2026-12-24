@@ -236,6 +236,13 @@ public class Watch extends Activity implements Player.Listener {
         d.show();
     }
     public void onVideoSizeChanged(VideoSize v){label();}
+    protected void onPause(){
+        if(getIntent().getBooleanExtra("parked",false)){
+            wanted=false;generation++;updates.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);
+            if(p!=null){p.pause();p.clearVideoSurface();}finish();
+        }
+        super.onPause();
+    }
     protected void onStop(){
         generation++;updates.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);
         if(p!=null){wanted=p.getPlayWhenReady();keep();if(p.getPlaybackState()==Player.STATE_ENDED)position=0;

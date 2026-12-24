@@ -7,6 +7,13 @@ local.properties
 *.p12
 *.apk
 *.aab
+*.idsig
 *.iml
 .env
 .DS_Store
+*.pem
+*.pk8
+*.key
+*Recovery*.txt
+private/
+release/

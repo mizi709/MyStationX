@@ -4,17 +4,17 @@ android {
     compileSdk 35
     buildToolsVersion "35.0.0"
     defaultConfig {
-        applicationId "my.sonar.raya.direct"
+        applicationId "my.sonar.raya.direct.test"
         minSdk 21
         targetSdk 35
-        versionCode 7
-        versionName "0.6.1"
+        versionCode 11
+        versionName "0.7.0"
         manifestPlaceholders = [appLabel: "MyStationX"]
     }
     buildTypes {
         debug {
-            applicationIdSuffix ".test.watchdog"
-            manifestPlaceholders = [appLabel: "MyStationX Radio Fix"]
+            applicationIdSuffix ".dev"
+            manifestPlaceholders = [appLabel: "MyStationX Dev"]
         }
     }
     compileOptions {

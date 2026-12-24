@@ -15,4 +15,27 @@ final class CarRadio{
    if(q.length()>=3&&name.contains(q)&&partial==null)partial=x;
   }return partial;
  }
+
+ static List<Item> quick(List<Item> base,List<Item> fav,List<Item> recent,String last){
+  LinkedHashMap<String,Item> pool=new LinkedHashMap<>();
+  for(List<Item> source:Arrays.asList(fav,recent,base))for(Item x:source)
+   if(x.k==0&&x.u.startsWith("https://")&&!pool.containsKey(x.id()))pool.put(x.id(),x);
+  List<Item> out=new ArrayList<>();
+  Item resume=pool.remove(last);
+  if(resume!=null)out.add(resume);
+  for(Item x:pool.values()){if(out.size()==8)break;out.add(x);}
+  return out;
+ }
+ static List<Item> groups(List<Item> base){
+  List<Item> list=new ArrayList<>();
+  for(Item x:base)if(x.k==0&&x.u.startsWith("https://"))list.add(x);
+  Collections.sort(list,(a,b)->a.g.compareTo(b.g));
+  return list;
+ }
+ static List<Item> channels(List<Item> base,String filter){
+  List<Item> out=new ArrayList<>();
+  for(Item x:base)if(TVSources.allowed(x)&&x.u.startsWith("https://")&&
+    (filter.equals("All")||filter.equals(x.g)||(filter.equals("MY")&&(x.g.equals("RTM")||x.t.equals("Astro AWANI")))))out.add(x);
+  return out;
+ }
 }

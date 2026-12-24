@@ -16,8 +16,10 @@ final class Tone {
  }
  Equalizer effect;
  void close(){if(effect!=null){try{effect.release();}catch(RuntimeException ignored){}effect=null;}}
+ boolean car;
  boolean apply(Context c,int id){
   close();SharedPreferences p=c.getSharedPreferences("sona",0);int preset=p.getInt("eq",0);
+  if(car&&p.getInt("carPreset",0)>0)preset=p.getInt("carPreset",0);
   if(preset==0||id<=0)return true;
   try{
    effect=new Equalizer(0,id);short[] range=effect.getBandLevelRange();

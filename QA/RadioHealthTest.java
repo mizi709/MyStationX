@@ -9,6 +9,37 @@ public final class RadioHealthTest {
  }
  public static void main(String[] args){
   RadioHealth h=new RadioHealth();
+  // Player resumes between watchdog polls, so position progresses despite audible gaps.
+  for(long t=0;t<=1800000;t+=5000)ok(h,t,t,PLAYING);
+  for(int i=1;i<=4;i++){
+   long t=1800000+i*5000;
+   h.underrun(t-1000);
+   h.breakStability();
+   check(h.tick(t,1800000+i*4000,PLAYING)==(i==4),"Missed recurring gaps at "+t);
+  }
+  System.out.println("PASS four underruns with short buffering transitions after 30 minutes");
+
+  h.reset();
+  for(int i=0;i<=40;i++){
+   long t=i*5000;
+   if(i%3==0)h.underrun(t);
+   h.breakStability();
+   ok(h,t,i*4000,PLAYING);
+  }
+  System.out.println("PASS sparse underruns and buffering do not force reconnect");
+
+  h.reset();
+  ok(h,0,0,PLAYING);
+  for(int i=1;i<=3;i++){h.underrun(i*5000);ok(h,i*5000,i*5000,PLAYING);}
+  ok(h,20000,15000,INACTIVE);
+  for(int i=5;i<=8;i++){
+   h.underrun(i*5000);
+   h.breakStability();
+   ok(h,i*5000,i*5000,PLAYING);
+  }
+  check(h.tick(45000,45000,PLAYING),"Resume needs fresh 20-second grace");
+  System.out.println("PASS interruption clears initial playback clock and underrun history");
+  h.reset();
   for(long t=0;t<=7200000;t+=5000)ok(h,t,t%1800000,PLAYING);
   System.out.println("PASS 120 virtual minutes with live timeline resets at 30, 60, 90 and 120 minutes");
 

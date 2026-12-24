@@ -133,9 +133,9 @@ final class Library {
         "https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/MY",
         "https://iptv-org.github.io/iptv/categories/movies.m3u",
         "https://iptv-org.github.io/iptv/categories/animation.m3u","https://iptv-org.github.io/iptv/countries/my.m3u"};
-    static final ExecutorService io=Executors.newFixedThreadPool(4);
-    static final ExecutorService images=Executors.newFixedThreadPool(3);
-    static final LruCache<String,Bitmap> pics=new LruCache<String,Bitmap>(6000000){
+    static final ExecutorService io=Executors.newFixedThreadPool(3);
+    static final ExecutorService images=Executors.newFixedThreadPool(2);
+    static final LruCache<String,Bitmap> pics=new LruCache<String,Bitmap>(3000000){
         protected int sizeOf(String s,Bitmap b){return b.getByteCount();}
     };
     static class Item {
@@ -183,7 +183,7 @@ final class Library {
             byte[] data=local?read(iv.getContext().getAssets().open(url.substring(6)),500000):get(url,1500000);BitmapFactory.Options op=new BitmapFactory.Options();op.inSampleSize=1;op.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(data,0,data.length,op);
             if(op.outWidth<1||op.outHeight<1)return;
-            while(Math.max(op.outWidth,op.outHeight)/op.inSampleSize>420)op.inSampleSize*=2;
+            while(Math.max(op.outWidth,op.outHeight)/op.inSampleSize>256)op.inSampleSize*=2;
             op.inJustDecodeBounds=false;
             Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,op);if(bitmap==null)return;
             pics.put(url,bitmap);iv.post(()->{if(url.equals(iv.getTag()))iv.setImageBitmap(bitmap);});

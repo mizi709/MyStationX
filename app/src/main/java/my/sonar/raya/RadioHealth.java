@@ -20,11 +20,13 @@ final class RadioHealth {
  }
 
  private long lastPosition=-1,lastProgress=-1,playingSince=-1,stableSince=-1,lastRecovery=-1;
+ // Grace starts at first playback in this attempt. Short buffering only breaks stability.
+ private long firstPlaying=-1;
  private final long[] recent=new long[4];
  private int underruns,attempt;
  void reset(){attempt=0;lastRecovery=-1;interrupt();}
  /** User pause, suppression, or a new attempt: clear samples, not the retry budget. */
- void interrupt(){lastPosition=lastProgress=-1;breakStability();underruns=0;}
+ void interrupt(){firstPlaying=lastPosition=lastProgress=-1;breakStability();underruns=0;}
  /** A short buffering transition must not erase the no-progress clock or underrun history. */
  void breakStability(){playingSince=stableSince=-1;}
  int attempts(){return attempt;}
@@ -40,6 +42,7 @@ final class RadioHealth {
   lastPosition=position;
   if(progressed)lastProgress=now;
   if(mode==Mode.PLAYING){
+   if(firstPlaying<0)firstPlaying=now;
    if(playingSince<0){playingSince=now;stableSince=now;}
    else if(!progressed)stableSince=-1;
    else if(stableSince<0)stableSince=now;
@@ -50,7 +53,7 @@ final class RadioHealth {
   // Also covers startup and BUFFERING/READY oscillations without actual progress.
   boolean waiting=now-lastProgress>=WAITING_MS;
   boolean repeated=underruns>=recent.length&&now-recent[underruns%recent.length]<=30000;
-  if(frozen||waiting||(repeated&&playingSince>=0&&now-playingSince>=20000&&(lastRecovery<0||now-lastRecovery>=90000))){
+  if(frozen||waiting||(repeated&&mode==Mode.PLAYING&&firstPlaying>=0&&now-firstPlaying>=20000&&(lastRecovery<0||now-lastRecovery>=90000))){
    lastRecovery=now;interrupt();return true;
   }
   return false;

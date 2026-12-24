@@ -25,6 +25,11 @@ final class Options {
  int qualityId(){for(int i=0;i<4;i++)if(limits[i]==p.getInt("res",2160))return i;return 0;}
  void draw(){
   a.body.addView(a.txt(a.labels[3],22,a.white,true),-1,a.dp(39));
+  LinearLayout top=a.line(false);
+  top.addView(a.chip(t("Smart audio","Audio pintar"),false,this::smart),a.weight(a.dp(46)));a.space(top,6);
+  top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
+  a.body.addView(top,-1,-2);a.space(a.body,8);
+  a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
   String[] titles={"Equalizer",t("Appearance","Tema"),t("Video quality","Kualiti video"),t("Subtitles","Sari kata"),tr("Paparan video"),"Language / Bahasa",t("Daily update","Kemas kini harian"),tr("Auto-tune sekarang"),tr("Status katalog"),tr("Import M3U"),tr("Kosongkan sejarah"),tr("Tentang MyStationX"),"H.264 + AAC","VP8 + Opus"};
   String[] values={eq()[p.getInt("eq",0)],themes[p.getInt("theme",0)],quality()[qualityId()],subs()[p.getInt("subs",0)],outputs()[p.getInt("surface",0)],ms?"Bahasa Melayu":"English",Daily.on(a)?t("On · when online","Aktif · dalam talian"):t("Off","Mati"),t("Radio and TV","Radio dan TV"),t("Last refresh","Kemas kini terakhir"),"HLS / DASH",t("Recent stations","Stesen terkini"),"Mizi  ·  v"+a.version,t("Stereo test","Ujian stereo"),t("Stereo test","Ujian stereo")};
   LinearLayout row=null;int cols=a.wide?2:1;
@@ -36,6 +41,59 @@ final class Options {
    tile.addView(a.txt("›",22,a.muted,false));a.action(tile,()->{which=index;open(index);},14);row.addView(tile,a.weight(a.dp(65)));
    if(i==which)tile.post(()->{if(a.tab==3&&tile.isAttachedToWindow()&&!a.mini.hasFocus()){tile.requestFocus();tile.requestRectangleOnScreen(new android.graphics.Rect(0,0,tile.getWidth(),tile.getHeight()));}});
   }
+ }
+ void timer(){
+  Audio svc=Audio.live;
+  if(svc==null||svc.item==null){a.toast(t("Play a radio station first","Mainkan radio dahulu"));return;}
+  int[] mins={0,15,30,45,60,90,120};
+  new AlertDialog.Builder(a).setTitle(t("Sleep timer","Pemasa tidur")+"  ·  "+svc.tools.timer())
+   .setItems(new String[]{t("Cancel timer","Batalkan pemasa"),"15 min","30 min","45 min","60 min","90 min","120 min"},(d,n)->{
+     if(svc==Audio.live&&svc.item!=null){svc.tools.sleep(mins[n]);a.toast(t("Timer","Pemasa")+" · "+svc.tools.timer());}
+   }).show();
+ }
+ void smart(){
+  String[] keys={"normalize","reconnect","recommend","showArt","onlineArt","homeAudio"};
+  String[] items={t("Balance station volume","Seimbangkan volume stesen"),t("Smart reconnect","Sambung semula pintar"),
+   t("For you • on this device","Untuk anda • pada peranti ini"),t("Dynamic cover art","Kulit album dinamik"),
+   t("Look up covers • sends artist and title to Apple","Cari kulit album • hantar artis dan tajuk ke Apple"),
+   t("Keep HDMI radio on TV standby","Teruskan radio HDMI ketika TV standby")};
+  int count=a.tv?6:5;boolean[] on=new boolean[count];
+  for(int i=0;i<count;i++)on[i]=p.getBoolean(keys[i],i!=4);
+  new AlertDialog.Builder(a).setTitle(t("Smart audio","Audio pintar"))
+   .setMultiChoiceItems(Arrays.copyOf(items,count),on,(d,i,v)->on[i]=v)
+   .setNeutralButton(t("Car EQ","EQ kereta"),(d,n)->choose(t("Android Auto • station controls","Android Auto • kawalan stesen"),
+    new String[]{t("Use main EQ","Ikut EQ utama"),eq()[1],eq()[2],eq()[3],eq()[4],eq()[5]},"carPreset",p.getInt("carPreset",0)))
+   .setPositiveButton(t("Save","Simpan"),(d,n)->{
+    SharedPreferences.Editor edit=p.edit();
+    for(int i=0;i<count;i++)edit.putBoolean(keys[i],on[i]);
+    edit.apply();
+    Audio svc=Audio.live;
+    if(svc!=null){
+     svc.tools.apply();svc.notifyChildrenChanged("quick");svc.song.clear();svc.song.lookup=0;
+     if(svc.item!=null){svc.onMediaMetadataChanged(svc.p.getMediaMetadata());svc.changed();}
+    }
+    a.toast(t("Saved","Disimpan"));
+   }).setNegativeButton(t("Cancel","Batal"),null).show();
+ }
+ void alerts(){
+  int flags=p.getInt("alerts",0);
+  boolean[] checks={(flags&1)!=0,(flags&2)!=0,(flags&4)!=0};
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Daily alerts","Notifikasi harian")+" • "+p.getString("zone",t("Choose zone","Pilih zon")))
+   .setMultiChoiceItems(new String[]{t("Five prayers","Lima waktu solat"),"Imsak",t("Iftar • Maghrib","Buka puasa • Maghrib")},checks,(d,i,v)->checks[i]=v)
+   .setPositiveButton(t("Save","Simpan"),(d,n)->{
+    int f=(checks[0]?1:0)|(checks[1]?2:0)|(checks[2]?4:0);
+    p.edit().putInt("alerts",f).apply();
+    if(f!=0&&p.getString("zone","").isEmpty()){a.switchTab(2);a.toast(t("Set a JAKIM zone","Tetapkan zon JAKIM"));}
+    else a.render();
+    if(f!=0&&!Reminders.permitted(a)&&android.os.Build.VERSION.SDK_INT>=33)a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},83);
+    else if(f!=0&&!Reminders.precise(a))a.toast(t("Alerts may be late. Allow Alarms & reminders.","Notifikasi mungkin lewat. Benarkan Alarm & peringatan."));
+    Reminders.update(a);
+   }).setNegativeButton(t("Cancel","Batal"),null);
+  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->{
+   try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
+   catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}
+  });
+  b.show();
  }
  void open(int n){
   switch(n){
@@ -53,7 +111,7 @@ final class Options {
    if(key.equals("eq")&&i==6){custom();return;}
    if(key.equals("daily")){p.edit().putBoolean(key,i==0).apply();Daily.schedule(a);if(i==0)a.sync(false);}
    else p.edit().putInt(key,key.equals("res")?limits[i]:i).apply();
-   if(key.equals("eq"))apply();
+   if(key.equals("eq")||key.equals("carPreset"))apply();
    if(key.equals("theme")){a.colors();a.setup();}else a.render();
   }).setNegativeButton(android.R.string.cancel,null).show();
  }

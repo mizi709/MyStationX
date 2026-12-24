@@ -8,11 +8,12 @@ class Art extends View {
     protected void onDraw(Canvas c){
         int w=getWidth(),h=getHeight();if(w<1||h<1)return;
         Paint p=new Paint(3);
-        if(mode==0){
+        if(mode==0||mode==10){
             boolean classic=color==0xffff845b;
             int[] tones=classic?new int[]{0xff171322,0xff24152b,0xff542030,0xff230e25}:new int[]{0xff101321,0xff151b2a,0xff121928,0xff070b13};
             p.setShader(new LinearGradient(0,h,w,0,tones,null,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);
             p.setShader(new RadialGradient(w*.76f,h*.46f,h*.81f,classic?0xb8ff5829:(color&0xffffff)|0x97000000,color&0xffffff,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);
+            if(mode==10)return;
             p.setShader(new LinearGradient(.24f*w,0,w,0,classic?new int[]{0x008509e2,0xff9e4ef7,0xffff345a,0xffffbe66,0xffff6349}:new int[]{color&0xffffff,color,0xffffffff,color},null,Shader.TileMode.CLAMP));
             p.setStyle(Paint.Style.STROKE);
             Path path=new Path();
