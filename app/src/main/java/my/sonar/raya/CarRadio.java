@@ -2,6 +2,22 @@ package my.sonar.raya;
 import java.util.*;
 import static my.sonar.raya.Library.*;
 final class CarRadio{
+ static boolean folder(String k){
+  return "quick".equals(k)||"radio".equals(k)||"fav".equals(k)||"recent".equals(k);
+ }
+ static boolean iconKey(String k){
+  return folder(k)||k!=null&&k.matches("logo[0-9]{1,2}|afo[12]|ikim|kenlogo");
+ }
+ static String iconName(List<Item> seed,Item choice){
+  for(Item b:seed)if(b.k==0&&b.id().equals(choice.id())&&b.img.startsWith("local:")){
+   String name=b.img.substring(6);
+   if(iconKey(name))return name;
+  }
+  return "radio";
+ }
+ // Budget the complete response, including all uncompressed ARGB thumbnails.
+ static int thumbSize(int n){return n<=12?96:n<=64?44:n<=120?32:0;}
+
  static String normalized(String q){
   return q.toLowerCase(Locale.ROOT).replaceAll("\\b(play|mainkan|radio|station|stesen|on|di|mystationx)\\b","").replaceAll("[^a-z0-9]","").replaceFirst("fm$","");
  }

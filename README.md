@@ -1,7 +1,12 @@
-# MyStationX 0.8.3 • Mizi
+# MyStationX 0.8.4 • Mizi
 
-[Download MyStationX-0.8.3.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.3.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 21. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.4.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.4.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 22. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.4 • Android Auto station artwork
+
+Station lists now use versioned local content URIs and small embedded thumbnails. Thumbnails use a per-list pixel budget and are omitted above 120 items. Built-in radio stations use their bundled logos. Unknown stations fall back to a radio symbol. The read-only station provider only renders packaged car icons and does not expose listening history, private files or song artwork. Playing media retains dynamic cover priority and uses the station URI as fallback.
+
+Validation includes logo mapping, image decoding from the signed package, provider registration, invalid key rejection and thumbnail memory calculations. Android Auto rendering requires a connected head unit test.
 ## 0.8.3 • Song history, Qibla and hourly updates
 
 Song history merges the same artist and title on the same station within ten minutes, keeping the newest entry. Existing history is cleaned on opening or adding a song. The list refreshes while open and retains up to 50 entries. The oldest recordings of metadata and their cached thumbnails are evicted. Audio is never recorded.

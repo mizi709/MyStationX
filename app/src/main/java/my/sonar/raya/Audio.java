@@ -106,25 +106,36 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         b.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT",2);
         return b;
     }
-    android.net.Uri icon(String name){return android.net.Uri.parse("android.resource://"+getPackageName()+"/drawable/car_"+name);}
-    android.net.Uri logo(Item x){
-        for(Item b:base)if(b.id().equals(x.id())&&b.img.startsWith("local:"))return icon(b.img.substring(6));
-        return icon("radio");
+    android.net.Uri logo(Item x){return CarArtwork.uri(this,CarRadio.iconName(base,x));}
+    MediaDescription.Builder carIcon(String key,int size){
+        MediaDescription.Builder b=new MediaDescription.Builder().setIconUri(CarArtwork.uri(this,key));
+        if(size>0)b.setIconBitmap(CarArtwork.bitmap(this,key,size));
+        return b;
     }
     public void onLoadChildren(String id,Result<List<MediaBrowser.MediaItem>> result){
-        List<MediaBrowser.MediaItem> list=new ArrayList<>();
         if(id.equals("home")){
+            List<MediaBrowser.MediaItem> list=new ArrayList<>();
             String[] labels={ms?"Pantas":"Quick picks","Radio",ms?"Kegemaran":"Favourites",ms?"Terkini":"Recent"};
             int n=0;
             for(String k:new String[]{"quick","radio","fav","recent"})
-                list.add(new MediaBrowser.MediaItem(new MediaDescription.Builder().setMediaId(k).setTitle(labels[n++]).setIconUri(icon(k)).setExtras(grid()).build(),MediaBrowser.MediaItem.FLAG_BROWSABLE));
-        }else for(Item x:stations(id)){
-            Bundle b=grid();
-            if(id.equals("quick"))b.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",list.size()<8?(ms?"Pantas":"Quick picks"):(ms?"Untuk anda":"For you"));
-            if(id.equals("radio"))b.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",tr(x.g));
-            list.add(new MediaBrowser.MediaItem(new MediaDescription.Builder().setMediaId(id+"/"+x.id()).setTitle(x.t).setSubtitle(x.meta()).setIconUri(logo(x)).setExtras(b).build(),MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                list.add(new MediaBrowser.MediaItem(carIcon(k,64).setMediaId(k).setTitle(labels[n++]).setExtras(grid()).build(),MediaBrowser.MediaItem.FLAG_BROWSABLE));
+            result.sendResult(list);return;
         }
-        result.sendResult(list);
+        List<Item> rows=new ArrayList<>(stations(id)),seed=new ArrayList<>(base);
+        if(rows.isEmpty()){result.sendResult(Collections.emptyList());return;}
+        int size=CarRadio.thumbSize(rows.size());
+        result.detach();
+        android.os.AsyncTask.THREAD_POOL_EXECUTOR.execute(()->{
+            List<MediaBrowser.MediaItem> list=new ArrayList<>();
+            for(Item x:rows){
+                Bundle b=grid();
+                if(id.equals("quick"))b.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",list.size()<8?(ms?"Pantas":"Quick picks"):(ms?"Untuk anda":"For you"));
+                if(id.equals("radio"))b.putString("android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT",tr(x.g));
+                String key=CarRadio.iconName(seed,x);
+                list.add(new MediaBrowser.MediaItem(carIcon(key,size).setMediaId(id+"/"+x.id()).setTitle(x.t).setSubtitle(x.meta()).setExtras(b).build(),MediaBrowser.MediaItem.FLAG_PLAYABLE));
+            }
+            result.sendResult(list);
+        });
     }
     void recordRadio(){
         SharedPreferences prefs=getSharedPreferences("sona",0);
@@ -201,7 +212,10 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(item==null||session==null)return;
         MediaMetadata.Builder b=new MediaMetadata.Builder();
         String art=CoverProvider.display(this,song.cover);
-        b.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI,art==null?logo(item).toString():art);
+        String artUri=art==null?logo(item).toString():art;
+        b.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI,artUri);
+        b.putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,artUri);
+        b.putString(MediaMetadata.METADATA_KEY_ART_URI,artUri);
         session.setMetadata(b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,song.cover==null?artwork:song.cover).putString(MediaMetadata.METADATA_KEY_MEDIA_ID,item.id()).putString(MediaMetadata.METADATA_KEY_TITLE,item.t).putString(MediaMetadata.METADATA_KEY_ARTIST,!track.isEmpty()?track:!program.isEmpty()?program:item.meta()).build());
     }
     public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata m){

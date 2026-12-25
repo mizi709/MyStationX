@@ -36,6 +36,7 @@
         <activity android:name=".Qibla" android:exported="false"/>
         <activity android:name=".Watch" android:hardwareAccelerated="false" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|uiMode"/>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+        <provider android:name=".CarArtwork" android:authorities="${applicationId}.stations" android:exported="true"/>
         <provider android:name=".CoverProvider" android:authorities="${applicationId}.cover" android:exported="true"/>
         <receiver android:name=".Reminders" android:exported="false">
             <intent-filter>
