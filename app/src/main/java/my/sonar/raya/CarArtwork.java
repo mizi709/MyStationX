@@ -13,47 +13,49 @@ import java.io.*;
 public final class CarArtwork extends ContentProvider {
  static Uri uri(Context c,String key){
   return new Uri.Builder().scheme("content").authority(c.getPackageName()+".stations")
-   .appendPath("v1").appendPath(key+".png").build();
- }
- static int resource(Context c,String key){
-  if(!CarRadio.iconKey(key))return 0;
-  return c.getResources().getIdentifier("car_"+key,"drawable",c.getPackageName());
+   .appendPath("v2").appendPath(key+".png").build();
  }
  static Bitmap bitmap(Context c,String key,int size){
+  boolean nav=CarRadio.folder(key);
+  int id=CarIcons.id(key);
+  if(id==0){id=R.drawable.car_radio;nav=true;}
   Bitmap tile=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
   Canvas canvas=new Canvas(tile);
-  boolean nav=CarRadio.folder(key);
-  canvas.drawColor(nav?0xff281e31:Color.WHITE);
-  try{
-   int id=resource(c,key);
-   if(id==0)throw new IllegalArgumentException();
-   Drawable d=c.getDrawable(id).mutate();
-   int w=Math.max(1,d.getIntrinsicWidth()),h=Math.max(1,d.getIntrinsicHeight());
-   float scale=(nav?.60f:.91f)*size/Math.max(w,h);
-   int left=(size-Math.round(w*scale))/2,top=(size-Math.round(h*scale))/2;
-   d.setFilterBitmap(true);d.setBounds(left,top,size-left,size-top);d.draw(canvas);
-  }catch(RuntimeException ex){
-   canvas.drawColor(0xff281e31);
-   Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);pen.setColor(0xffff905e);
-   pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeWidth(size*.07f);
-   for(int i=0;i<5;i++){
-    float x=size*(.26f+.12f*i),y=size*(.31f-.1f*Math.abs(i-2));
-    canvas.drawLine(x,size*.5f-y,x,size*.5f+y,pen);
-   }
+  // The host tints navigation icons using the alpha mask. Only station tiles need a matte.
+  if(!nav){
+   canvas.drawColor(Color.WHITE);
+   try(InputStream in=c.getAssets().open(key)){
+    Bitmap source=BitmapFactory.decodeStream(in);
+    if(source!=null){
+     try{
+      int w=source.getWidth(),h=source.getHeight();
+      float scale=.92f*size/Math.max(w,h);
+      float x=(size-w*scale)/2f,y=(size-h*scale)/2f;
+      canvas.drawBitmap(source,null,new RectF(x,y,size-x,size-y),new Paint(Paint.FILTER_BITMAP_FLAG));
+      return tile;
+     }finally{source.recycle();}
+    }
+   }catch(IOException|RuntimeException ignored){}
   }
+  // Independent fallback for packaged logos and the four transparent navigation vectors.
+  Drawable d=c.getDrawable(id).mutate();
+  int w=Math.max(1,d.getIntrinsicWidth()),h=Math.max(1,d.getIntrinsicHeight());
+  float scale=(nav?1f:.92f)*size/Math.max(w,h);
+  int left=(size-Math.round(w*scale))/2,top=(size-Math.round(h*scale))/2;
+  d.setBounds(left,top,size-left,size-top);d.draw(canvas);
   return tile;
  }
  String key(Uri u){
   String path=u.getLastPathSegment();
   if(path==null||!path.endsWith(".png"))return null;
   String k=path.substring(0,path.length()-4);
-  return CarRadio.iconKey(k)&&uri(getContext(),k).equals(u)&&resource(getContext(),k)!=0?k:null;
+  return CarRadio.iconKey(k)&&uri(getContext(),k).equals(u)&&CarIcons.id(k)!=0?k:null;
  }
  public boolean onCreate(){return true;}
  public String getType(Uri u){return key(u)==null?null:"image/png";}
  private synchronized ParcelFileDescriptor open(String k)throws IOException{
   Context c=getContext();
-  File dest=new File(c.getCacheDir(),"car-v1-"+k+".png");
+  File dest=new File(c.getCacheDir(),"car-v2-"+k+".png");
   if(!dest.isFile()||dest.length()==0){
    File temp=File.createTempFile("station-",".tmp",c.getCacheDir());
    try{

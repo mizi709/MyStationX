@@ -1,7 +1,12 @@
-# MyStationX 0.8.4 • Mizi
+# MyStationX 0.8.5 • Mizi
 
-[Download MyStationX-0.8.4.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.4.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 22. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+[Download MyStationX-0.8.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 23. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.5 • Android Auto artwork resolution
+
+The 0.8.4 release used the installed package name for dynamic resource lookup, which differs from the resource table namespace in the signed APK. Station artwork now loads directly from the packaged station assets. The fallback and navigation icons use compiled drawable IDs. Navigation artwork has a transparent background so the host can tint the glyph. URI and disk cache keys use v2.
+
+QA/CarIconProbe.java checks 60 station entries plus four navigation IDs against the signed resource table. Run with the compiled app classes, org.json, APK path and aapt dump resources output. The host checks do not verify physical head unit rendering.
 ## 0.8.4 • Android Auto station artwork
 
 Station lists now use versioned local content URIs and small embedded thumbnails. Thumbnails use a per-list pixel budget and are omitted above 120 items. Built-in radio stations use their bundled logos. Unknown stations fall back to a radio symbol. The read-only station provider only renders packaged car icons and does not expose listening history, private files or song artwork. Playing media retains dynamic cover priority and uses the station URI as fallback.

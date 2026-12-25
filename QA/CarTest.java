@@ -19,14 +19,14 @@ public class CarTest {
   }
   System.out.println("PASS 60 unique grouped radio stations with bundled Android Auto icons");
   Map<String,String> targets=new HashMap<>();
-  targets.put("ERA","logo0");targets.put("SINAR","logo3");targets.put("HITZ","logo4");targets.put("GEGAR","logo5");
+  targets.put("MIX","logo6");targets.put("ERA","logo0");targets.put("SINAR","logo3");targets.put("HITZ","logo4");targets.put("GEGAR","logo5");
   for(Item x:all){
    String k=CarRadio.iconName(seed,x);
    assert CarRadio.iconKey(k)&&!CarRadio.folder(k)&&x.img.equals("local:"+k):x.t;
    if(targets.containsKey(x.t))assert targets.remove(x.t).equals(k);
   }
   assert targets.isEmpty();
-  System.out.println("PASS bundled icon routes for all 60 stations including ERA SINAR HITZ GEGAR");
+  System.out.println("PASS bundled icon routes for all 60 stations including ERA MIX SINAR HITZ GEGAR");
   for(String s:new String[]{"","logo0.png","../logo0","logo0/other","cover","star","http://example","logo1%2F","logo100",null})assert !CarRadio.iconKey(s);
   for(String s:new String[]{"quick","radio","recent","fav"})assert CarRadio.iconKey(s);
   assert CarRadio.iconName(Collections.emptyList(),all.get(0)).equals("radio");
@@ -44,6 +44,17 @@ public class CarTest {
   assert provider.contains("!\"r\".equals(mode)")&&provider.contains("MODE_READ_ONLY")&&provider.contains("uri(getContext(),k).equals(u)");
   assert Files.readString(dir.resolve("AndroidManifest.xml")).contains("${applicationId}.stations");
   System.out.println("PASS source wiring for browse thumbnails, local icon URI and read-only provider");
+  String icons=Files.readString(src.resolve("CarIcons.java"));
+  for(Item station:all){
+   String key=CarRadio.iconName(seed,station);
+   assert Files.isRegularFile(dir.resolve("assets").resolve(key));
+   assert icons.contains("case \""+key+"\": return R.drawable.car_"+key+";"):key;
+  }
+  assert !provider.contains("getIdentifier(")&&provider.contains("c.getAssets().open(key)")&&provider.contains("CarIcons.id(k)!=0");
+  System.out.println("PASS direct assets and compiled ID fallback without package-name lookup");
+  for(String key:new String[]{"quick","radio","fav","recent"})assert icons.contains("R.drawable.car_"+key+";");
+  assert provider.contains("if(!nav)")&&provider.contains("appendPath(\"v2\")")&&provider.contains("car-v2-");
+  System.out.println("PASS transparent navigation path and fresh URI and file cache namespace");
   List<Item> video=CarRadio.channels(seed,"All");
   assert video.size()==18:video.size();
   int count=0;
