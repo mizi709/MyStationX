@@ -106,8 +106,14 @@ public class SmartTest {
   signal.flip();level.sample(signal.asReadOnlyBuffer(),8000,1);
   assert signal.position()==0&&Math.abs(level.rms-.5)<.001;
   float volume=1;
-  for(int i=0;i<20;i++)volume=Smart.gain(volume,level.rms);
-  assert volume>=.32f&&volume<.35f;
+  float first=Smart.gain(1,level.rms);
+  assert first>.96f:"One 250 ms tick must be inaudible";
+  for(int i=0;i<200;i++)volume=Smart.gain(volume,level.rms);
+  assert volume>=.5f&&volume<.52f;
+  // Speech-like programme: 1.5 s at -12 dBFS, 1.5 s at -26 dBFS. Gain must not pump with it.
+  float g=1,low=2,high=0;
+  for(int i=0;i<800;i++){g=Smart.gain(g,(i/6)%2==0?.251f:.0501f);if(i>400){low=Math.min(low,g);high=Math.max(high,g);}}
+  assert 20*Math.log10(high/low)<.6:high+" "+low;
   assert Smart.gain(volume,0)==volume&&Smart.gain(volume,.04f)>volume&&Smart.gain(1,.01f)==1;
   System.out.println("PASS RMS detection, bounded attenuation, gentle recovery and silence hold");
   String[] song=Smart.song("","Artist – Song");

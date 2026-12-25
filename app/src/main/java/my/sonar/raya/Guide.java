@@ -13,16 +13,39 @@ final class Guide {
     SimpleDateFormat df=new SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US);
     df.setTimeZone(TimeZone.getTimeZone("UTC"));return df.format(new Date(now));
  }
- static synchronized String lookup(Item x){
+ static final long PARSE=3600000L, FRESH=43200000L, RETRY=1800000L;
+ // Own thread: a slow guide download must not hold up stream failover on the shared pool.
+ static final java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+ static long lastTry;
+ /** Twice a day at most, half an hour between failures, and never for radio on metered data. */
+ static boolean download(boolean exists,long age,boolean radio,boolean metered,long sinceTry){
+  if(radio&&metered)return false;
+  if(exists&&age>=0&&age<FRESH)return false;
+  return sinceTry<0||sinceTry>=RETRY;
+ }
+ static boolean metered(android.content.Context c){
+  try{return ((android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered();}
+  catch(RuntimeException e){return true;}
+ }
+ static synchronized String lookup(android.content.Context c,Item x){
   long now=System.currentTimeMillis();
-  if(now>=until){
-   until=now+300000;
+  File cache=new File(c.getCacheDir(),"epg_MY.xml.gz");
+  long tick=android.os.SystemClock.elapsedRealtime();
+  boolean fetched=false;
+  if(download(cache.isFile(),now-cache.lastModified(),x.k==0,metered(c),lastTry==0?-1:tick-lastTry)){
+   lastTry=tick;
+   File temp=new File(c.getCacheDir(),"epg.part");
    try{
     byte[] zipped=get("https://epg.pw/xmltv/epg_MY.xml.gz",5000000);
-    try(InputStream in=new java.util.zip.GZIPInputStream(new ByteArrayInputStream(zipped))){
-     parse(in,now);until=now+3600000;
-    }
-   }catch(Exception ignored){}
+    try(OutputStream out=new FileOutputStream(temp)){out.write(zipped);}
+    fetched=temp.renameTo(cache);
+   }catch(Exception ignored){}finally{temp.delete();}
+  }
+  if(fetched||now>=until){
+   until=now+PARSE;
+   if(cache.isFile())try(InputStream in=new java.util.zip.GZIPInputStream(new BufferedInputStream(new FileInputStream(cache)))){
+    parse(in,now);
+   }catch(Exception broken){cache.delete();}
   }
   return at(key(x.t),utc(now));
  }

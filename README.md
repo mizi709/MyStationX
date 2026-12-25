@@ -2,6 +2,17 @@
 
 [Download MyStationX-0.8.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 23. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
 
+## 0.8.6 • Stability and sharper station logos
+
+- **Logos:** all 60 station logos are now 400 px or larger. The 59 low-resolution originals (100 to 320 px) were upscaled with Real-ESRGAN (anime model) from the same artwork. Android Auto gets 400 px URI images and larger embedded thumbnails. Tiny taglines inside some logos are reconstructed and may not be exact. The host chooses the number of grid columns, so the app cannot set five or six per row.
+- **Calls:** a stream lost while focus is suppressed restarts when focus returns. Reconnects wait during a ringing or active call, because a refused focus request would cancel playback.
+- **Weak coverage:** after a station has played steadily for 60 seconds, reconnects continue every 30 seconds for about 14 minutes of waiting. A station that never played still stops after six attempts.
+- **Guide data:** the EPG file is cached for 12 hours, waits 30 minutes after a failure and uses its own thread. Radio never downloads it on metered data.
+- **Volume levelling:** at most -6 dB, moving gradually. It previously reached -9.9 dB and could follow speech.
+- **Parked TV:** declares the video category and is offered from Android 15. Google lists video on Android Auto as an upcoming beta, so the launcher entry may still not appear.
+
+bash QA/release.sh builds and aligns with Gradle. With KEYSTORE set it signs and rejects any certificate other than the existing one. None of these changes has been tested on a phone or head unit.
+
 ## 0.8.5 • Android Auto artwork resolution
 
 The 0.8.4 release used the installed package name for dynamic resource lookup, which differs from the resource table namespace in the signed APK. Station artwork now loads directly from the packaged station assets. The fallback and navigation icons use compiled drawable IDs. Navigation artwork has a transparent background so the host can tint the glyph. URI and disk cache keys use v2.

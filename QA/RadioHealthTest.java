@@ -132,6 +132,17 @@ public final class RadioHealthTest {
    }else check(delay==-1,"Unbounded reconnect loop");
   }
   check(reconnects==6&&h.attempts()==6,"Exactly six reconnects");
+  h.reset();for(int i=0;i<=60000;i+=5000)ok(h,i,i,PLAYING);
+  int tries=0,wait=0;for(int d;(d=h.retry())>=0;tries++)wait+=d;
+  check(tries==RadioHealth.PATIENT_ATTEMPTS&&wait>=840000&&wait<=960000,"Patient but bounded retries "+tries+" "+wait);
+  h.reset();for(int d:RadioHealth.DELAYS)h.retry();
+  check(h.retry()==-1,"A new station starts with the short budget");
+  System.out.println("PASS "+tries+" bounded retries over "+wait/60000+" min after steady playback; unproven stations stop early");
+  for(int m=0;m<32;m++){
+   boolean d=(m&1)!=0,r=(m&2)!=0,p=(m&4)!=0,s=(m&8)!=0,x=(m&16)!=0;
+   check(RadioHealth.restartAfterFocus(d,r,p,s,x)==(d&&!r&&p&&!s&&x),"Focus restart "+m);
+  }
+  System.out.println("PASS stream lost during a call restarts on focus return");
   System.out.println("PASS six backoff reconnects then terminal failure despite short READY pulses");
 
   // Chattering callback between polls must break the 60s stability window.

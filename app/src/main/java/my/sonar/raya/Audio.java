@@ -204,7 +204,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         });
         guideTimer.removeCallbacksAndMessages(null);if(x.k==0)guide(x);
     }
-    void guide(Item x){io.execute(()->{String t=Guide.lookup(x);h.post(()->{
+    void guide(Item x){Guide.worker.execute(()->{String t=Guide.lookup(this,x);h.post(()->{
         if(live==this&&item==x){program=t;metadata();changed();guideTimer.postDelayed(()->{if(item==x&&live==this)guide(x);},150000);}
     });});}
     android.graphics.Bitmap artwork;
@@ -354,7 +354,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                 public void run(){
                     RadioHealth.RetryAction action=RadioHealth.retryAction(desired,recovering,
                         live==Audio.this&&item==expected&&version==ticket&&recoveryVersion==attemptTicket,
-                        p.getPlayWhenReady(),p.getPlaybackSuppressionReason()!=Player.PLAYBACK_SUPPRESSION_REASON_NONE);
+                        p.getPlayWhenReady(),p.getPlaybackSuppressionReason()!=Player.PLAYBACK_SUPPRESSION_REASON_NONE||tools.inCall());
                     if(action==RadioHealth.RetryAction.CANCEL)return;
                     // Audio focus/output suppression is not a bad stream. Wait without consuming retries.
                     if(action==RadioHealth.RetryAction.DEFER){h.postDelayed(this,5000);return;}
@@ -388,6 +388,17 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     public void onPlaybackSuppressionReasonChanged(int reason){
         if(reason!=Player.PLAYBACK_SUPPRESSION_REASON_NONE)health.interrupt();
+        else{
+            // fail() ignores errors during a call or prompt, so an ended stream needs a restart here.
+            // Posted because prepare() can also clear suppression before the player leaves IDLE.
+            final int ticket=version;
+            h.post(()->{
+                int state=p.getPlaybackState();
+                if(live==this&&version==ticket&&item!=null&&RadioHealth.restartAfterFocus(desired,recovering,p.getPlayWhenReady(),
+                    p.getPlaybackSuppressionReason()!=Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+                    state==Player.STATE_IDLE||state==Player.STATE_ENDED))fail();
+            });
+        }
         changed();
     }
     public void onPlayWhenReadyChanged(boolean play,int reason){

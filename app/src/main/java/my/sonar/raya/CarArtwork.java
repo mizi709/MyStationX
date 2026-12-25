@@ -13,7 +13,7 @@ import java.io.*;
 public final class CarArtwork extends ContentProvider {
  static Uri uri(Context c,String key){
   return new Uri.Builder().scheme("content").authority(c.getPackageName()+".stations")
-   .appendPath("v2").appendPath(key+".png").build();
+   .appendPath("v3").appendPath(key+".png").build();
  }
  static Bitmap bitmap(Context c,String key,int size){
   boolean nav=CarRadio.folder(key);
@@ -31,7 +31,7 @@ public final class CarArtwork extends ContentProvider {
       int w=source.getWidth(),h=source.getHeight();
       float scale=.92f*size/Math.max(w,h);
       float x=(size-w*scale)/2f,y=(size-h*scale)/2f;
-      canvas.drawBitmap(source,null,new RectF(x,y,size-x,size-y),new Paint(Paint.FILTER_BITMAP_FLAG));
+      canvas.drawBitmap(source,null,new RectF(x,y,size-x,size-y),new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG));
       return tile;
      }finally{source.recycle();}
     }
@@ -55,11 +55,11 @@ public final class CarArtwork extends ContentProvider {
  public String getType(Uri u){return key(u)==null?null:"image/png";}
  private synchronized ParcelFileDescriptor open(String k)throws IOException{
   Context c=getContext();
-  File dest=new File(c.getCacheDir(),"car-v2-"+k+".png");
+  File dest=new File(c.getCacheDir(),"car-v3-"+k+".png");
   if(!dest.isFile()||dest.length()==0){
    File temp=File.createTempFile("station-",".tmp",c.getCacheDir());
    try{
-    Bitmap image=bitmap(c,k,256);
+    Bitmap image=bitmap(c,k,400);
     try(FileOutputStream stream=new FileOutputStream(temp)){
      if(!image.compress(Bitmap.CompressFormat.PNG,100,stream))throw new IOException();
     }finally{image.recycle();}

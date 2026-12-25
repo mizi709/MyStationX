@@ -4,6 +4,14 @@ import java.nio.file.*;
 import org.json.*;
 import static my.sonar.raya.Library.*;
 public class CarTest {
+ /** Longest side of a PNG or lossy WebP file. */
+ static int longest(byte[] b){
+  java.nio.ByteBuffer d=java.nio.ByteBuffer.wrap(b);
+  if(b[1]=='P')return Math.max(d.getInt(16),d.getInt(20));
+  assert new String(b,12,4).equals("VP8 "):"Unexpected image format";
+  d.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+  return Math.max(d.getShort(26)&0x3fff,d.getShort(28)&0x3fff);
+ }
  public static void main(String[] args)throws Exception{
   Path dir=Path.of("app/src/main");
   List<Item> seed=unpack(new JSONArray(Files.readString(dir.resolve("assets/seed.json"))));
@@ -33,10 +41,11 @@ public class CarTest {
   System.out.println("PASS public icon keys reject paths, private covers and malformed input");
   for(int i=1;i<=500;i++){
    int px=CarRadio.thumbSize(i);
-   assert i*px*px*4<=512*1024;
-   if(i<=60)assert px>=44;
+   assert i*px*px*4<=6600*1024;
+   if(i<=60)assert px>=160;
+   if(i<=12)assert px==256;
   }
-  System.out.println("PASS aggregate ARGB budget below 512 KiB for 1 to 500 items");
+  System.out.println("PASS aggregate ARGB budget below 6.6 MB, 160 px or sharper for the full station list, for 1 to 500 items");
   Path src=dir.resolve("java/my/sonar/raya");
   String audio=Files.readString(src.resolve("Audio.java"));
   String provider=Files.readString(src.resolve("CarArtwork.java"));
@@ -48,12 +57,13 @@ public class CarTest {
   for(Item station:all){
    String key=CarRadio.iconName(seed,station);
    assert Files.isRegularFile(dir.resolve("assets").resolve(key));
+   assert longest(Files.readAllBytes(dir.resolve("assets").resolve(key)))>=400:key;
    assert icons.contains("case \""+key+"\": return R.drawable.car_"+key+";"):key;
   }
   assert !provider.contains("getIdentifier(")&&provider.contains("c.getAssets().open(key)")&&provider.contains("CarIcons.id(k)!=0");
   System.out.println("PASS direct assets and compiled ID fallback without package-name lookup");
   for(String key:new String[]{"quick","radio","fav","recent"})assert icons.contains("R.drawable.car_"+key+";");
-  assert provider.contains("if(!nav)")&&provider.contains("appendPath(\"v2\")")&&provider.contains("car-v2-");
+  assert provider.contains("if(!nav)")&&provider.contains("appendPath(\"v3\")")&&provider.contains("car-v3-");
   System.out.println("PASS transparent navigation path and fresh URI and file cache namespace");
   List<Item> video=CarRadio.channels(seed,"All");
   assert video.size()==18:video.size();

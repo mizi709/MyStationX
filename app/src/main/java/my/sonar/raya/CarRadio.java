@@ -15,8 +15,8 @@ final class CarRadio{
   }
   return "radio";
  }
- // Budget the complete response, including all uncompressed ARGB thumbnails.
- static int thumbSize(int n){return n<=12?96:n<=64?44:n<=120?32:0;}
+ // Embedded fallback only; the host can load the sharper URI image. Budget covers the whole response.
+ static int thumbSize(int n){return n<=12?256:n<=64?160:n<=120?96:0;}
 
  static String normalized(String q){
   return q.toLowerCase(Locale.ROOT).replaceAll("\\b(play|mainkan|radio|station|stesen|on|di|mystationx)\\b","").replaceAll("[^a-z0-9]","").replaceFirst("fm$","");
