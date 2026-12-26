@@ -3,7 +3,28 @@ import java.util.*;
 import java.time.*;
 import java.time.format.*;
 public class PrayerTest {
- public static void main(String[] args){
+ /** Official JAKIM rows for 26 December 2026, checked against e-Solat on that day. */
+ static void jakim()throws Exception{
+  Calendar day=Calendar.getInstance(Times.MY,Locale.US);day.clear();day.set(2026,11,26,12,0);
+  String[][] want={{"KDH04","06:10 07:23 13:19 16:41 19:13 20:28"},{"KDH01","06:13 07:25 13:21 16:42 19:13 20:28"},{"PLS01","06:12 07:27 13:21 16:42 19:13 20:28"}};
+  for(String[] w:want){
+   String raw=java.nio.file.Files.readString(java.nio.file.Path.of("QA/fixtures/"+w[0]+".json"));
+   assert String.join(" ",Times.read(raw,w[0],day)).equals(w[1]):w[0];
+   boolean mixed=false;try{Times.read(raw,"KDH03",day);}catch(java.io.IOException ok){mixed=true;}
+   assert mixed:"a timetable for another zone must be refused";
+  }
+  System.out.println("PASS JAKIM timetable for KDH04, KDH01 and PLS01, and refusal of another zone");
+  byte[] map=java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/areas.bin"));
+  double[][] at={{5.70,100.70},{5.68,100.92},{6.12,100.37},{6.44,100.20},{3.14,101.69}};
+  String[] zone={"KDH03","KDH04","KDH01","PLS01","WLY01"};
+  for(int i=0;i<at.length;i++)assert Times.locate(new java.io.ByteArrayInputStream(map),at[i][0],at[i][1]).equals(zone[i]):zone[i];
+  assert Times.near(map,5.70,100.70,3000).contains("KDH04"):Times.near(map,5.70,100.70,3000);
+  assert Times.near(map,6.44,100.20,3000).isEmpty()&&Times.near(map,6.12,100.37,3000).isEmpty();
+  assert !Times.near(map,5.70,100.70,3000).contains("KDH03");
+  System.out.println("PASS zone lookup and named neighbours near a zone border");
+ }
+ public static void main(String[] args)throws Exception{
+  jakim();
   PrayerMath.Alignment gate=new PrayerMath.Alignment();
   PrayerMath.Stability stable=new PrayerMath.Stability();
   for(int i=0;i<2000;i+=100)assert !stable.sample(i%200==0?359:1,3,true,i);

@@ -77,6 +77,8 @@ PASS parked TV Action 4
 PASS parked TV Anime 2
 PASS last station, favourite priority, deduplication and TV exclusion
 PASS first-run fallback and voice lookup
+PASS JAKIM timetable for KDH04, KDH01 and PLS01, and refusal of another zone
+PASS zone lookup and named neighbours near a zone border
 PASS compass stability across true north and invalid sensor conditions
 PASS calibration movement and sensor gap restart the two second check
 PASS north wrap, inclusive 3 degree edge, 300 ms dwell and one pulse on sustained alignment

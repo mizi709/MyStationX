@@ -31,6 +31,17 @@ final class Times{
   for(int j=0;j<times.length;j++)if(j!=1&&minute<Integer.parseInt(times[j].substring(0,2))*60+Integer.parseInt(times[j].substring(3)))return j;
   return -1;
  }
+ /** Other zones within the given distance. District lines are approximate, so the user should confirm near them. */
+ static String near(byte[] map,double lat,double lon,double metres)throws IOException{
+  String own=locate(new ByteArrayInputStream(map),lat,lon);
+  Set<String> found=new TreeSet<>();
+  for(int ring=1;ring<=2;ring++)for(int i=0;i<12;i++){
+   double angle=Math.PI*i/6,r=metres*ring/2/111320;
+   String z=locate(new ByteArrayInputStream(map),lat+r*Math.cos(angle),lon+r*Math.sin(angle)/Math.cos(Math.toRadians(lat)));
+   if(!z.isEmpty()&&!z.equals(own))found.add(z);
+  }
+  return String.join(", ",found);
+ }
  static String locate(InputStream source,double lat,double lon)throws IOException{
   double px=lon*1e6,py=lat*1e6;
   try(DataInputStream in=new DataInputStream(new BufferedInputStream(source))){

@@ -8,6 +8,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 ## 0.8.6 • Stability and sharper station logos
 
+- **Prayer zones:** near a zone border the app now names the neighbouring JAKIM zone and asks for confirmation. On 26 December 2026 the parser matched every December day for all 60 zones against e-Solat and the MPT Waktu Solat API.
 - **Logos:** all 60 station logos are now 400 px or larger. The 59 low-resolution originals (100 to 320 px) were upscaled with Real-ESRGAN (anime model) from the same artwork. Android Auto gets 400 px URI images and larger embedded thumbnails. Logos with their own coloured background (Suria, BFM, Cats FM, Rakita) fill the whole tile without a white frame. Tiny taglines inside some logos are reconstructed and may not be exact. The host chooses the number of grid columns, so the app cannot set five or six per row.
 - **Calls:** a stream lost while focus is suppressed restarts when focus returns. Reconnects wait during a ringing or active call, because a refused focus request would cancel playback.
 - **Weak coverage:** after a station has played steadily for 60 seconds, reconnects continue every 30 seconds for about 14 minutes of waiting. A station that never played still stops after six attempts.
