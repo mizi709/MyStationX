@@ -1,6 +1,10 @@
-# MyStationX 0.8.5 • Mizi
+# MyStationX • Mizi
 
-[Download MyStationX-0.8.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 23. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
+
+**Package:** 0.8.6 introduces the permanent package my.mystationx.app with a new signing key held by the owner. It installs beside the earlier my.sonar.raya.direct.test builds (up to 0.8.5) and does not import their favourites or settings. Remove the earlier app when ready. 0.8.6 is not published yet. [0.8.5](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) remains available for the earlier package.
+
+**Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
 ## 0.8.6 • Stability and sharper station logos
 
@@ -11,7 +15,7 @@
 - **Volume levelling:** at most -6 dB, moving gradually. It previously reached -9.9 dB and could follow speech.
 - **Parked TV:** declares the video category and is offered from Android 15. Google lists video on Android Auto as an upcoming beta, so the launcher entry may still not appear.
 
-bash QA/release.sh builds and aligns with Gradle. With KEYSTORE set it signs and rejects any certificate other than the existing one. None of these changes has been tested on a phone or head unit.
+bash QA/release.sh builds and aligns with Gradle. With KEYSTORE set it signs and rejects any certificate other than QA/signer.sha256. None of these changes has been tested on a phone or head unit.
 
 ## 0.8.5 • Android Auto artwork resolution
 
@@ -78,7 +82,7 @@ Only the manifest is fetched automatically. Update authorizes a specific release
 
 ## Build and validation
 
-The ongoing source branch is release/0.7.0. Publish signed releases and latest.json atomically on updates following AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
+The source branch is release/0.7.0. Releases follow AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
 
 The three host JVM runs test update policy and payload validation. No physical installer, OEM permission dialog, background timing or head unit test. Device QA should check first launch, denied notifications, Later, opening from a notification, busy playback, declined and approved installation permission, Android confirmation and preservation of favourites.
 

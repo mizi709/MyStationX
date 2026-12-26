@@ -1,0 +1,64 @@
+name: Release
+# Signing waits for the owner. See "One-time owner setup" in AGENTS.md.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag must match the version and be merged
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(sed -n 's/.*versionName "\(.*\)"/\1/p' app/build.gradle)"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/release/0.7.0
+          test -s QA/signer.sha256
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash QA/scan-secrets.sh
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
+      - run: bash QA/test.sh
+      - run: bash QA/release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: build/release/*-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Sign and check the certificate
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" && test -n "$KS_PASS"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/key.jks"' EXIT
+          printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+          test -d "$ANDROID_HOME/build-tools/35.0.0" || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" > /dev/null || true
+          UNSIGNED=$(ls "$RUNNER_TEMP"/unsigned/*-unsigned.apk) KEYSTORE="$RUNNER_TEMP/key.jks" bash QA/release.sh
+      - name: Publish the APK and stable.json together
+        run: bash QA/publish.sh

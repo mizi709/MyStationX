@@ -5,12 +5,13 @@ import java.io.*;
 import java.security.*;
 
 final class Release {
- static final String ID="my.sonar.raya.direct.test";
+ static final String ID="my.mystationx.app";
+ // stable.json serves this package. latest.json stays as is for the retired my.sonar.raya.direct.test app.
  static final String ROOT="https://raw.githubusercontent.com/mizi709/MyStationX/updates/";
  static final int LIMIT=48*1024*1024;
- static final String API="https://api.github.com/repos/mizi709/MyStationX/contents/latest.json?ref=updates";
+ static final String API="https://api.github.com/repos/mizi709/MyStationX/contents/stable.json?ref=updates";
  static String endpoint(boolean api,long now){
-  return api?API+"&check="+now:ROOT+"latest.json?slot="+(now/ACTIVE);
+  return api?API+"&check="+now:ROOT+"stable.json?slot="+(now/ACTIVE);
  }
  interface Source { String read(String url)throws Exception; }
  static String valid(Source source,String url){
