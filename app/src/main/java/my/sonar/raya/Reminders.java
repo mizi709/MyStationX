@@ -34,13 +34,13 @@ public class Reminders extends BroadcastReceiver {
   * when only the widget needs it.
   */
  interface Clock{long now();}
- static Clock clock=System::currentTimeMillis;
+ static Clock clock=System::currentTimeMillis,uptime=SystemClock::elapsedRealtime;
  static synchronized void schedule(Context c){
   long now=clock.now(); // read inside the lock, so a delayed caller cannot bring an old time
   try{
    SharedPreferences p=prefs(c);int flags=Device.alerts(c);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
-   try{deliver(c,now);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
+   try{deliver(c,now,flags);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
    boolean alerts=flags!=0&&!zone.isEmpty()&&permitted(c),widget=PrayerWidget.active(c);
    if(!alerts&&!widget){m.cancel(token(c,"",0));return;}
    String month=p.getString("month"+zone,"");PrayerPlan.Event event=null;
@@ -80,30 +80,48 @@ public class Reminders extends BroadcastReceiver {
     jobs.schedule(new JobInfo.Builder(735,name).setRequiredNetworkType(1).setBackoffCriteria(PrayerPlan.PAUSE,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
  }
  /**
-  * Shows the alert that is due, once. "alertDone" only moves forward, so a repeated or out-of-order alarm finds nothing.
-  * "notifiedAt" is the same record from 0.8.6 and older.
+  * Shows the alert that is due, once. "alertDone" is the prayer last shown and stays put when the clock is corrected, so
+  * nothing repeats. "alertSince" is when the user made this choice and follows the clock, so nothing after it is lost.
+  * "notifiedAt" is the record of 0.8.6 and older.
   */
- private static void deliver(Context c,long now)throws Exception{
-  SharedPreferences p=prefs(c);int flags=Device.alerts(c);String zone=p.getString("zone","");
+ private static void deliver(Context c,long now,int flags)throws Exception{
+  SharedPreferences p=prefs(c);String zone=p.getString("zone","");
   if(flags==0||zone.isEmpty()||!permitted(c))return;
   long done=Math.max(p.getLong("alertDone",0),p.getLong("notifiedAt",0));
-  // Small corrections of the clock keep the record, so nothing is announced twice. A larger step back is a new day plan.
-  if(done>now+PrayerPlan.LATE){done=now;p.edit().putLong("alertDone",now).remove("notifiedAt").commit();}
-  PrayerPlan.Event event=PrayerPlan.due(p.getString("month"+zone,""),zone,now,done,flags);
+  long since=since(c,now);
+  // A larger step back means the prayer shown is now well ahead, so the day is planned again from here.
+  if(done>now+PrayerPlan.LATE){done=0;since=now;since(c,p.edit().putLong("alertDone",0).remove("notifiedAt"),now).commit();}
+  PrayerPlan.Event event=PrayerPlan.due(p.getString("month"+zone,""),zone,now,Math.max(done,since),flags);
   if(event==null)return;
   post(c,zone,event,flags,now);
   p.edit().putLong("alertDone",event.at).remove("notifiedAt").commit();
  }
  /**
-  * The only way to change the zone or the alerts. An alert already due under the old choice is shown first. The new
-  * choice counts from this moment, however late the next schedule runs, and does not announce an earlier prayer.
+  * The time of the user's choice on the present clock. If the clock was corrected since, it moves by the same amount,
+  * measured with the uptime counter. After a restart, or before Android 7, it is only kept from lying in the future.
+  */
+ private static long since(Context c,long now){
+  SharedPreferences p=prefs(c);long since=p.getLong("alertSince",0);if(since==0)return 0;
+  int boot=boot(c);long real=boot>=0&&boot==p.getInt("alertBoot",-1)?now-(uptime.now()-p.getLong("alertUp",0)):Math.min(since,now);
+  if(Math.abs(real-since)<1000)return since;
+  p.edit().putLong("alertSince",real).commit();return real;
+ }
+ private static SharedPreferences.Editor since(Context c,SharedPreferences.Editor e,long now){
+  return e.putLong("alertSince",now).putLong("alertUp",uptime.now()).putInt("alertBoot",boot(c));
+ }
+ private static int boot(Context c){return Build.VERSION.SDK_INT<24?-1:android.provider.Settings.Global.getInt(c.getContentResolver(),"boot_count",-1);}
+ /**
+  * The only way to change the zone or the alerts. An alert already due is shown first, unless the user just turned it
+  * off. The new choice counts from this moment, however late the next schedule runs, and announces no earlier prayer.
   */
  static synchronized void choose(Context c,String zone,int flags){
   SharedPreferences p=prefs(c);
   if(zone.equals(p.getString("zone",""))&&flags==p.getInt("alerts",0))return;
   long now=clock.now();
-  try{deliver(c,now);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
-  p.edit().putString("zone",zone).putInt("alerts",flags).putLong("alertDone",now).remove("notifiedAt").commit();
+  try{deliver(c,now,Device.alerts(c)&flags);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
+  SharedPreferences.Editor e=p.edit().putString("zone",zone).putInt("alerts",flags);
+  if(!zone.equals(p.getString("zone","")))e.putLong("alertDone",0).remove("notifiedAt"); // another zone, other prayer times
+  since(c,e,now).commit();
  }
  private static void post(Context c,String zone,PrayerPlan.Event event,int flags,long now){
   long at=event.at;boolean local=prefs(c).getBoolean("ms",false);

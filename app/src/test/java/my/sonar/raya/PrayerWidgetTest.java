@@ -120,8 +120,14 @@ public class PrayerWidgetTest{
   Reminders.prefs(c).edit().putString("monthKDH04",raw).putLong("updatedKDH04",at(h,m)).commit();
   clock(h,m,0);Reminders.choose(c,"KDH04",flags);Reminders.schedule(c);assertNull("nothing announced at set-up",shown());
  }
- static void clock(int h,int m,int s){long t=at(h,m)+s*1000L;Reminders.clock=()->t;}
- @After public void realClock(){Reminders.clock=System::currentTimeMillis;}
+ static long up;
+ /** Time passes: the clock and the uptime counter move together. */
+ static void clock(int h,int m,int s){long t=at(h,m)+s*1000L;up+=t-Reminders.clock.now();correct(h,m,s);}
+ /** Only the clock is changed. */
+ static void correct(int h,int m,int s){long t=at(h,m)+s*1000L,u=up;Reminders.clock=()->t;Reminders.uptime=()->u;}
+ static void boot(Context c,int n){android.provider.Settings.Global.putInt(c.getContentResolver(),"boot_count",n);}
+ @Before public void firstBoot(){boot(RuntimeEnvironment.getApplication(),1);}
+ @After public void realClock(){Reminders.clock=System::currentTimeMillis;Reminders.uptime=android.os.SystemClock::elapsedRealtime;}
  /** Title of the alert now showing, then clears it. */
  String shown(){
   Notification n=notes(c).getNotification(731);((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll();
@@ -173,15 +179,39 @@ public class PrayerWidgetTest{
   Reminders.prefs(c).edit().remove("alertDone").putLong("notifiedAt",at(16,41)).commit();
   Reminders.schedule(c);assertNull("0.8.6 had already shown it",shown());
  }
+ /** Alerts turned on with the clock 8 minutes fast, then corrected: 4:44 becomes 4:36 and Asar at 4:41 is still to come. */
+ @Test public void fastClockCorrectedAfterChoice(){
+  for(int seen=0;seen<2;seen++){
+   Reminders.prefs(c).edit().clear().putBoolean("ms",true).commit();alertDay(1,16,44);
+   correct(16,36,0);if(seen==1)Reminders.schedule(c);assertNull(shown());
+   clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+   clock(16,42,0);Reminders.schedule(c);assertNull(shown());
+  }
+ }
+ @Test public void slowClockCorrectedAfterChoice(){
+  alertDay(1,16,36);correct(16,44,0);Reminders.schedule(c);assertNull("Asar began before the choice",shown());
+ }
+ /** The uptime counter starts again after a restart, and Android 5 and 6 do not count restarts. */
+ @Test public void clockCorrectedAcrossRestart(){
+  alertDay(1,16,44);boot(c,2);up=5000;correct(16,36,0);Reminders.schedule(c);
+  clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+ }
+ @Test @Config(sdk=23) public void clockCorrectedOnOldAndroid(){
+  alertDay(1,16,44);correct(16,36,0);Reminders.schedule(c);clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+ }
+ @Test public void turningOffIsSilentAtOnce(){
+  alertDay(1,16,40);clock(16,42,0);Reminders.choose(c,"KDH04",0);assertNull(shown());Reminders.schedule(c);assertNull(shown());
+  clock(16,43,0);Reminders.choose(c,"KDH04",1);Reminders.schedule(c);assertNull(shown());
+ }
  @Test public void clockSteps(){
   alertDay(1,16,40);clock(16,41,1);Reminders.schedule(c);assertEquals("Asar",shown());
-  clock(16,40,59);Reminders.schedule(c);clock(16,41,2);Reminders.schedule(c);assertNull("a small correction does not repeat it",shown());
-  clock(13,0,0);Reminders.schedule(c);clock(13,19,0);Reminders.schedule(c);assertEquals("a large step back starts again","Zohor",shown());
+  correct(16,40,59);Reminders.schedule(c);clock(16,41,2);Reminders.schedule(c);assertNull("a small correction does not repeat it",shown());
+  correct(13,0,0);Reminders.schedule(c);clock(13,19,0);Reminders.schedule(c);assertEquals("a large step back starts again","Zohor",shown());
  }
  /** Callers wait at the lock in any order while the clock passes Asar; the time is read inside, so one alert results. */
  @Test public void delayedCallersShowOneAlert()throws Exception{
   alertDay(1,16,40);
-  java.util.concurrent.atomic.AtomicLong time=new java.util.concurrent.atomic.AtomicLong(at(16,41)-20);Reminders.clock=time::incrementAndGet;
+  java.util.concurrent.atomic.AtomicLong time=new java.util.concurrent.atomic.AtomicLong(at(16,41)-20);Reminders.clock=time::incrementAndGet;Reminders.uptime=time::get;
   List<Thread> all=new ArrayList<>();for(int i=0;i<40;i++){Thread t=new Thread(()->Reminders.schedule(c));all.add(t);t.start();}
   for(Thread t:all)t.join();
   assertEquals(1,Shadows.shadowOf((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications().size());
