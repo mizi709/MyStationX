@@ -60,6 +60,7 @@ public class Reminders extends BroadcastReceiver {
   }catch(RuntimeException failure){android.util.Log.w("Prayer","Cannot schedule",failure);}
  }
  public void onReceive(Context c,Intent i){
+  if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))prefs(c).edit().putInt("boots",prefs(c).getInt("boots",0)+1).commit();
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
@@ -98,18 +99,27 @@ public class Reminders extends BroadcastReceiver {
  }
  /**
   * The time of the user's choice on the present clock. If the clock was corrected since, it moves by the same amount,
-  * measured with the uptime counter. After a restart, or before Android 7, it is only kept from lying in the future.
+  * measured with the uptime counter. That counter starts again after a restart, so the choice is then tied to the new
+  * one. A correction made while the phone was off cannot be measured; the choice is only kept from lying in the future.
   */
  private static long since(Context c,long now){
   SharedPreferences p=prefs(c);long since=p.getLong("alertSince",0);if(since==0)return 0;
-  int boot=boot(c);long real=boot>=0&&boot==p.getInt("alertBoot",-1)?now-(uptime.now()-p.getLong("alertUp",0)):Math.min(since,now);
-  if(Math.abs(real-since)<1000)return since;
+  long run=uptime.now()-p.getLong("alertUp",0);int boot=boot(c);
+  if(run<0||boot!=p.getInt("alertBoot",-1)){
+   since=Math.min(since,now);
+   p.edit().putLong("alertSince",since).putLong("alertUp",uptime.now()-(now-since)).putInt("alertBoot",boot).commit();return since;
+  }
+  long real=now-run;if(Math.abs(real-since)<1000)return since;
   p.edit().putLong("alertSince",real).commit();return real;
  }
  private static SharedPreferences.Editor since(Context c,SharedPreferences.Editor e,long now){
   return e.putLong("alertSince",now).putLong("alertUp",uptime.now()).putInt("alertBoot",boot(c));
  }
- private static int boot(Context c){return Build.VERSION.SDK_INT<24?-1:android.provider.Settings.Global.getInt(c.getContentResolver(),"boot_count",-1);}
+ /** Which start of the phone this is. Android 5 and 6 do not say, so the app counts BOOT_COMPLETED itself. */
+ static int boot(Context c){
+  int system=Build.VERSION.SDK_INT<24?-1:android.provider.Settings.Global.getInt(c.getContentResolver(),"boot_count",-1);
+  return system>=0?system:prefs(c).getInt("boots",0);
+ }
  /**
   * The only way to change the zone or the alerts. An alert already due is shown first, unless the user just turned it
   * off. The new choice counts from this moment, however late the next schedule runs, and announces no earlier prayer.

@@ -179,25 +179,45 @@ public class PrayerWidgetTest{
   Reminders.prefs(c).edit().remove("alertDone").putLong("notifiedAt",at(16,41)).commit();
   Reminders.schedule(c);assertNull("0.8.6 had already shown it",shown());
  }
- /** Alerts turned on with the clock 8 minutes fast, then corrected: 4:44 becomes 4:36 and Asar at 4:41 is still to come. */
- @Test public void fastClockCorrectedAfterChoice(){
+ /**
+  * The clock is corrected after alerts are turned on, on Android with and without its own restart count, and with and
+  * without a schedule in between. Fast: 4:44 becomes 4:36 and Asar at 4:41 is still to come. Slow: it already began.
+  */
+ @Test @Config(sdk={21,23,24,34}) public void clockCorrectedAfterChoice(){
   for(int seen=0;seen<2;seen++){
-   Reminders.prefs(c).edit().clear().putBoolean("ms",true).commit();alertDay(1,16,44);
+   fresh();alertDay(1,16,44);
    correct(16,36,0);if(seen==1)Reminders.schedule(c);assertNull(shown());
    clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
    clock(16,42,0);Reminders.schedule(c);assertNull(shown());
+   fresh();alertDay(1,16,36);
+   correct(16,44,0);if(seen==1)Reminders.schedule(c);assertNull(shown());
+   clock(16,45,0);Reminders.schedule(c);assertNull("Asar began before the choice",shown());
+   clock(19,13,0);Reminders.schedule(c);assertEquals("Maghrib",shown());
   }
  }
- @Test public void slowClockCorrectedAfterChoice(){
-  alertDay(1,16,36);correct(16,44,0);Reminders.schedule(c);assertNull("Asar began before the choice",shown());
+ void fresh(){Reminders.prefs(c).edit().clear().putBoolean("ms",true).commit();}
+ /** The phone starts again: a new boot number and an uptime counter from the beginning. */
+ void restart(int number)throws Exception{
+  up=20000;long u=up;Reminders.uptime=()->u;boot(c,number);
+  int before=Reminders.prefs(c).getInt("boots",0);
+  c.sendBroadcast(new Intent(Intent.ACTION_BOOT_COMPLETED).setClass(c,Reminders.class));
+  Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  for(Thread t:Thread.getAllStackTraces().keySet())if(t.getName().equals("PrayerAlert"))t.join();
+  assertEquals(before+1,Reminders.prefs(c).getInt("boots",0));
  }
- /** The uptime counter starts again after a restart, and Android 5 and 6 do not count restarts. */
- @Test public void clockCorrectedAcrossRestart(){
-  alertDay(1,16,44);boot(c,2);up=5000;correct(16,36,0);Reminders.schedule(c);
+ @Test @Config(sdk={21,23,24,34}) public void restartThenCorrection()throws Exception{
+  // Corrected after the restart, and nothing runs until the prayer itself.
+  fresh();alertDay(1,16,38);restart(2);
+  correct(16,30,0);clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+  // Chosen on a fast clock, restarted, then corrected.
+  fresh();alertDay(1,16,44);restart(3);
+  correct(16,36,0);clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+  // The clock is already right when the phone starts.
+  fresh();alertDay(1,16,44);correct(16,36,0);restart(4);
   clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
- }
- @Test @Config(sdk=23) public void clockCorrectedOnOldAndroid(){
-  alertDay(1,16,44);correct(16,36,0);Reminders.schedule(c);clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());
+  // An ordinary restart neither loses nor repeats anything.
+  restart(5);assertNull(shown());clock(19,13,0);Reminders.schedule(c);assertEquals("Maghrib",shown());
+  restart(6);assertNull(shown());
  }
  @Test public void turningOffIsSilentAtOnce(){
   alertDay(1,16,40);clock(16,42,0);Reminders.choose(c,"KDH04",0);assertNull(shown());Reminders.schedule(c);assertNull(shown());
