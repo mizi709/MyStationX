@@ -7,12 +7,22 @@ android {
         applicationId "my.sonar.raya.direct.test"
         minSdk 21
         targetSdk 35
-        versionCode 23
-        versionName "0.8.5"
+        versionCode 24
+        versionName "0.8.6"
         manifestPlaceholders = [appLabel: "MyStationX"]
+    }
+    signingConfigs {
+        // Public key for test builds (.dev) only. Release signing happens in the release workflow.
+        testOnly {
+            storeFile rootProject.file('QA/test-only.jks')
+            storePassword 'android'
+            keyAlias 'test'
+            keyPassword 'android'
+        }
     }
     buildTypes {
         debug {
+            signingConfig signingConfigs.testOnly
             applicationIdSuffix ".dev"
             manifestPlaceholders = [appLabel: "MyStationX Dev"]
         }

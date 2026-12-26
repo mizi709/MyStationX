@@ -95,6 +95,13 @@ final class PlayerTools {
   }catch(RuntimeException ignored){}
   ui.removeCallbacksAndMessages(null);
  }
+ /** Requesting focus during a call is refused and would cancel the listener's play intent. */
+ boolean inCall(){
+  try{
+   int mode=((AudioManager)a.getSystemService(Context.AUDIO_SERVICE)).getMode();
+   return mode==AudioManager.MODE_RINGTONE||mode==AudioManager.MODE_IN_CALL||mode==AudioManager.MODE_IN_COMMUNICATION;
+  }catch(RuntimeException e){return false;}
+ }
  boolean offline(){
   if(!smart)return false;
   try{

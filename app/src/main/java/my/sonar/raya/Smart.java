@@ -98,10 +98,11 @@ final class Smart {
  static boolean waitOffline(boolean connected,boolean enabled,long since,long now){
   return enabled&&!connected&&now>=since&&now-since<15*60000L;
  }
+ /** Levels stations against each other. Slow enough not to follow words or beats; -6 dB at most. */
  static float gain(float old,float rms){
-  if(rms<.007f)return old;
-  float target=Math.max(.32f,Math.min(1f,.115f/rms));
-  return old+(target-old)*(target<old?.42f:.045f);
+  if(rms<.02f)return old;
+  float target=Math.max(.5f,Math.min(1f,.2f/rms));
+  return old+(target-old)*(target<old?.06f:.012f);
  }
  static final class Level {
   volatile boolean enabled;

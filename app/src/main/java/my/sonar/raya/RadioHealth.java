@@ -24,13 +24,25 @@ final class RadioHealth {
  private long firstPlaying=-1;
  private final long[] recent=new long[4];
  private int underruns,attempt;
- void reset(){attempt=0;lastRecovery=-1;interrupt();}
+ // A stream that has already played steadily gets patient retries for weak coverage.
+ static final int SLOW_MS=30000, PATIENT_ATTEMPTS=DELAYS.length+28;
+ private boolean proven;
+ void reset(){attempt=0;proven=false;lastRecovery=-1;interrupt();}
  /** User pause, suppression, or a new attempt: clear samples, not the retry budget. */
  void interrupt(){firstPlaying=lastPosition=lastProgress=-1;breakStability();underruns=0;}
  /** A short buffering transition must not erase the no-progress clock or underrun history. */
  void breakStability(){playingSince=stableSince=-1;}
  int attempts(){return attempt;}
- int retry(){interrupt();return attempt<DELAYS.length?DELAYS[attempt++]:-1;}
+ int retry(){
+  interrupt();
+  if(attempt<DELAYS.length)return DELAYS[attempt++];
+  if(!proven||attempt>=PATIENT_ATTEMPTS)return -1;
+  attempt++;return SLOW_MS;
+ }
+ /** The player stopped while focus was lost. Restart as soon as focus returns. */
+ static boolean restartAfterFocus(boolean desired,boolean recovering,boolean playWhenReady,boolean suppressed,boolean stopped){
+  return desired&&!recovering&&playWhenReady&&!suppressed&&stopped;
+ }
  void underrun(long now){
   recent[underruns++%recent.length]=now;
  }
@@ -46,7 +58,7 @@ final class RadioHealth {
    if(playingSince<0){playingSince=now;stableSince=now;}
    else if(!progressed)stableSince=-1;
    else if(stableSince<0)stableSince=now;
-   if(stableSince>=0&&now-stableSince>=STABLE_MS)attempt=0;
+   if(stableSince>=0&&now-stableSince>=STABLE_MS){attempt=0;proven=true;}
   }else breakStability();
 
   boolean frozen=mode==Mode.PLAYING&&now-Math.max(playingSince,lastProgress)>=FROZEN_MS;

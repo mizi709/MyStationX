@@ -18,7 +18,7 @@ final class Prayer implements LocationListener{
  TextView imsak, countdown,place,headline,caption,status,source;
  TextView[] values=new TextView[6];
  String[] names;
- String code="",raw="",note="";
+ String code="",raw="",note="",border="";
  int request,fix;
  boolean running,verified,updating;
  long checkAt;
@@ -125,12 +125,17 @@ final class Prayer implements LocationListener{
   if(!running||!auto()||!fresh(l))return;
   unregister();final int ticket=++fix;
   io.execute(()->{
-   String found="";try{found=Times.locate(a.getAssets().open("areas.bin"),l.getLatitude(),l.getLongitude());}catch(Exception ignored){}
-   final String zone=found;
+   String found="",others="";
+   try{
+    byte[] map=read(a.getAssets().open("areas.bin"),1000000);
+    found=Times.locate(new java.io.ByteArrayInputStream(map),l.getLatitude(),l.getLongitude());
+    others=Times.near(map,l.getLatitude(),l.getLongitude(),Math.max(3000,l.getAccuracy()));
+   }catch(Exception ignored){}
+   final String zone=found,close=others;
    a.runOnUiThread(()->{
     if(!running||fix!=ticket||!auto())return;
     if(!zones.containsKey(zone)){unavailable();return;}
-    verified=true;a.prefs.edit().putString("zone",zone).apply();load(zone);
+    verified=true;border=close;a.prefs.edit().putString("zone",zone).apply();load(zone);
    });
   });
  }
@@ -139,7 +144,7 @@ final class Prayer implements LocationListener{
   if(!zones.containsKey(zone)){code="";raw="";paint();return;}
   if(!zone.equals(code)){request++;updating=false;note="";checkAt=0;}
   code=zone;raw=a.prefs.getString("month"+code,"");
-  if(!auto()||verified)status.setText(auto()?t("Estimated zone • Check near district borders","Anggaran zon • Semak di sempadan daerah"):t("Manual zone","Zon manual"));
+  if(!auto()||verified)status.setText(auto()?border.isEmpty()?t("Zone matched to your location","Zon dipadankan dengan lokasi anda"):t("Near "+border+" border. Confirm your district and use Zone if needed.","Dekat sempadan "+border+". Sahkan daerah anda dan guna Zon jika perlu."):t("Manual zone","Zon manual"));
   paint();download(false);if(a.prefs.getInt("alerts",0)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
  }
  boolean valid(){try{Times.read(raw,code,Times.now());return true;}catch(Exception e){return false;}}
@@ -147,14 +152,11 @@ final class Prayer implements LocationListener{
   if(code.isEmpty()||updating)return;
   long age=System.currentTimeMillis()-a.prefs.getLong("updated"+code,0);
   if(!force&&valid()&&age>=0&&age<21600000)return;
-  updating=true;checkAt=SystemClock.elapsedRealtime()+300000;int id=++request;String zone=code;
+  updating=true;checkAt=SystemClock.elapsedRealtime()+300000;int id=++request;String zone=code,previous=raw;
   note=t("Updating…","Mengemas kini…");paint();
   io.execute(()->{
    String received="";
-   for(String period:new String[]{"month","week"})try{
-    String data=new String(get("https://www.e-solat.gov.my/index.php?r=esolatApi/takwimsolat&period="+period+"&zone="+zone,80000),"UTF-8");
-    Times.read(data,zone,Times.now());received=data;break;
-   }catch(Exception ignored){}
+   try{received=PrayerFetch.month(zone,previous);}catch(Exception ignored){}
    final String result=received;
    a.runOnUiThread(()->{
     if(!running||id!=request)return;

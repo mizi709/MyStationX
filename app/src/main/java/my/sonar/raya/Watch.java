@@ -33,7 +33,7 @@ public class Watch extends Activity implements Player.Listener {
     }
     final Handler updates=new Handler(Looper.getMainLooper());
     void schedule(){
-        io.execute(()->{String name=Guide.lookup(it);runOnUiThread(()->{
+        Guide.worker.execute(()->{String name=Guide.lookup(this,it);runOnUiThread(()->{
             if(isDestroyed()||isFinishing()||p==null)return;program=name;label();updates.postDelayed(this::schedule,150000);
         });});
     }

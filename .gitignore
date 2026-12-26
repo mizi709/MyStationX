@@ -14,6 +14,14 @@ local.properties
 *.pem
 *.pk8
 *.key
-*Recovery*.txt
+*[Rr]ecovery*.txt
+!QA/recovery.txt
+*KEYSTORE*
+*.b64
+*.pfx
+*.zip
+*.7z
+*.rar
 private/
 release/
+!QA/test-only.jks

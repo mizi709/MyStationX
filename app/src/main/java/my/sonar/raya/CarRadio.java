@@ -15,9 +15,16 @@ final class CarRadio{
   }
   return "radio";
  }
- // Budget the complete response, including all uncompressed ARGB thumbnails.
- static int thumbSize(int n){return n<=12?96:n<=64?44:n<=120?32:0;}
+ // Embedded fallback only; the host can load the sharper URI image.
+ // The platform sends browse lists in chunks of about 64 KB plus one item, so the limit that matters is per item.
+ // Without shared memory (before Android 12) keep each raw image within 128 KiB, even if it is copied into the parcel.
+ static int thumbSize(int n,boolean shared){return n<=12?(shared?256:180):n<=64?160:n<=120?96:0;}
 
+ /** True when a logo carries its own coloured background to every corner, so it needs no white matte. */
+ static boolean fullBleed(int... corners){
+  for(int c:corners)if(c>>>24<250||Math.min(c>>16&255,Math.min(c>>8&255,c&255))>=235)return false;
+  return corners.length>0;
+ }
  static String normalized(String q){
   return q.toLowerCase(Locale.ROOT).replaceAll("\\b(play|mainkan|radio|station|stesen|on|di|mystationx)\\b","").replaceAll("[^a-z0-9]","").replaceFirst("fm$","");
  }

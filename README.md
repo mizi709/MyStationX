@@ -1,6 +1,23 @@
-# MyStationX 0.8.5 • Mizi
+# MyStationX • Mizi
 
-[Download MyStationX-0.8.5.apk](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) • Android phone, TV, Mi Box and Android Auto media. Release ID my.sonar.raya.direct.test, code 23. The current signing certificate starts at 0.6.2. Keep existing data when installing over a matching signed build. Do not uninstall the older 0.6.0 Beta without protecting its data.
+Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
+
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 updates 0.8.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+
+**Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.8.6 • Stability and sharper station logos
+
+- **Prayer zones:** near a zone border the app now names the neighbouring JAKIM zone and asks for confirmation. On 26 December 2026 the parser matched every December day for all 60 zones against e-Solat and the MPT Waktu Solat API.
+- **Month end:** in the last seven days of a month the app also saves the official e-Solat timetable for the next month, so the first Fajr has a countdown and alert even if a later sync fails.
+- **Logos:** all 60 station logos are now 400 px or larger. The 59 low-resolution originals (100 to 320 px) were upscaled with Real-ESRGAN (anime model) from the same artwork. Android Auto gets 400 px URI images and larger embedded thumbnails. Logos with their own coloured background (Suria, BFM, Cats FM, Rakita) fill the whole tile without a white frame. Tiny taglines inside some logos are reconstructed and may not be exact. The host chooses the number of grid columns, so the app cannot set five or six per row.
+- **Calls:** a stream lost while focus is suppressed restarts when focus returns. Reconnects wait during a ringing or active call, because a refused focus request would cancel playback.
+- **Weak coverage:** after a station has played steadily for 60 seconds, reconnects continue every 30 seconds for about 14 minutes of waiting. A station that never played still stops after six attempts.
+- **Guide data:** the EPG file is cached for 12 hours, waits 30 minutes after a failure and uses its own thread. Radio never downloads it on metered data.
+- **Volume levelling:** at most -6 dB, moving gradually. It previously reached -9.9 dB and could follow speech.
+- **TV on Android Auto:** off in this release. The launcher entry never appeared on the test car, so blocking while driving could not be verified. TV on phones, Android TV and Mi Box is unchanged.
+
+bash QA/release.sh builds and aligns with Gradle. With KEYSTORE set it signs and rejects any certificate other than QA/signer.sha256. None of these changes has been tested on a phone or head unit.
 
 ## 0.8.5 • Android Auto artwork resolution
 
@@ -67,7 +84,7 @@ Only the manifest is fetched automatically. Update authorizes a specific release
 
 ## Build and validation
 
-The ongoing source branch is release/0.7.0. Publish signed releases and latest.json atomically on updates following AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
+The source branch is release/0.7.0. Releases follow AGENTS.md. No secrets in Git. Keep main untouched. Use JDK 21, SDK 35 and Gradle release variant. APK built with SDK 35 AAPT2, ECJ, D8, zipalign and apksigner. Run bash QA/test.sh with ANDROID_HOME set. QA/UpdateTest.java accepts paths to latest.json and the public APK for an additional digest and size check. See QA/README-0.7.0.md for existing media features and native/ for native sources.
 
 The three host JVM runs test update policy and payload validation. No physical installer, OEM permission dialog, background timing or head unit test. Device QA should check first launch, denied notifications, Later, opening from a notification, busy playback, declined and approved installation permission, Android confirmation and preservation of favourites.
 
