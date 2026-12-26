@@ -33,8 +33,10 @@ public class Reminders extends BroadcastReceiver {
   * never lose an alert, in whatever order alarms, redraws and syncs arrive. "at" is 0 for a missing timetable and -1
   * when only the widget needs it.
   */
- static void schedule(Context c){schedule(c,System.currentTimeMillis());}
- static synchronized void schedule(Context c,long now){
+ interface Clock{long now();}
+ static Clock clock=System::currentTimeMillis;
+ static synchronized void schedule(Context c){
+  long now=clock.now(); // read inside the lock, so a delayed caller cannot bring an old time
   try{
    SharedPreferences p=prefs(c);int flags=Device.alerts(c);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
@@ -79,20 +81,31 @@ public class Reminders extends BroadcastReceiver {
  }
  /**
   * Shows the alert that is due, once. "alertDone" only moves forward, so a repeated or out-of-order alarm finds nothing.
-  * A new zone or choice of alerts starts from now, without announcing a prayer that began before it.
+  * "notifiedAt" is the same record from 0.8.6 and older.
   */
  private static void deliver(Context c,long now)throws Exception{
-  SharedPreferences p=prefs(c);int flags=Device.alerts(c);String zone=p.getString("zone",""),setup=zone+"/"+flags;
-  if(!setup.equals(p.getString("alertFor",""))){p.edit().putString("alertFor",setup).putLong("alertDone",now).commit();return;}
+  SharedPreferences p=prefs(c);int flags=Device.alerts(c);String zone=p.getString("zone","");
   if(flags==0||zone.isEmpty()||!permitted(c))return;
-  long done=p.getLong("alertDone",0);
-  if(done>now){done=now;p.edit().putLong("alertDone",now).commit();} // the clock was moved back
+  long done=Math.max(p.getLong("alertDone",0),p.getLong("notifiedAt",0));
+  // Small corrections of the clock keep the record, so nothing is announced twice. A larger step back is a new day plan.
+  if(done>now+PrayerPlan.LATE){done=now;p.edit().putLong("alertDone",now).remove("notifiedAt").commit();}
   PrayerPlan.Event event=PrayerPlan.due(p.getString("month"+zone,""),zone,now,done,flags);
   if(event==null)return;
-  post(c,zone,event,flags);
-  p.edit().putLong("alertDone",event.at).commit();
+  post(c,zone,event,flags,now);
+  p.edit().putLong("alertDone",event.at).remove("notifiedAt").commit();
  }
- private static void post(Context c,String zone,PrayerPlan.Event event,int flags){
+ /**
+  * The only way to change the zone or the alerts. An alert already due under the old choice is shown first. The new
+  * choice counts from this moment, however late the next schedule runs, and does not announce an earlier prayer.
+  */
+ static synchronized void choose(Context c,String zone,int flags){
+  SharedPreferences p=prefs(c);
+  if(zone.equals(p.getString("zone",""))&&flags==p.getInt("alerts",0))return;
+  long now=clock.now();
+  try{deliver(c,now);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
+  p.edit().putString("zone",zone).putInt("alerts",flags).putLong("alertDone",now).remove("notifiedAt").commit();
+ }
+ private static void post(Context c,String zone,PrayerPlan.Event event,int flags,long now){
   long at=event.at;boolean local=prefs(c).getBoolean("ms",false);
   Calendar d=Times.now();d.setTimeInMillis(at);
   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -100,10 +113,11 @@ public class Reminders extends BroadcastReceiver {
    NotificationChannel channel=new NotificationChannel(CHANNEL,local?"Waktu solat":"Prayer times",NotificationManager.IMPORTANCE_DEFAULT);
    channel.setSound(null,null);nm.createNotificationChannel(channel);
   }
+  long late=(now-at)/60000L;String delay=late<2?"":"  •  "+(local?"lewat "+late+" min":late+" min late");
   Notification.Builder n=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL):new Notification.Builder(c);
   Intent open=new Intent(c,Main.class).setAction("my.sonar.OPEN_PRAYER").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
   nm.notify(731,n.setSmallIcon(R.drawable.prayer_notice).setContentTitle(event.label(local,flags))
-    .setContentText(zone+"  •  "+PrayerMath.clock(d.get(11),d.get(12))+" MYT  •  JAKIM")
+    .setContentText(zone+"  •  "+PrayerMath.clock(d.get(11),d.get(12))+" MYT  •  JAKIM"+delay)
     .setContentIntent(PendingIntent.getActivity(c,731,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
     .setCategory(Notification.CATEGORY_REMINDER).setWhen(at).setAutoCancel(true).build());
  }

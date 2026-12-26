@@ -11,7 +11,7 @@ final class Device{
    ||(c.getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION
    ||m!=null&&m.getCurrentModeType()==Configuration.UI_MODE_TYPE_TELEVISION;
  }
- /** The same sensors Qibla uses. Many tablets and nearly all TVs have none. */
+ /** The same sensors Qibla uses. Without them Qibla shows only the bearing. */
  static boolean compass(Context c){
   if(tv(c))return false;
   SensorManager s=(SensorManager)c.getSystemService(Context.SENSOR_SERVICE);

@@ -62,14 +62,14 @@ public class PrayerWidget extends AppWidgetProvider{
   try{if(Reminders.precise(c)){m.setExact(AlarmManager.RTC,at,p);return;}}catch(SecurityException ignored){}
   m.set(AlarmManager.RTC,at,p);
  }
- static void draw(Context c){draw(c,System.currentTimeMillis());}
- static synchronized void draw(Context c,long now){
+ static synchronized void draw(Context c){
+  long now=Reminders.clock.now();
   int[] ids=ids(c);
-  if(ids.length==0){tick(c,0);Reminders.schedule(c,now);return;}
+  if(ids.length==0){tick(c,0);Reminders.schedule(c);return;}
   SharedPreferences prefs=Reminders.prefs(c);String zone=prefs.getString("zone","");
   WidgetPlan plan=null;
   try{plan=WidgetPlan.of(prefs.getString("month"+zone,""),zone,now);}catch(Exception missing){}
-  tick(c,plan==null?WidgetPlan.retry(now):plan.wake);Reminders.schedule(c,now);
+  tick(c,plan==null?WidgetPlan.retry(now):plan.wake);Reminders.schedule(c);
   if(plan==null&&!zone.isEmpty())Reminders.refresh(c,true);
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   for(int id:ids){
@@ -159,7 +159,6 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
   v.setOnClickPendingIntent(R.id.w_qibla,open(c,743,new Intent(c,Qibla.class)));
-  v.setViewVisibility(R.id.w_qibla,Device.compass(c)?View.VISIBLE:View.GONE);
   v.setContentDescription(R.id.w_qibla,ms?"Arah kiblat":"Qibla direction");
   Radio s=radio;boolean playing=s.on;
   int icon=playing?R.drawable.widget_pause:R.drawable.widget_play;String act=playing?(ms?"Jeda radio":"Pause radio"):(ms?"Main radio":"Play radio");

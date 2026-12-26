@@ -52,8 +52,8 @@ final class Prayer implements LocationListener{
   a.body.addView(controls,-1,-2);a.space(a.body,10);
   status=a.txt("",13,a.muted,false);status.setSingleLine(false);a.body.addView(status,-1,-2);a.space(a.body,10);
   a.options.pauseButton();
-  if(Device.compass(a)){
-   TextView compass=a.chip(t("Qibla compass","Kompas kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
+  if(!a.tv){ // without a compass sensor, Qibla still gives the bearing from true north
+   TextView compass=a.chip(Device.compass(a)?t("Qibla compass","Kompas kiblat"):t("Qibla bearing","Sudut kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
    a.body.addView(compass,-1,a.dp(46));a.space(a.body,12);
   }
   if(!a.tv){a.body.addView(a.chip(t("Daily notifications","Notifikasi harian"),a.prefs.getInt("alerts",0)!=0,a.options::alerts),-1,a.dp(45));a.space(a.body,10);}
@@ -95,7 +95,7 @@ final class Prayer implements LocationListener{
   String[] codes=zones.keySet().toArray(new String[0]),options=codes.clone();
   for(int i=0;i<codes.length;i++)options[i]=codes[i]+"   "+zones.get(codes[i]);
   new AlertDialog.Builder(a).setTitle(t("Choose JAKIM zone","Pilih zon JAKIM")).setItems(options,(d,i)->{
-   a.prefs.edit().putString("zone",codes[i]).putBoolean("geo",false).apply();a.render();
+   a.prefs.edit().putBoolean("geo",false).apply();Reminders.choose(a,codes[i],a.prefs.getInt("alerts",0));a.render();
   }).show();
  }
  void unregister(){try{if(lm!=null)lm.removeUpdates(this);}catch(Exception ignored){}}
@@ -139,7 +139,7 @@ final class Prayer implements LocationListener{
    a.runOnUiThread(()->{
     if(!running||fix!=ticket||!auto())return;
     if(!zones.containsKey(zone)){unavailable();return;}
-    verified=true;border=close;a.prefs.edit().putString("zone",zone).apply();load(zone);
+    verified=true;border=close;Reminders.choose(a,zone,a.prefs.getInt("alerts",0));load(zone);
    });
   });
  }

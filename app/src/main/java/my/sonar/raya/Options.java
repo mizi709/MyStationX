@@ -155,7 +155,7 @@ final class Options {
    .setMultiChoiceItems(new String[]{t("Five prayers","Lima waktu solat"),"Imsak",t("Iftar • Maghrib","Buka puasa • Maghrib")},checks,(d,i,v)->checks[i]=v)
    .setPositiveButton(t("Save","Simpan"),(d,n)->{
     int f=(checks[0]?1:0)|(checks[1]?2:0)|(checks[2]?4:0);
-    p.edit().putInt("alerts",f).apply();
+    Reminders.choose(a,p.getString("zone",""),f);
     if(f!=0&&p.getString("zone","").isEmpty()){a.switchTab(2);a.toast(t("Set a JAKIM zone","Tetapkan zon JAKIM"));}
     else a.render();
     if(f!=0&&!Reminders.permitted(a)&&android.os.Build.VERSION.SDK_INT>=33)a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},83);

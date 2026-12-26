@@ -37,7 +37,7 @@ public class DevicesTest{
    a.get().switchTab(t);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
    assertEquals(t,a.get().tab);assertTrue("tab "+t,a.get().body.getChildCount()>0);
    Set<String> seen=new HashSet<>();texts(a.get().body,seen);
-   if(t==2){for(String x:PRAYER)assertEquals(x,!tv,seen.contains(x));assertEquals("Locate",locate,seen.contains("Locate"));assertEquals(qibla,seen.contains("Qibla compass"));assertTrue(seen.contains("Zone")&&seen.contains("Refresh"));}
+   if(t==2){for(String x:PRAYER)assertEquals(x,!tv,seen.contains(x));assertEquals("Locate",locate,seen.contains("Locate"));assertEquals(qibla,seen.contains("Qibla compass"));assertEquals(!tv&&!qibla,seen.contains("Qibla bearing"));assertTrue(seen.contains("Zone")&&seen.contains("Refresh"));}
    if(t==3)for(String x:SETTINGS)assertEquals(x,!tv,seen.contains(x));
    if(t>1){boolean pause=false;for(String x:seen)pause|=x.startsWith("Smart Prayer Pause");assertEquals("tab "+t,t!=4,pause);}
   }
@@ -54,6 +54,36 @@ public class DevicesTest{
   org.robolectric.shadows.ShadowLocationManager m=Shadows.shadowOf((android.location.LocationManager)c.getSystemService(Context.LOCATION_SERVICE));
   for(String x:new String[]{"gps","network"})if(!Arrays.asList(on).contains(x))m.removeProvider(x);
   for(String x:on)m.setProviderEnabled(x,true);
+ }
+ /** Every button in Prayer and Settings must be reachable with the arrow keys alone. */
+ @Test @Config(sdk=34,qualifiers="w960dp-h540dp-land-television-xhdpi") public void remoteReachesEveryButton(){
+  Context c=RuntimeEnvironment.getApplication();Shadows.shadowOf(c.getPackageManager()).setSystemFeature("android.software.leanback",true);
+  Reminders.prefs(c).edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();
+  org.robolectric.shadows.ShadowInstrumentation.getInstrumentation().setInTouchMode(false); // a remote, not a finger
+  for(boolean locate:new boolean[]{true,false}){
+   if(locate)providers(c,"network");else providers(c);
+   ActivityController<Main> a=Robolectric.buildActivity(Main.class).setup().visible();
+   for(int t=2;t<4;t++){
+    a.get().switchTab(t);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    View start=a.get().root.findFocus(); // Robolectric does not track getCurrentFocus()
+    assertNotNull("tab "+t+" has focus",start);
+    if(t==2){Set<String> first=new HashSet<>();texts(start,first);assertTrue(first+"",first.contains(locate?"Locate":"Zone"));}
+    Set<View> found=new HashSet<>(),want=new HashSet<>();Deque<View> todo=new ArrayDeque<>();todo.add(start);
+    while(!todo.isEmpty()){
+     View v=todo.poll();if(v==null||!found.add(v))continue;
+     for(int d:new int[]{View.FOCUS_UP,View.FOCUS_DOWN,View.FOCUS_LEFT,View.FOCUS_RIGHT}){View n=v.focusSearch(d);if(n!=null)todo.add(n);}
+    }
+    buttons(a.get().root,want);want.removeAll(found);
+    Set<String> missed=new TreeSet<>();for(View v:want)texts(v,missed);
+    assertTrue("tab "+t+" cannot reach "+missed,want.isEmpty());
+   }
+   a.pause().stop().destroy();
+  }
+ }
+ static void buttons(View v,Set<View> out){
+  if(v.getVisibility()!=View.VISIBLE)return;
+  if(v.isClickable()&&v.isFocusable())out.add(v);
+  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)buttons(((ViewGroup)v).getChildAt(i),out);
  }
  /** Mi Box and similar: a TV with Wi-Fi location but no GPS. */
  @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void boxWithLocation(){

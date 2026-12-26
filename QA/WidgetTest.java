@@ -35,6 +35,7 @@ public class WidgetTest{
   assert PrayerPlan.due(dec,"KDH04",d6-1,0,3)==null&&PrayerPlan.due(dec,"KDH04",d6,0,3).id==0&&PrayerPlan.due(dec,"KDH04",d6,d6,3)==null;
   assert PrayerPlan.due(dec,"KDH04",d610+60000,0,3).id==1&&PrayerPlan.due(dec,"KDH04",d610+60000,d610,3)==null;
   assert PrayerPlan.due(dec,"KDH04",d610+PrayerPlan.LATE-1,0,1)!=null&&PrayerPlan.due(dec,"KDH04",d610+PrayerPlan.LATE,0,1)==null;
+  assert PrayerPlan.due(dec,"KDH04",d610-1,0,2).id==0&&PrayerPlan.due(dec,"KDH04",d610,0,2)==null:"Imsak ends at Fajr even with Fajr alerts off";
   // Random wake-ups under 15 minutes apart, for two months: every alert is delivered once and in order.
   Random rnd=new Random(26);long done=at(2026,12,1,0,0),stop=at(2027,1,31,20,0);List<Long> got=new ArrayList<>(),all=new ArrayList<>();
   for(PrayerPlan.Event e=PrayerPlan.next(both,"KDH04",done,1);e!=null&&e.at<stop;e=PrayerPlan.next(both,"KDH04",e.at,1))all.add(e.at);

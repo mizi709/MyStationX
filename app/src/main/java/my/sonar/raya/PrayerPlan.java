@@ -29,6 +29,11 @@ final class PrayerPlan {
  static Event due(String raw,String zone,long now,long done,int flags)throws Exception{
   Event last=null;
   for(Event e=next(raw,zone,Math.max(done,now-LATE),flags);e!=null&&e.at<=now;e=next(raw,zone,e.at,flags))last=e;
+  if(last!=null&&last.id==0){
+   // Imsak ends when Fajr begins, also for someone who has Fajr alerts turned off.
+   Event fajr=next(raw,zone,last.at-1,1);
+   if(fajr==null||fajr.at<=now&&(fajr.at>last.at||now-last.at>=60000L))return null;
+  }
   return last;
  }
  static Event next(String raw,String zone,long after,int flags)throws Exception{

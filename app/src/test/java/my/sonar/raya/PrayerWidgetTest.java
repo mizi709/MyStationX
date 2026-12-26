@@ -117,10 +117,11 @@ public class PrayerWidgetTest{
  /** Alerts on 26 December in KDH04: Imsak 6:00, Subuh 6:10, Asar 4:41 PM.  */
  void alertDay(int flags,int h,int m){
   Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
-  Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",raw).putLong("updatedKDH04",at(h,m)).putInt("alerts",flags).commit();
-  clock(h,m,0);Reminders.schedule(c,now);assertNull("nothing announced at set-up",shown());
+  Reminders.prefs(c).edit().putString("monthKDH04",raw).putLong("updatedKDH04",at(h,m)).commit();
+  clock(h,m,0);Reminders.choose(c,"KDH04",flags);Reminders.schedule(c);assertNull("nothing announced at set-up",shown());
  }
- long now;void clock(int h,int m,int s){now=at(h,m)+s*1000L;}
+ static void clock(int h,int m,int s){long t=at(h,m)+s*1000L;Reminders.clock=()->t;}
+ @After public void realClock(){Reminders.clock=System::currentTimeMillis;}
  /** Title of the alert now showing, then clears it. */
  String shown(){
   Notification n=notes(c).getNotification(731);((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll();
@@ -130,36 +131,72 @@ public class PrayerWidgetTest{
  @Test public void redrawBeforeTheAlarmKeepsTheAlert(){
   place();alertDay(1,16,40);
   assertEquals(at(16,41),doze());
-  clock(16,41,1);PrayerWidget.draw(c,now);
+  clock(16,41,1);PrayerWidget.draw(c);
   assertEquals("Asar",shown());assertEquals(at(19,13),doze());
-  Reminders.schedule(c,now);assertNull("the late alarm finds nothing new",shown());
-  clock(19,13,0);Reminders.schedule(c,now);assertEquals("Maghrib",shown());
-  PrayerWidget.draw(c,now);assertNull(shown());
+  Reminders.schedule(c);assertNull("the late alarm finds nothing new",shown());
+  clock(19,13,0);Reminders.schedule(c);assertEquals("Maghrib",shown());
+  PrayerWidget.draw(c);assertNull(shown());
  }
  @Test public void lateAlarmDoesNotLoseTheNextAlert(){
   alertDay(3,5,50);assertEquals(at(6,0),doze());
-  clock(6,11,0);Reminders.schedule(c,now);assertEquals("Subuh",shown());assertEquals(at(13,19),doze());
+  clock(6,11,0);Reminders.schedule(c);assertEquals("Subuh",shown());assertEquals(at(13,19),doze());
  }
  @Test public void repeatedAndOldAlarmsAreSilent(){
   alertDay(3,5,50);
-  clock(6,0,0);Reminders.schedule(c,now);assertEquals("Imsak",shown());
-  clock(6,10,0);Reminders.schedule(c,now);assertEquals("Subuh",shown());
-  for(int i=0;i<3;i++){clock(6,11+i,0);Reminders.schedule(c,now);assertNull(shown());}
+  clock(6,0,0);Reminders.schedule(c);assertEquals("Imsak",shown());
+  clock(6,10,0);Reminders.schedule(c);assertEquals("Subuh",shown());
+  for(int i=0;i<3;i++){clock(6,11+i,0);Reminders.schedule(c);assertNull(shown());}
  }
  @Test public void lateAlertPolicy(){
-  alertDay(1,16,40);clock(16,55,59);Reminders.schedule(c,now);assertEquals("shown while under 15 minutes old","Asar",shown());
+  alertDay(1,16,40);clock(16,55,59);Reminders.schedule(c);assertEquals("shown while under 15 minutes old","Asar",shown());
  }
  @Test public void tooLateIsSilentButStillPlansTheNext(){
-  alertDay(1,16,40);clock(16,57,0);Reminders.schedule(c,now);assertNull(shown());assertEquals(at(19,13),doze());
+  alertDay(1,16,40);clock(16,57,0);Reminders.schedule(c);assertNull(shown());assertEquals(at(19,13),doze());
  }
- @Test public void changedSettingsAndClock(){
+ String text(){return notes(c).getNotification(731).extras.getString(Notification.EXTRA_TEXT);}
+ @Test public void changedSettings(){
   alertDay(1,16,45);
-  Reminders.prefs(c).edit().putInt("alerts",3).commit();Reminders.schedule(c,now);assertNull("not for a prayer already begun",shown());
-  clock(16,30,0);Reminders.schedule(c,now);clock(16,41,0);Reminders.schedule(c,now);assertEquals("works after the clock moves back","Asar",shown());
+  Reminders.choose(c,"KDH04",3);Reminders.schedule(c);assertNull("not for a prayer already begun",shown());
+  // Changed at 4:40, but the worker only runs at 4:42.
+  Reminders.prefs(c).edit().clear().putString("monthKDH04",raw).commit();
+  clock(16,40,0);Reminders.choose(c,"KDH04",1);clock(16,42,0);Reminders.schedule(c);assertEquals("Asr",shown());
+ }
+ @Test public void changeKeepsAnAlertAlreadyDue(){
+  alertDay(1,16,40);clock(16,42,0);Reminders.choose(c,"KDH04",3);assertEquals("Asar",shown());
+  Reminders.schedule(c);assertNull(shown());
+ }
+ @Test public void updateFrom086(){
+  Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
+  Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",raw).putInt("alerts",1).putLong("notifiedAt",at(13,19)).commit();
+  clock(16,42,0);Reminders.schedule(c);assertEquals("due during the update","Asar",shown());
+  Reminders.schedule(c);assertNull(shown());assertFalse(Reminders.prefs(c).contains("notifiedAt"));
+  Reminders.prefs(c).edit().remove("alertDone").putLong("notifiedAt",at(16,41)).commit();
+  Reminders.schedule(c);assertNull("0.8.6 had already shown it",shown());
+ }
+ @Test public void clockSteps(){
+  alertDay(1,16,40);clock(16,41,1);Reminders.schedule(c);assertEquals("Asar",shown());
+  clock(16,40,59);Reminders.schedule(c);clock(16,41,2);Reminders.schedule(c);assertNull("a small correction does not repeat it",shown());
+  clock(13,0,0);Reminders.schedule(c);clock(13,19,0);Reminders.schedule(c);assertEquals("a large step back starts again","Zohor",shown());
+ }
+ /** Callers wait at the lock in any order while the clock passes Asar; the time is read inside, so one alert results. */
+ @Test public void delayedCallersShowOneAlert()throws Exception{
+  alertDay(1,16,40);
+  java.util.concurrent.atomic.AtomicLong time=new java.util.concurrent.atomic.AtomicLong(at(16,41)-20);Reminders.clock=time::incrementAndGet;
+  List<Thread> all=new ArrayList<>();for(int i=0;i<40;i++){Thread t=new Thread(()->Reminders.schedule(c));all.add(t);t.start();}
+  for(Thread t:all)t.join();
+  assertEquals(1,Shadows.shadowOf((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).getAllNotifications().size());
+  assertEquals(at(16,41),Reminders.prefs(c).getLong("alertDone",0));
+  assertEquals("Asar",shown());Reminders.schedule(c);assertNull(shown());
+ }
+ @Test public void imsakAloneEndsAtFajr(){
+  alertDay(2,5,50);clock(6,9,0);Reminders.schedule(c);
+  assertTrue(text(),text().endsWith("lewat 9 min"));assertEquals("Imsak",shown());
+  Reminders.prefs(c).edit().putLong("alertDone",0).commit();
+  clock(6,11,0);Reminders.schedule(c);assertNull(shown());
  }
  @Test public void withoutExactPermissionStillPlans(){
   org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false);
-  try{alertDay(1,16,40);assertEquals(at(16,41),doze());clock(16,49,0);Reminders.schedule(c,now);assertEquals("Asar",shown());}
+  try{alertDay(1,16,40);assertEquals(at(16,41),doze());clock(16,49,0);Reminders.schedule(c);assertEquals("Asar",shown());}
   finally{org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);}
  }
  /** Alerts and widget share one Doze alarm; the one that moves the sun never wakes the phone. */
@@ -169,7 +206,7 @@ public class PrayerWidgetTest{
   String[] names={"Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"};
   for(int i=0;i<3;i++,day.add(5,1))rows.getJSONObject(i).put("date",String.format(Locale.US,"%02d-%s-%d",day.get(5),names[day.get(2)],day.get(1)));
   for(int flags:new int[]{0,1,7}){
-   Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",month.toString()).putInt("alerts",flags).commit();
+   Reminders.prefs(c).edit().putLong("alertDone",System.currentTimeMillis()).putString("zone","KDH04").putString("monthKDH04",month.toString()).putInt("alerts",flags).commit();
    Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
    if(flags==0)place();
    PrayerWidget.draw(c);
