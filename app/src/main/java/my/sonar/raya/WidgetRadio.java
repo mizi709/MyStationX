@@ -16,8 +16,12 @@ public class WidgetRadio extends Activity{
  protected void onCreate(Bundle b){
   super.onCreate(b);
   try{
-   Audio s=Audio.live;Item x;
-   if(s!=null&&s.item!=null)s.toggle();
+   Audio s=Audio.live;Item x;boolean play=getIntent().getBooleanExtra("play",true);
+   // Does what the button showed. After Android killed the app, an old Pause must not start the radio.
+   if(!play||s!=null&&s.requested()){
+    if(!play&&s!=null&&s.requested())s.toggle();
+    else PrayerWidget.update(this);
+   }else if(s!=null&&s.item!=null)s.toggle();
    else if((x=last(this))==null)startActivity(new Intent(this,Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    else{
     Intent i=new Intent(this,Audio.class).putExtra("auth",Audio.token).putExtra("queue",new JSONArray().put(x.json()).toString()).putExtra("item",x.json().toString());

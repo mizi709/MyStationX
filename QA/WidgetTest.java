@@ -12,6 +12,8 @@ public class WidgetTest{
    WidgetPlan p=WidgetPlan.of(both,"KDH04",now);PrayerPlan.Event e=PrayerPlan.next(both,"KDH04",now,1);
    assert p.nextAt==e.at:"must agree with the prayer alerts";
    assert WidgetPlan.en[p.next].equals(e.label(false,1));
+   assert p.turn==Math.min(p.nextAt,WidgetPlan.midnight(now))&&p.wake<=p.turn;
+   Calendar c0=Times.now();c0.setTimeInMillis(now);assert Arrays.equals(p.times,Times.read(both,"KDH04",c0)):"the daily row must never mix dates";
    assert p.wake>now&&p.wake<=now+WidgetPlan.TICK&&p.wake<=p.nextAt&&p.wake<=WidgetPlan.midnight(now);
    assert p.travel()>=0&&p.travel()<=1&&p.dark()>=0&&p.dark()<=1;
    for(int c:p.sky())assert c>>>24==255;
@@ -23,11 +25,19 @@ public class WidgetTest{
   p=WidgetPlan.of(dec,"KDH04",at(2026,12,26,16,41));assert p.entered==3&&p.next==4&&p.wake==at(2026,12,26,16,51);
   p=WidgetPlan.of(dec,"KDH04",at(2026,12,26,16,51));assert p.entered<0;
   p=WidgetPlan.of(dec,"KDH04",at(2026,12,26,23,55));assert p.tomorrow&&p.next==0&&p.nextAt==at(2026,12,27,6,10)&&p.wake==at(2026,12,27,0,0);
-  p=WidgetPlan.of(dec,"KDH04",at(2026,12,31,21,0));assert p.nextAt==0&&p.times[0].isEmpty():"no guessed Fajr without next month";
+  p=WidgetPlan.of(dec,"KDH04",at(2026,12,31,21,0));assert p.nextAt==0&&p.nextTime.isEmpty()&&p.times[0].equals("06:12"):"no guessed Fajr without next month";
+  p=WidgetPlan.of(both,"KDH04",at(2026,12,31,20,31));assert p.entered==5&&p.tomorrow&&p.times[0].equals("06:12")&&p.nextTime.equals("06:13")&&p.imsak.equals("06:02"):"31 December keeps its own Fajr";
   for(String[] bad:new String[][]{{dec,"KDH03"},{jan,"KDH04"},{"","KDH04"},{dec,""}}){
    boolean refused=false;try{WidgetPlan.of(bad[0],bad[1],at(2026,12,26,12,0));}catch(Exception ok){refused=true;}
    assert refused:"wrong zone, month or empty data must show no times";
   }
+  // Offline for a week with a redraw every minute: count the syncs that would be allowed.
+  long t0=at(2026,12,1,0,0),tried=0;int syncs=0;
+  for(long t=t0;t<t0+7*86400000L;t+=60000)if(PrayerPlan.due(t,0,tried,true)){tried=t;syncs++;}
+  assert syncs==7*96:syncs;
+  assert !PrayerPlan.due(t0,t0-3600000,0,false)&&PrayerPlan.due(t0,t0-7*3600000,0,false)&&!PrayerPlan.due(t0,0,t0-60000,true);
+  assert PrayerPlan.due(t0,t0+86400000,t0+86400000,false):"a clock moved back must not block syncing";
+  System.out.println("PASS failed syncs are at least 15 minutes apart");
   System.out.println("PASS widget entry notice, midnight, month end, and refusal of wrong or missing timetables");
  }
 }

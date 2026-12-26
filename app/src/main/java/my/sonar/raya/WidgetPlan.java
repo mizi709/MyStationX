@@ -9,10 +9,12 @@ final class WidgetPlan{
  static final String[] monthsBm={"Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"},monthsEn={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
  static final String[] hijriBm={"Muharam","Safar","Rabiulawal","Rabiulakhir","Jamadilawal","Jamadilakhir","Rejab","Syaaban","Ramadan","Syawal","Zulkaedah","Zulhijah"};
  static final String[] hijriEn={"Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Shaaban","Ramadan","Shawwal","Dhul Qadah","Dhul Hijjah"};
- /** Today's times. After Isha the first entry becomes tomorrow's Fajr, because that is the one still to come. */
- String[] times;
+ /** Always one date: today's. Tomorrow's Fajr after Isha is only in nextTime. */
+ String[] times;String nextTime="";
  int next,entered=-1,minute,hijriDay;
- long nextAt,wake;
+ long nextAt;
+ /** wake: any redraw, such as moving the sun. turn: the next prayer or midnight, when the content becomes wrong. */
+ long wake,turn;
  boolean tomorrow;
  String imsak="",dhuha="",hijri="";
  int[] marks;
@@ -33,16 +35,16 @@ final class WidgetPlan{
   p.minute=day.get(11)*60+day.get(12);
   p.marks=new int[6];for(int i=0;i<6;i++)p.marks[i]=PrayerMath.minutes(p.times[i]);
   p.next=Times.next(p.times,p.minute);
-  p.wake=retry(now);
+  p.wake=retry(now);p.turn=midnight(now);
   if(p.next<0){
    p.next=0;p.tomorrow=true;
    Calendar after=(Calendar)day.clone();after.add(5,1);
-   try{String dawn=Times.read(raw,zone,after)[0];p.times[0]=dawn;p.nextAt=at(after,dawn);}
-   catch(Exception missing){p.times[0]="";}
-  }else p.nextAt=at(day,p.times[p.next]);
-  if(p.nextAt>0)p.wake=Math.min(p.wake,p.nextAt);
+   try{String dawn=Times.read(raw,zone,after)[0];p.nextTime=dawn;p.nextAt=at(after,dawn);}
+   catch(Exception missing){}
+  }else{p.nextTime=p.times[p.next];p.nextAt=at(day,p.nextTime);}
+  if(p.nextAt>0){p.wake=Math.min(p.wake,p.nextAt);p.turn=Math.min(p.turn,p.nextAt);}
   for(int i=0;i<6;i++){
-   if(i==1||i==0&&p.tomorrow)continue;
+   if(i==1)continue;
    long since=now-at(day,p.times[i]);
    if(since>=0&&since<ENTERED){p.entered=i;p.wake=Math.min(p.wake,now-since+ENTERED);}
   }

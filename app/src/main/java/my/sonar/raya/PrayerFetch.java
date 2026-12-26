@@ -6,7 +6,10 @@ final class PrayerFetch {
  interface Net { String read(String url,String form)throws Exception; }
  static final String API="https://www.e-solat.gov.my/index.php?r=esolatApi/takwimsolat&zone=";
  static String month(String zone,String previous)throws Exception{
-  return month(zone,previous,Times.now(),(url,form)->new String(form==null?get(url,80000):post(url,form,80000),"UTF-8"));
+  return month(zone,previous,Times.now(),(url,form)->{
+   if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+   return new String(form==null?get(url,80000):post(url,form,80000),"UTF-8");
+  });
  }
  static String month(String zone,String previous,Calendar now,Net net)throws Exception{
   String data=null;

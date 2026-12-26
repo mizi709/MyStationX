@@ -12,7 +12,8 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Sky:** the background follows the day's real prayer times, with the sun or moon travelling along an arc. The moon's shape is a decoration based on the Hijri day.
 - **Sizes:** resizable from a small square or thin strip to a large card that adds Imsak, Syuruk, Dhuha and the last radio station. Buttons open Qibla and start or pause radio.
 - **Add it:** Settings → Prayer widget, or hold the home screen → Widgets → MyStationX.
-- **Battery:** the countdown is drawn by the launcher. Redraws use alarms that do not wake a sleeping phone, plus one hourly system refresh. Without the Alarms & reminders permission a change can be some minutes late, and the countdown then runs below zero.
+- **Alarms:** the countdown is drawn by the launcher. Prayer changes and midnight, at most six a day, use an alarm that also runs in Doze. The sun moves with an alarm that never wakes the phone, plus one hourly system refresh. Without the Alarms & reminders permission, or if the phone maker delays alarms, a change can be some minutes late and the countdown then runs below zero.
+- **Sync:** the background timetable job waits for a network, backs off from 15 minutes after a failure and is never restarted by a redraw.
 - **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 104 sizes and checks that no text is cut (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
 
 ## 0.8.6 • Stability and sharper station logos

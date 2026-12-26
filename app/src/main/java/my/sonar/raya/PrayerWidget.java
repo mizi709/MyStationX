@@ -41,30 +41,43 @@ public class PrayerWidget extends AppWidgetProvider{
    finally{if(pending!=null)pending.finish();}
   },"PrayerWidget").start();
  }
- static volatile String radioKey="";
- /** Called on every radio state change; only a different station or play state redraws. */
- static void radio(Context c){
-  Audio s=Audio.live;Item x=s==null?null:s.item;String key=x==null?"":s.requested()+x.id();
-  if(!key.equals(radioKey)){radioKey=key;update(c);}
+ /** Immutable copy of what the widget may show about the radio. Only the main thread publishes it. */
+ static final class Radio{
+  final String id,title;final boolean on;
+  Radio(String id,String title,boolean on){this.id=id;this.title=title;this.on=on;}
  }
- static PendingIntent alarm(Context c){
-  return PendingIntent.getBroadcast(c,741,new Intent(c,PrayerWidget.class).setAction(TICK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+ static final Radio OFF=new Radio("","",false);
+ static volatile Radio radio=OFF;
+ /** Called from the main thread on every radio change; only a different station or play state redraws. */
+ static void radio(Context c,Audio s){
+  Radio x=s==null||s.item==null?OFF:new Radio(s.item.id(),s.item.t,s.requested()),old=radio;
+  if(x.on==old.on&&x.id.equals(old.id))return;
+  radio=x;update(c);
  }
- /** RTC without wakeup: a sleeping phone is left asleep, and the widget catches up as soon as it wakes. */
- static void schedule(Context c,long at){
-  AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent p=alarm(c);
-  if(at==0){m.cancel(p);return;}
-  try{if(Reminders.precise(c)){m.setExact(AlarmManager.RTC,at,p);return;}}catch(SecurityException ignored){}
-  m.set(AlarmManager.RTC,at,p);
+ static PendingIntent alarm(Context c,int code){
+  return PendingIntent.getBroadcast(c,code,new Intent(c,PrayerWidget.class).setAction(TICK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+ }
+ /**
+  * Two alarms. The tick only moves the sun, so a sleeping phone is left asleep. The turn is a prayer or midnight,
+  * at most six a day, and also runs in Doze so an old prayer is not still shown as next when the screen comes on.
+  */
+ static void schedule(Context c,long tick,long turn){
+  AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent a=alarm(c,741),b=alarm(c,745);
+  if(tick==0){m.cancel(a);m.cancel(b);return;}
+  m.set(AlarmManager.RTC,tick,a);
+  if(Reminders.precise(c))try{
+   if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,turn,b);else m.setExact(AlarmManager.RTC_WAKEUP,turn,b);return;
+  }catch(SecurityException ignored){}
+  if(Build.VERSION.SDK_INT>=23)m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,turn,b);else m.set(AlarmManager.RTC_WAKEUP,turn,b);
  }
  static synchronized void draw(Context c){
   int[] ids=ids(c);
-  if(ids.length==0){schedule(c,0);return;}
+  if(ids.length==0){schedule(c,0,0);return;}
   SharedPreferences prefs=Reminders.prefs(c);String zone=prefs.getString("zone","");
   long now=System.currentTimeMillis();WidgetPlan plan=null;
   try{plan=WidgetPlan.of(prefs.getString("month"+zone,""),zone,now);}catch(Exception missing){}
-  schedule(c,plan==null?WidgetPlan.retry(now):plan.wake);
-  if(plan==null&&!zone.isEmpty())Reminders.refresh(c,now-prefs.getLong("updated"+zone,0)>1800000L);
+  schedule(c,plan==null?WidgetPlan.retry(now):plan.wake,plan==null?WidgetPlan.midnight(now):plan.turn);
+  if(plan==null&&!zone.isEmpty())Reminders.refresh(c,true);
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   for(int id:ids){
    Bundle o=m.getAppWidgetOptions(id);
@@ -115,8 +128,8 @@ public class PrayerWidget extends AppWidgetProvider{
    kicker=zone.isEmpty()?(ms?"Zon belum dipilih":"No zone yet"):(ms?"Tiada jadual hari ini":"No timetable for today");
    title=zone.isEmpty()?(ms?"Tekan untuk pilih":"Tap to choose"):(ms?"Tekan untuk kemas kini":"Tap to update");
   }else{
-   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):p.tomorrow?(ms?"Seterusnya, esok":"Next, tomorrow"):(ms?"Seterusnya":"Next prayer");
-   title=label[p.next]+(ready?"  "+PrayerMath.display(p.times[p.next]):"  —");
+   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):(ms?"Seterusnya":"Next prayer");
+   title=label[p.next]+(p.tomorrow?ms?" esok":" tomorrow":"")+(ready?"  "+PrayerMath.display(p.nextTime):"  —");
   }
   v.setTextViewText(R.id.w_kicker,kicker);v.setTextColor(R.id.w_kicker,p!=null&&p.entered>=0?GOLD:0xe6ffffff);
   v.setTextViewText(R.id.w_next,title);
@@ -128,16 +141,16 @@ public class PrayerWidget extends AppWidgetProvider{
   }
   if(!wide)return v;
   for(int i=0;i<5;i++){
-   int n=shown[i];boolean on=ready&&n==p.next;String time=p==null?"":p.times[n];
+   int n=shown[i];boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null?"":p.times[n];
    v.setTextViewText(names[i],label[n]);v.setTextViewText(values[i],time.isEmpty()?"–":PrayerMath.display(time));
    v.setTextColor(names[i],on?GOLD:0xe6ffffff);v.setTextColor(values[i],on?GOLD:WHITE);
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
   v.setOnClickPendingIntent(R.id.w_qibla,open(c,743,new Intent(c,Qibla.class)));
   v.setContentDescription(R.id.w_qibla,ms?"Arah kiblat":"Qibla direction");
-  Audio s=Audio.live;boolean playing=s!=null&&s.requested();
+  Radio s=radio;boolean playing=s.on;
   int icon=playing?R.drawable.widget_pause:R.drawable.widget_play;String act=playing?(ms?"Jeda radio":"Pause radio"):(ms?"Main radio":"Play radio");
-  PendingIntent radio=open(c,744,new Intent(c,WidgetRadio.class));
+  PendingIntent radio=open(c,744,new Intent(c,WidgetRadio.class).putExtra("play",!playing));
   boolean large=shape==Shape.LARGE;
   v.setViewVisibility(R.id.w_radio,large?View.GONE:View.VISIBLE);
   v.setViewVisibility(R.id.w_extra,large?View.VISIBLE:View.GONE);
@@ -147,11 +160,12 @@ public class PrayerWidget extends AppWidgetProvider{
    String more="";
    if(p!=null)more=join(p.imsak.isEmpty()?"":"Imsak "+PrayerMath.display(p.imsak),"Syuruk "+PrayerMath.display(p.times[1]),p.dhuha.isEmpty()?"":"Dhuha "+PrayerMath.display(p.dhuha));
    v.setTextViewText(R.id.w_more,more);
-   Item station=s==null?null:s.item;if(station==null)station=WidgetRadio.last(c);
+   String station=s.title;
+   if(station.isEmpty()){Item last=WidgetRadio.last(c);if(last!=null)station=last.t;}
    v.setImageViewResource(R.id.w_play,icon);
-   v.setTextViewText(R.id.w_station,station==null?(ms?"Buka radio":"Open radio"):station.t);
-   v.setTextViewText(R.id.w_state,playing?(ms?"Radio dibuka":"Radio on"):station==null?"MyStationX":(ms?"Tekan untuk main":"Tap to play"));
-   v.setContentDescription(R.id.w_bar,act+(station==null?"":", "+station.t));v.setOnClickPendingIntent(R.id.w_bar,radio);
+   v.setTextViewText(R.id.w_station,station.isEmpty()?(ms?"Buka radio":"Open radio"):station);
+   v.setTextViewText(R.id.w_state,playing?(ms?"Radio dibuka":"Radio on"):station.isEmpty()?"MyStationX":(ms?"Tekan untuk main":"Tap to play"));
+   v.setContentDescription(R.id.w_bar,act+(station.isEmpty()?"":", "+station));v.setOnClickPendingIntent(R.id.w_bar,radio);
   }
   return v;
  }

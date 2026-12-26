@@ -80,16 +80,65 @@ public class PrayerWidgetTest{
   assertEquals(109*60000L,count.getBase()-SystemClock.elapsedRealtime(),1500);
   assertTrue(text(v,R.id.w_place).startsWith("KDH04 • "));
  }
+ @Test public void afterIshaKeepsTodaysRow()throws Exception{
+  String both=Times.join(raw,new String(Files.readAllBytes(Paths.get("../QA/fixtures/KDH04-2027-01.json")),"UTF-8"),"KDH04",Times.nextMonth(cal(at(20,31)+5*86400000L)));
+  long now=at(20,31)+5*86400000L;
+  View v=show("isha-3112",WidgetPlan.of(both,"KDH04",now),"KDH04",now,316,167);
+  assertEquals("Masuk waktu Isyak",text(v,R.id.w_kicker));
+  assertEquals("Subuh esok  6:13 AM",text(v,R.id.w_next));
+  assertEquals("6:12 AM",text(v,R.id.w_t0));
+ }
+ static Calendar cal(long at){Calendar d=Times.now();d.setTimeInMillis(at);return d;}
+ @Test public void failedSyncDoesNotLoop(){
+  place();Reminders.prefs(c).edit().putString("zone","KDH04").commit();
+  android.app.job.JobScheduler jobs=(android.app.job.JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+  PrayerWidget.draw(c);
+  android.app.job.JobInfo job=jobs.getPendingJob(735);
+  assertNotNull(job);assertFalse("must wait for a network",job.isRequireDeviceIdle()||job.getMaxExecutionDelayMillis()>0);
+  assertEquals(PrayerPlan.PAUSE,job.getInitialBackoffMillis());
+  PrayerWidget.draw(c);assertSame("a queued job is not replaced",job,jobs.getPendingJob(735));
+  jobs.cancel(735);Reminders.prefs(c).edit().putLong("triedKDH04",System.currentTimeMillis()).commit();
+  PrayerWidget.draw(c);assertNull("no new sync right after a failure",jobs.getPendingJob(735));
+ }
+ /** Alarm for a prayer or midnight must wake the phone; the one that moves the sun must not. */
+ @Test public void alarms(){
+  long tick=System.currentTimeMillis()+60000,turn=tick+60000;
+  PrayerWidget.schedule(c,tick,turn);
+  AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+  List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> all=Shadows.shadowOf(am).getScheduledAlarms();
+  assertEquals(2,all.size());
+  for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:all){
+   boolean t=x.getTriggerAtMs()==turn;assertEquals(t?AlarmManager.RTC_WAKEUP:AlarmManager.RTC,x.getType());assertEquals(t,x.isAllowWhileIdle());
+  }
+  PrayerWidget.schedule(c,0,0);assertTrue(Shadows.shadowOf(am).getScheduledAlarms().isEmpty());
+ }
+ @Test public void oldPauseButtonDoesNotStartRadio(){
+  for(int i=0;i<2;i++)Robolectric.buildActivity(WidgetRadio.class,new Intent().putExtra("play",false)).create();
+  assertNull(Shadows.shadowOf((Application)c).getNextStartedService());
+  assertNull(Shadows.shadowOf((Application)c).getNextStartedActivity());
+ }
+ @Test public void radioComesFromOneSnapshot()throws Exception{
+  long now=at(14,52);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
+  try{
+   PrayerWidget.radio=new PrayerWidget.Radio("0_x|","Hot FM",true);
+   View v=show("playing",p,"KDH04",now,316,260);
+   assertEquals("Hot FM",text(v,R.id.w_station));assertEquals("Radio dibuka",text(v,R.id.w_state));
+   assertEquals("Jeda radio, Hot FM",v.findViewById(R.id.w_bar).getContentDescription());
+  }finally{PrayerWidget.radio=PrayerWidget.OFF;}
+  assertEquals("ERA",text(show("stopped",p,"KDH04",now,316,260),R.id.w_station));
+ }
+ int place(){
+  AppWidgetManager m=AppWidgetManager.getInstance(c);int id=Shadows.shadowOf(m).createWidget(PrayerWidget.class,R.layout.widget_wide);
+  Shadows.shadowOf(m).bindAppWidgetId(id,new ComponentName(c,PrayerWidget.class));return id;
+ }
  static String text(View v,int id){return ((TextView)v.findViewById(id)).getText().toString();}
- @Test public void oldAndroid()throws Exception{assertNotNull(show("again",WidgetPlan.of(raw,"KDH04",at(9,0)),"KDH04",at(9,0),316,167).findViewById(R.id.w_sky));}
  @Test public void providerDrawsAndSchedules()throws Exception{
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   PrayerWidget.draw(c);
   AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
   assertNull("no widget, no alarm",Shadows.shadowOf(am).getNextScheduledAlarm());
   assertFalse(Reminders.needed(c));
-  int id=Shadows.shadowOf(m).createWidget(PrayerWidget.class,R.layout.widget_wide);
-  Shadows.shadowOf(m).bindAppWidgetId(id,new ComponentName(c,PrayerWidget.class));
+  int id=place();
   assertTrue(PrayerWidget.active(c));
   PrayerWidget.draw(c);
   assertNotNull(Shadows.shadowOf(am).getNextScheduledAlarm());

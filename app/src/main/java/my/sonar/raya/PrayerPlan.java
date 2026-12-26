@@ -15,6 +15,12 @@ final class PrayerPlan {
    return (ms?bm:en)[id];
   }
  }
+ static final long REFRESH=21600000L,PAUSE=900000L;
+ /** One background sync decision for every caller. A failed try blocks another for 15 minutes, even when forced. */
+ static boolean due(long now,long updated,long tried,boolean force){
+  long age=now-updated,rest=now-tried;
+  return (force||age<0||age>REFRESH)&&(rest<0||rest>=PAUSE);
+ }
  static Event next(String raw,String zone,long after,int flags)throws Exception{
   if(flags==0||zone.isEmpty())return null;
   Calendar date=Calendar.getInstance(Times.MY,Locale.US);date.setTimeInMillis(after);

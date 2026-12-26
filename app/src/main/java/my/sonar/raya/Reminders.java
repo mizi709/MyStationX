@@ -57,11 +57,12 @@ public class Reminders extends BroadcastReceiver {
   if(!needed(c)){jobs.cancel(734);jobs.cancel(735);return;}
   String z=p.getString("zone","");if(z.isEmpty())return;
   ComponentName name=new ComponentName(c,PrayerSync.class);
-  boolean exists=false;
-  for(JobInfo j:jobs.getAllPendingJobs())if(j.getId()==734)exists=true;
+  boolean exists=false,queued=false;
+  for(JobInfo j:jobs.getAllPendingJobs()){if(j.getId()==734)exists=true;if(j.getId()==735)queued=true;}
   if(!exists)jobs.schedule(new JobInfo.Builder(734,name).setRequiredNetworkType(1).setPersisted(true).setPeriodic(43200000L).build());
-  if(force||System.currentTimeMillis()-p.getLong("updated"+z,0)>21600000L)
-    jobs.schedule(new JobInfo.Builder(735,name).setRequiredNetworkType(1).setOverrideDeadline(60000).build());
+  // A queued, running or backed-off job is left alone. No deadline: one would run it without a network.
+  if(!queued&&PrayerPlan.due(System.currentTimeMillis(),p.getLong("updated"+z,0),p.getLong("tried"+z,0),force))
+    jobs.schedule(new JobInfo.Builder(735,name).setRequiredNetworkType(1).setBackoffCriteria(PrayerPlan.PAUSE,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
  }
  static synchronized void post(Context c,String zone,long at)throws Exception{
   SharedPreferences p=prefs(c);
