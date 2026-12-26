@@ -2,7 +2,7 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 is designed to update 0.8.5 in place and keep favourites and settings. It is not published yet; [0.8.5](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) is the current release.
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 updates 0.8.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
@@ -15,7 +15,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Weak coverage:** after a station has played steadily for 60 seconds, reconnects continue every 30 seconds for about 14 minutes of waiting. A station that never played still stops after six attempts.
 - **Guide data:** the EPG file is cached for 12 hours, waits 30 minutes after a failure and uses its own thread. Radio never downloads it on metered data.
 - **Volume levelling:** at most -6 dB, moving gradually. It previously reached -9.9 dB and could follow speech.
-- **Parked TV:** declares the video category and is offered from Android 15. Google lists video on Android Auto as an upcoming beta, so the launcher entry may still not appear.
+- **TV on Android Auto:** off in this release. The launcher entry never appeared on the test car, so blocking while driving could not be verified. TV on phones, Android TV and Mi Box is unchanged.
 
 bash QA/release.sh builds and aligns with Gradle. With KEYSTORE set it signs and rejects any certificate other than QA/signer.sha256. None of these changes has been tested on a phone or head unit.
 

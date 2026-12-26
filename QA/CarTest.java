@@ -59,6 +59,15 @@ public class CarTest {
   assert audio.contains("setIconUri(CarArtwork.uri")&&audio.contains("setIconBitmap(CarArtwork.shared(")&&provider.contains("asShared()")&&!audio.contains("android.resource://");
   assert provider.contains("!\"r\".equals(mode)")&&provider.contains("MODE_READ_ONLY")&&provider.contains("uri(getContext(),k).equals(u)");
   assert Files.readString(dir.resolve("AndroidManifest.xml")).contains("${applicationId}.stations");
+  try(java.util.stream.Stream<Path> files=Files.walk(dir.resolve("res"))){
+   for(Path f:files.filter(p->p.toString().endsWith(".xml")).toArray(Path[]::new)){
+    String x=Files.readString(f);
+    assert !x.contains("name=\"enable_car_tv\"")||x.contains("name=\"enable_car_tv\">false<"):f;
+   }
+  }
+  String manifest=Files.readString(dir.resolve("AndroidManifest.xml"));
+  assert manifest.contains("android:enabled=\"@bool/enable_car_tv\"")&&!manifest.contains("appCategory");
+  System.out.println("PASS TV on Android Auto stays off on every Android version");
   System.out.println("PASS source wiring for browse thumbnails, local icon URI and read-only provider");
   String icons=Files.readString(src.resolve("CarIcons.java"));
   for(Item station:all){
