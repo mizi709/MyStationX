@@ -62,13 +62,14 @@ public class PrayerWidget extends AppWidgetProvider{
   try{if(Reminders.precise(c)){m.setExact(AlarmManager.RTC,at,p);return;}}catch(SecurityException ignored){}
   m.set(AlarmManager.RTC,at,p);
  }
- static synchronized void draw(Context c){
+ static void draw(Context c){draw(c,System.currentTimeMillis());}
+ static synchronized void draw(Context c,long now){
   int[] ids=ids(c);
-  if(ids.length==0){tick(c,0);Reminders.schedule(c);return;}
+  if(ids.length==0){tick(c,0);Reminders.schedule(c,now);return;}
   SharedPreferences prefs=Reminders.prefs(c);String zone=prefs.getString("zone","");
-  long now=System.currentTimeMillis();WidgetPlan plan=null;
+  WidgetPlan plan=null;
   try{plan=WidgetPlan.of(prefs.getString("month"+zone,""),zone,now);}catch(Exception missing){}
-  tick(c,plan==null?WidgetPlan.retry(now):plan.wake);Reminders.schedule(c);
+  tick(c,plan==null?WidgetPlan.retry(now):plan.wake);Reminders.schedule(c,now);
   if(plan==null&&!zone.isEmpty())Reminders.refresh(c,true);
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   for(int id:ids){

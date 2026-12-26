@@ -29,14 +29,16 @@ public class Reminders extends BroadcastReceiver {
  }
  /**
   * The app's only alarm that may run in Doze, because Android limits those per app. It fires at the next alert or the
-  * widget's next change, whichever is first, and onReceive serves both. "at" is 0 for a missing timetable and -1 when
-  * only the widget needs it; post() ignores both.
+  * widget's next change, whichever is first. Every call first delivers what is already due, so replacing the alarm can
+  * never lose an alert, in whatever order alarms, redraws and syncs arrive. "at" is 0 for a missing timetable and -1
+  * when only the widget needs it.
   */
- static synchronized void schedule(Context c){
+ static void schedule(Context c){schedule(c,System.currentTimeMillis());}
+ static synchronized void schedule(Context c,long now){
   try{
    SharedPreferences p=prefs(c);int flags=p.getInt("alerts",0);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
-   long now=System.currentTimeMillis();
+   try{deliver(c,now);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
    boolean alerts=flags!=0&&!zone.isEmpty()&&permitted(c),widget=PrayerWidget.active(c);
    if(!alerts&&!widget){m.cancel(token(c,"",0));return;}
    String month=p.getString("month"+zone,"");PrayerPlan.Event event=null;
@@ -59,9 +61,8 @@ public class Reminders extends BroadcastReceiver {
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
-    if(FIRE.equals(i.getAction()))try{post(c,i.getStringExtra("zone"),i.getLongExtra("at",0));}catch(Exception ignored){}
-    refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);schedule(c);PrayerWidget.draw(c.getApplicationContext());
-   }catch(Exception ignored){schedule(c);}finally{pending.finish();}
+    schedule(c);refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);PrayerWidget.draw(c.getApplicationContext());
+   }catch(Exception e){android.util.Log.w("Prayer","Cannot update",e);}finally{pending.finish();}
   },"PrayerAlert").start();
  }
  static synchronized void refresh(Context c,boolean force){
@@ -76,13 +77,23 @@ public class Reminders extends BroadcastReceiver {
   if(!queued&&PrayerPlan.due(System.currentTimeMillis(),p.getLong("updated"+z,0),p.getLong("tried"+z,0),force))
     jobs.schedule(new JobInfo.Builder(735,name).setRequiredNetworkType(1).setBackoffCriteria(PrayerPlan.PAUSE,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
  }
- static synchronized void post(Context c,String zone,long at)throws Exception{
-  SharedPreferences p=prefs(c);
-  long delta=System.currentTimeMillis()-at;
-  if(!permitted(c)||at<=0||delta<0||delta>=900000||!p.getString("zone","").equals(zone)||p.getLong("notifiedAt",0)==at)return;
-  int flags=p.getInt("alerts",0);boolean local=p.getBoolean("ms",false);
-  PrayerPlan.Event event=PrayerPlan.next(p.getString("month"+zone,""),zone,at-1,flags);
-  if(event==null||event.at!=at)return;
+ /**
+  * Shows the alert that is due, once. "alertDone" only moves forward, so a repeated or out-of-order alarm finds nothing.
+  * A new zone or choice of alerts starts from now, without announcing a prayer that began before it.
+  */
+ private static void deliver(Context c,long now)throws Exception{
+  SharedPreferences p=prefs(c);int flags=p.getInt("alerts",0);String zone=p.getString("zone",""),setup=zone+"/"+flags;
+  if(!setup.equals(p.getString("alertFor",""))){p.edit().putString("alertFor",setup).putLong("alertDone",now).commit();return;}
+  if(flags==0||zone.isEmpty()||!permitted(c))return;
+  long done=p.getLong("alertDone",0);
+  if(done>now){done=now;p.edit().putLong("alertDone",now).commit();} // the clock was moved back
+  PrayerPlan.Event event=PrayerPlan.due(p.getString("month"+zone,""),zone,now,done,flags);
+  if(event==null)return;
+  post(c,zone,event,flags);
+  p.edit().putLong("alertDone",event.at).commit();
+ }
+ private static void post(Context c,String zone,PrayerPlan.Event event,int flags){
+  long at=event.at;boolean local=prefs(c).getBoolean("ms",false);
   Calendar d=Times.now();d.setTimeInMillis(at);
   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
   if(Build.VERSION.SDK_INT>=26){
@@ -95,6 +106,5 @@ public class Reminders extends BroadcastReceiver {
     .setContentText(zone+"  •  "+PrayerMath.clock(d.get(11),d.get(12))+" MYT  •  JAKIM")
     .setContentIntent(PendingIntent.getActivity(c,731,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT))
     .setCategory(Notification.CATEGORY_REMINDER).setWhen(at).setAutoCancel(true).build());
-  p.edit().putLong("notifiedAt",at).apply();
  }
 }

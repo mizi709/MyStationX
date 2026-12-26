@@ -101,6 +101,55 @@ public class PrayerWidgetTest{
   PrayerWidget.draw(c);assertNull("no new sync right after a failure",jobs.getPendingJob(735));
  }
  List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> alarms(){return Shadows.shadowOf((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms();}
+ static final org.robolectric.shadows.ShadowNotificationManager notes(Context c){return Shadows.shadowOf((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE));}
+ /** Alerts on 26 December in KDH04: Imsak 6:00, Subuh 6:10, Asar 4:41 PM.  */
+ void alertDay(int flags,int h,int m){
+  Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
+  Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",raw).putLong("updatedKDH04",at(h,m)).putInt("alerts",flags).commit();
+  clock(h,m,0);Reminders.schedule(c,now);assertNull("nothing announced at set-up",shown());
+ }
+ long now;void clock(int h,int m,int s){now=at(h,m)+s*1000L;}
+ /** Title of the alert now showing, then clears it. */
+ String shown(){
+  Notification n=notes(c).getNotification(731);((NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll();
+  return n==null?null:n.extras.getString(Notification.EXTRA_TITLE);
+ }
+ long doze(){for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:alarms())if(x.isAllowWhileIdle())return x.getTriggerAtMs();return 0;}
+ @Test public void redrawBeforeTheAlarmKeepsTheAlert(){
+  place();alertDay(1,16,40);
+  assertEquals(at(16,41),doze());
+  clock(16,41,1);PrayerWidget.draw(c,now);
+  assertEquals("Asar",shown());assertEquals(at(19,13),doze());
+  Reminders.schedule(c,now);assertNull("the late alarm finds nothing new",shown());
+  clock(19,13,0);Reminders.schedule(c,now);assertEquals("Maghrib",shown());
+  PrayerWidget.draw(c,now);assertNull(shown());
+ }
+ @Test public void lateAlarmDoesNotLoseTheNextAlert(){
+  alertDay(3,5,50);assertEquals(at(6,0),doze());
+  clock(6,11,0);Reminders.schedule(c,now);assertEquals("Subuh",shown());assertEquals(at(13,19),doze());
+ }
+ @Test public void repeatedAndOldAlarmsAreSilent(){
+  alertDay(3,5,50);
+  clock(6,0,0);Reminders.schedule(c,now);assertEquals("Imsak",shown());
+  clock(6,10,0);Reminders.schedule(c,now);assertEquals("Subuh",shown());
+  for(int i=0;i<3;i++){clock(6,11+i,0);Reminders.schedule(c,now);assertNull(shown());}
+ }
+ @Test public void lateAlertPolicy(){
+  alertDay(1,16,40);clock(16,55,59);Reminders.schedule(c,now);assertEquals("shown while under 15 minutes old","Asar",shown());
+ }
+ @Test public void tooLateIsSilentButStillPlansTheNext(){
+  alertDay(1,16,40);clock(16,57,0);Reminders.schedule(c,now);assertNull(shown());assertEquals(at(19,13),doze());
+ }
+ @Test public void changedSettingsAndClock(){
+  alertDay(1,16,45);
+  Reminders.prefs(c).edit().putInt("alerts",3).commit();Reminders.schedule(c,now);assertNull("not for a prayer already begun",shown());
+  clock(16,30,0);Reminders.schedule(c,now);clock(16,41,0);Reminders.schedule(c,now);assertEquals("works after the clock moves back","Asar",shown());
+ }
+ @Test public void withoutExactPermissionStillPlans(){
+  org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false);
+  try{alertDay(1,16,40);assertEquals(at(16,41),doze());clock(16,49,0);Reminders.schedule(c,now);assertEquals("Asar",shown());}
+  finally{org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);}
+ }
  /** Alerts and widget share one Doze alarm; the one that moves the sun never wakes the phone. */
  @Test public void oneDozeAlarm()throws Exception{
   Calendar day=Times.now();

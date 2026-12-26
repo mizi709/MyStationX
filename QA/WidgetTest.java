@@ -31,6 +31,16 @@ public class WidgetTest{
    boolean refused=false;try{WidgetPlan.of(bad[0],bad[1],at(2026,12,26,12,0));}catch(Exception ok){refused=true;}
    assert refused:"wrong zone, month or empty data must show no times";
   }
+  long d6=at(2026,12,26,6,0),d610=at(2026,12,26,6,10);
+  assert PrayerPlan.due(dec,"KDH04",d6-1,0,3)==null&&PrayerPlan.due(dec,"KDH04",d6,0,3).id==0&&PrayerPlan.due(dec,"KDH04",d6,d6,3)==null;
+  assert PrayerPlan.due(dec,"KDH04",d610+60000,0,3).id==1&&PrayerPlan.due(dec,"KDH04",d610+60000,d610,3)==null;
+  assert PrayerPlan.due(dec,"KDH04",d610+PrayerPlan.LATE-1,0,1)!=null&&PrayerPlan.due(dec,"KDH04",d610+PrayerPlan.LATE,0,1)==null;
+  // Random wake-ups under 15 minutes apart, for two months: every alert is delivered once and in order.
+  Random rnd=new Random(26);long done=at(2026,12,1,0,0),stop=at(2027,1,31,20,0);List<Long> got=new ArrayList<>(),all=new ArrayList<>();
+  for(PrayerPlan.Event e=PrayerPlan.next(both,"KDH04",done,1);e!=null&&e.at<stop;e=PrayerPlan.next(both,"KDH04",e.at,1))all.add(e.at);
+  for(long t=done;t<stop+PrayerPlan.LATE;t+=1+rnd.nextInt((int)PrayerPlan.LATE-1)){PrayerPlan.Event e=PrayerPlan.due(both,"KDH04",t,done,1);if(e!=null&&e.at<stop){got.add(e.at);done=e.at;}}
+  assert got.equals(all)&&all.size()==309:got.size()+" of "+all.size();
+  System.out.println("PASS "+all.size()+" alerts delivered once each with random wake-ups");
   // Offline for a week with a redraw every minute: count the syncs that would be allowed.
   long t0=at(2026,12,1,0,0),tried=0;int syncs=0;
   for(long t=t0;t<t0+7*86400000L;t+=60000)if(PrayerPlan.due(t,0,tried,true)){tried=t;syncs++;}
