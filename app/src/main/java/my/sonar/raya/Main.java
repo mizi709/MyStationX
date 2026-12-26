@@ -684,7 +684,7 @@ public class Main extends Activity {
         if(prefs.getInt("alerts",0)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
+    protected void onPause(){PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==84)Updates.pending(this,false);

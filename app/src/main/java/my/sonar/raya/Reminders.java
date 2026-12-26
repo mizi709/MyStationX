@@ -15,6 +15,10 @@ public class Reminders extends BroadcastReceiver {
  static boolean precise(Context c){
   return Build.VERSION.SDK_INT<31||((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms();
  }
+ /** True while something still needs a fresh timetable in the background. */
+ static boolean needed(Context c){
+  SharedPreferences p=prefs(c);return p.getInt("alerts",0)!=0||p.getInt("pauseMinutes",0)>0||PrayerWidget.active(c);
+ }
  static void update(Context c){
   Context app=c.getApplicationContext();
   io.execute(()->{schedule(app);try{refresh(app,false);}catch(RuntimeException ignored){}});
@@ -44,13 +48,13 @@ public class Reminders extends BroadcastReceiver {
   new Thread(()->{
    try{
     if(FIRE.equals(i.getAction()))post(c,i.getStringExtra("zone"),i.getLongExtra("at",0));
-    refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);schedule(c);
+    refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);schedule(c);PrayerWidget.draw(c.getApplicationContext());
    }catch(Exception ignored){schedule(c);}finally{pending.finish();}
   },"PrayerAlert").start();
  }
  static void refresh(Context c,boolean force){
   SharedPreferences p=prefs(c);JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-  if(p.getInt("alerts",0)==0&&p.getInt("pauseMinutes",0)==0){jobs.cancel(734);jobs.cancel(735);return;}
+  if(!needed(c)){jobs.cancel(734);jobs.cancel(735);return;}
   String z=p.getString("zone","");if(z.isEmpty())return;
   ComponentName name=new ComponentName(c,PrayerSync.class);
   boolean exists=false;

@@ -47,6 +47,11 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <receiver android:name=".PrayerWidget" android:label="Waktu Solat" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget"/>
+        </receiver>
+        <activity android:name=".WidgetRadio" android:theme="@style/ThemeWidgetAction" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
         <service android:name=".PrayerSync" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <receiver android:name=".UpdateResult" android:exported="false">
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>

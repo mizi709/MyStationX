@@ -30,6 +30,7 @@ final class Options {
   top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
   a.body.addView(top,-1,-2);a.space(a.body,8);
   a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
+  if(!a.tv){a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat"),false,this::widget),-1,a.dp(45));}
   a.space(a.body,8);
   int delay=p.getInt("ambientMinutes",5);
   a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
@@ -134,6 +135,20 @@ final class Options {
     refreshArt();if(a.tab==0)a.render();a.toast(t("Saved","Disimpan"));
    }).setNegativeButton(t("Cancel","Batal"),null).show();
  }
+ void widget(){
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat"))
+   .setMessage(t("JAKIM times with a live countdown, Hijri date, Qibla and radio. Resize it on the home screen for more detail.","Waktu JAKIM dengan kiraan detik, tarikh Hijri, kiblat dan radio. Besarkan di skrin utama untuk maklumat lebih lengkap.")
+    +(Reminders.precise(a)?"":"\n\n"+t("Allow Exact timing so the widget changes on the minute.","Benarkan Tepat masa supaya widget bertukar tepat pada waktunya.")))
+   .setPositiveButton(t("Add","Tambah"),(d,n)->{
+    if(!PrayerWidget.pin(a))a.toast(t("Hold the home screen, choose Widgets, then MyStationX","Tekan lama skrin utama, pilih Widget, kemudian MyStationX"));
+   }).setNegativeButton(t("Cancel","Batal"),null);
+  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
+  b.show();
+ }
+ void exact(){
+  try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
+  catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}
+ }
  void alerts(){
   int flags=p.getInt("alerts",0);
   boolean[] checks={(flags&1)!=0,(flags&2)!=0,(flags&4)!=0};
@@ -148,10 +163,7 @@ final class Options {
     else if(f!=0&&!Reminders.precise(a))a.toast(t("Alerts may be late. Allow Alarms & reminders.","Notifikasi mungkin lewat. Benarkan Alarm & peringatan."));
     Reminders.update(a);
    }).setNegativeButton(t("Cancel","Batal"),null);
-  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->{
-   try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
-   catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}
-  });
+  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
   b.show();
  }
  void open(int n){

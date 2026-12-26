@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent" tools:ignore="UnusedAttribute">
+<ImageView android:id="@+id/w_sky" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="16dp" android:baselineAligned="false">
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+<TextView android:id="@+id/w_kicker" android:layout_width="match_parent" android:layout_height="14dp" android:textSize="11sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:shadowColor="#66000000" android:shadowRadius="3" android:shadowDy="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="11sp"/>
+<TextView android:id="@+id/w_next" android:layout_width="match_parent" android:layout_height="21dp" android:textSize="16sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:shadowColor="#66000000" android:shadowRadius="3" android:shadowDy="1" android:fontFamily="sans-serif-medium" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="16sp"/>
+</LinearLayout>
+<LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+<Chronometer android:id="@+id/w_count" android:layout_width="match_parent" android:layout_height="26dp" android:textSize="22sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:shadowColor="#66000000" android:shadowRadius="3" android:shadowDy="1" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum" android:gravity="center_vertical|end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="22sp"/>
+<TextView android:id="@+id/w_place" android:layout_width="match_parent" android:layout_height="13dp" android:textSize="10sp" android:textColor="#FFFFFFFF" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:shadowColor="#66000000" android:shadowRadius="3" android:shadowDy="1" android:gravity="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="10sp"/>
+</LinearLayout>
+</LinearLayout>
+</FrameLayout>
