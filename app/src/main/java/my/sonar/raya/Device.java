@@ -18,6 +18,15 @@ final class Device{
   return s!=null&&(s.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)!=null
    ||s.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)!=null&&s.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)!=null);
  }
+ /** Boxes and sticks such as Mi Box can often locate themselves by Wi-Fi. A TV without any location source cannot. */
+ static boolean location(Context c){
+  if(!tv(c))return true;
+  try{
+   android.location.LocationManager m=(android.location.LocationManager)c.getSystemService(Context.LOCATION_SERVICE);
+   java.util.List<String> all=m==null?null:m.getAllProviders();
+   return all!=null&&(all.contains("network")||all.contains("gps"));
+  }catch(RuntimeException unavailable){return false;}
+ }
  /** Prayer alerts chosen by the user. A TV has no place to show them, so an older choice there is ignored, not erased. */
  static int alerts(Context c){return tv(c)?0:Reminders.prefs(c).getInt("alerts",0);}
 }

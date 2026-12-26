@@ -24,9 +24,10 @@ public class DevicesTest{
  static void compass(Context c){
   Shadows.shadowOf((SensorManager)c.getSystemService(Context.SENSOR_SERVICE)).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR));
  }
- static final String[] PRAYER={"Locate","Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget"};
+ static final String[] PRAYER={"Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget"};
  void open(boolean tv){open(tv,false);}
- void open(boolean tv,boolean qibla){
+ void open(boolean tv,boolean qibla){open(tv,qibla,!tv);}
+ void open(boolean tv,boolean qibla,boolean locate){
   Context c=RuntimeEnvironment.getApplication();
   Shadows.shadowOf(c.getPackageManager()).setSystemFeature("android.software.leanback",tv);
   Reminders.prefs(c).edit().putBoolean("daily",false).putBoolean("asked",true).putInt("ambientMinutes",0).commit();
@@ -36,7 +37,7 @@ public class DevicesTest{
    a.get().switchTab(t);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
    assertEquals(t,a.get().tab);assertTrue("tab "+t,a.get().body.getChildCount()>0);
    Set<String> seen=new HashSet<>();texts(a.get().body,seen);
-   if(t==2){for(String x:PRAYER)assertEquals(x,!tv,seen.contains(x));assertEquals(qibla,seen.contains("Qibla compass"));assertTrue(seen.contains("Zone")&&seen.contains("Refresh"));}
+   if(t==2){for(String x:PRAYER)assertEquals(x,!tv,seen.contains(x));assertEquals("Locate",locate,seen.contains("Locate"));assertEquals(qibla,seen.contains("Qibla compass"));assertTrue(seen.contains("Zone")&&seen.contains("Refresh"));}
    if(t==3)for(String x:SETTINGS)assertEquals(x,!tv,seen.contains(x));
    if(t>1){boolean pause=false;for(String x:seen)pause|=x.startsWith("Smart Prayer Pause");assertEquals("tab "+t,t!=4,pause);}
   }
@@ -47,7 +48,16 @@ public class DevicesTest{
  @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void tv(){
   Context c=RuntimeEnvironment.getApplication();compass(c); // some boxes report sensors they do not have
   Reminders.prefs(c).edit().putInt("alerts",7).putString("zone","KDH04").commit();
-  open(true);assertEquals(0,Device.alerts(c));assertFalse(Reminders.needed(c));
+  providers(c);open(true);assertEquals(0,Device.alerts(c));assertFalse(Reminders.needed(c));
+ }
+ static void providers(Context c,String... on){
+  org.robolectric.shadows.ShadowLocationManager m=Shadows.shadowOf((android.location.LocationManager)c.getSystemService(Context.LOCATION_SERVICE));
+  for(String x:new String[]{"gps","network"})if(!Arrays.asList(on).contains(x))m.removeProvider(x);
+  for(String x:on)m.setProviderEnabled(x,true);
+ }
+ /** Mi Box and similar: a TV with Wi-Fi location but no GPS. */
+ @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void boxWithLocation(){
+  providers(RuntimeEnvironment.getApplication(),"network");open(true,false,true);
  }
  @Test @Config(qualifiers="w411dp-h891dp-xxhdpi") public void phoneWithCompass(){compass(RuntimeEnvironment.getApplication());open(false,true);}
  @Test @Config(sdk={21,23,28,34}) public void widget()throws Exception{

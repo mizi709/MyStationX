@@ -24,8 +24,9 @@ final class Prayer implements LocationListener{
  long checkAt;
  Prayer(Main owner){a=owner;}
  String t(String en,String bm){return ms?bm:en;}
- /** A TV stays in one place and rarely has a location source, so the zone is chosen by hand. */
- boolean auto(){return !a.tv&&a.prefs.getBoolean("geo",true);}
+ private Boolean locates;
+ boolean canLocate(){if(locates==null)locates=Device.location(a);return locates;}
+ boolean auto(){return canLocate()&&a.prefs.getBoolean("geo",true);}
  boolean permitted(){return Build.VERSION.SDK_INT<23||a.checkSelfPermission(COARSE)==0||a.checkSelfPermission(FINE)==0;}
  void show(){
   if(zones.isEmpty())try{
@@ -45,7 +46,7 @@ final class Prayer implements LocationListener{
   a.body.addView(panel,-1,-2);a.space(a.body,12);
   LinearLayout controls=a.line(false);
   TextView gps=a.chip(t("Locate","Kesan"),auto(),this::enable);
-  if(!a.tv){controls.addView(gps,a.weight(a.dp(42)));a.space(controls,6);}
+  if(canLocate()){controls.addView(gps,a.weight(a.dp(42)));a.space(controls,6);}
   TextView zone=a.chip(t("Zone","Zon"),!auto(),this::pick);controls.addView(zone,a.weight(a.dp(42)));a.space(controls,6);
   controls.addView(a.chip(t("Refresh","Kemas kini"),false,()->{if(auto())locate();if(!code.isEmpty())download(true);}),a.weight(a.dp(42)));
   a.body.addView(controls,-1,-2);a.space(a.body,10);
@@ -69,7 +70,7 @@ final class Prayer implements LocationListener{
   }
   imsak=a.txt("",14,a.accent,true);a.body.addView(imsak,-1,-2);a.space(a.body,6);
   source=a.txt("",12,a.muted,false);source.setSingleLine(false);a.body.addView(source,-1,-2);
-  if(a.tv)zone.requestFocus();
+  if(a.tv)(canLocate()?gps:zone).requestFocus();
   if(a.active)start();
  }
  void start(){
@@ -180,7 +181,7 @@ final class Prayer implements LocationListener{
   try{times=Times.read(raw,code,now);next=Times.next(times,now.get(11)*60+now.get(12));}catch(Exception ignored){}
   String date=String.format(Locale.US,"%02d/%02d/%d",now.get(5),now.get(2)+1,now.get(1));
   caption.setText(date+"  •  "+(code.isEmpty()?"MYT":code)+(auto()&&!verified&&!code.isEmpty()?t("  •  Last zone","  •  Zon terakhir"):""));
-  place.setText(zones.containsKey(code)?zones.get(code):a.tv?t("Choose a Malaysian zone.","Pilih zon Malaysia."):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));
+  place.setText(zones.containsKey(code)?zones.get(code):!canLocate()?t("Choose a Malaysian zone.","Pilih zon Malaysia."):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));
   headline.setText(code.isEmpty()?t("Select zone","Pilih zon"):times==null?t("No schedule","Tiada jadual"):next<0?t("After Isha","Selepas Isyak"):names[next]+"   "+PrayerMath.display(times[next]));
   for(int i=0;i<6;i++){values[i].setText(times==null?"–":PrayerMath.display(times[i]));values[i].setTextColor(next==i?0xff8cede1:a.white);}
   int remaining=next<0?-1:PrayerMath.minutes(times[next])-now.get(11)*60-now.get(12);
