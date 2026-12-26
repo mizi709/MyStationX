@@ -2,7 +2,7 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** 0.8.6 introduces the permanent package my.mystationx.app with a new signing key held by the owner. It installs beside the earlier my.sonar.raya.direct.test builds (up to 0.8.5) and does not import their favourites or settings. Remove the earlier app when ready. 0.8.6 is not published yet. [0.8.5](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) remains available for the earlier package.
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 is designed to update 0.8.5 in place and keep favourites and settings. It is not published yet; [0.8.5](https://raw.githubusercontent.com/mizi709/MyStationX/updates/MyStationX-0.8.5.apk) is the current release.
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 

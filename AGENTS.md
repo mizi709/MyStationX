@@ -39,16 +39,16 @@ Preserve existing features unless the owner asks to remove one: radio, favourite
 
 ## Builds and releases
 
-- Check runs on each pull request. It tests, scans for secrets and attaches MyStationX Dev (my.mystationx.app.dev), which installs beside the real app and has no auto-update.
+- Check runs on each pull request. It tests, scans for secrets and attaches MyStationX Dev (my.sonar.raya.direct.test.dev), which installs beside the real app and has no auto-update.
 - Release runs when the integrator pushes a tag such as v0.8.6 on a commit in release/0.7.0. It builds first, then waits for the owner in the release environment before signing and publishing to updates.
-- stable.json serves my.mystationx.app. Leave latest.json and older APKs unchanged for the retired package.
+- latest.json on updates serves my.sonar.raya.direct.test. Installed apps read it, so its format and the applicationId must not change. Leave older APKs in place.
 - Stop if the certificate does not match QA/signer.sha256. Never replace the key to get past that check.
 
 ### One-time owner setup
 
 1. Settings → Environments → New environment, named release. Add mizi709 under Required reviewers and save. Do this before adding secrets.
 2. In that environment (not under repository secrets) add KEYSTORE_B64 and KEYSTORE_PASSWORD.
-3. Commit the certificate fingerprint as QA/signer.sha256 through a pull request.
+3. QA/signer.sha256 already holds the fingerprint of the original key (from 0.6.2). The public certificate is safe to share, the keystore is not.
 4. Keep a copy of the key outside GitHub. Without it the app can never be updated in place.
 
 An agent that has the owner's admin access could bypass these controls. Give auditors read access only.

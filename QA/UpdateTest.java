@@ -74,7 +74,7 @@ public final class UpdateTest {
   System.out.println("PASS unavailable primary, malformed cache and conflicting same-code digest");
   assert Release.endpoint(true,t).startsWith(Release.API+"&check=");
   assert !Release.endpoint(true,t).equals(Release.endpoint(true,t+1));
-  assert Release.endpoint(false,t).startsWith(Release.ROOT+"stable.json?slot=");
+  assert Release.endpoint(false,t).startsWith(Release.ROOT+"latest.json?slot=");
   assert !Release.endpoint(false,t).equals(Release.endpoint(false,t+Release.ACTIVE));
   System.out.println("PASS unique API probes and hourly backup URL rotation");
   assert Release.due(0,t)&&!Release.due(t,t+3599999)&&Release.due(t,t+3600000)&&Release.due(t,t-1);

@@ -4,7 +4,7 @@ android {
     compileSdk 35
     buildToolsVersion "35.0.0"
     defaultConfig {
-        applicationId "my.mystationx.app"
+        applicationId "my.sonar.raya.direct.test"
         minSdk 21
         targetSdk 35
         versionCode 24

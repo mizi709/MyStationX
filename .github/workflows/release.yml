@@ -60,5 +60,5 @@ jobs:
           printf %s "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
           test -d "$ANDROID_HOME/build-tools/35.0.0" || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" > /dev/null || true
           UNSIGNED=$(ls "$RUNNER_TEMP"/unsigned/*-unsigned.apk) KEYSTORE="$RUNNER_TEMP/key.jks" bash QA/release.sh
-      - name: Publish the APK and stable.json together
+      - name: Publish the APK and latest.json together
         run: bash QA/publish.sh
