@@ -54,29 +54,21 @@ public class PrayerWidget extends AppWidgetProvider{
   if(x.on==old.on&&x.id.equals(old.id))return;
   radio=x;update(c);
  }
- static PendingIntent alarm(Context c,int code){
-  return PendingIntent.getBroadcast(c,code,new Intent(c,PrayerWidget.class).setAction(TICK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
- }
- /**
-  * Two alarms. The tick only moves the sun, so a sleeping phone is left asleep. The turn is a prayer or midnight,
-  * at most six a day, and also runs in Doze so an old prayer is not still shown as next when the screen comes on.
-  */
- static void schedule(Context c,long tick,long turn){
-  AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);PendingIntent a=alarm(c,741),b=alarm(c,745);
-  if(tick==0){m.cancel(a);m.cancel(b);return;}
-  m.set(AlarmManager.RTC,tick,a);
-  if(Reminders.precise(c))try{
-   if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,turn,b);else m.setExact(AlarmManager.RTC_WAKEUP,turn,b);return;
-  }catch(SecurityException ignored){}
-  if(Build.VERSION.SDK_INT>=23)m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,turn,b);else m.set(AlarmManager.RTC_WAKEUP,turn,b);
+ /** Moves the sun and ends the entry notice. It never wakes the phone. Prayer changes and midnight are in Reminders. */
+ static void tick(Context c,long at){
+  AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
+  PendingIntent p=PendingIntent.getBroadcast(c,741,new Intent(c,PrayerWidget.class).setAction(TICK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+  if(at==0){m.cancel(p);return;}
+  try{if(Reminders.precise(c)){m.setExact(AlarmManager.RTC,at,p);return;}}catch(SecurityException ignored){}
+  m.set(AlarmManager.RTC,at,p);
  }
  static synchronized void draw(Context c){
   int[] ids=ids(c);
-  if(ids.length==0){schedule(c,0,0);return;}
+  if(ids.length==0){tick(c,0);Reminders.schedule(c);return;}
   SharedPreferences prefs=Reminders.prefs(c);String zone=prefs.getString("zone","");
   long now=System.currentTimeMillis();WidgetPlan plan=null;
   try{plan=WidgetPlan.of(prefs.getString("month"+zone,""),zone,now);}catch(Exception missing){}
-  schedule(c,plan==null?WidgetPlan.retry(now):plan.wake,plan==null?WidgetPlan.midnight(now):plan.turn);
+  tick(c,plan==null?WidgetPlan.retry(now):plan.wake);Reminders.schedule(c);
   if(plan==null&&!zone.isEmpty())Reminders.refresh(c,true);
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   for(int id:ids){
@@ -150,7 +142,7 @@ public class PrayerWidget extends AppWidgetProvider{
   v.setContentDescription(R.id.w_qibla,ms?"Arah kiblat":"Qibla direction");
   Radio s=radio;boolean playing=s.on;
   int icon=playing?R.drawable.widget_pause:R.drawable.widget_play;String act=playing?(ms?"Jeda radio":"Pause radio"):(ms?"Main radio":"Play radio");
-  PendingIntent radio=open(c,744,new Intent(c,WidgetRadio.class).putExtra("play",!playing));
+  PendingIntent radio=open(c,744,new Intent(c,WidgetRadio.class).setAction(playing?WidgetRadio.PAUSE:WidgetRadio.PLAY));
   boolean large=shape==Shape.LARGE;
   v.setViewVisibility(R.id.w_radio,large?View.GONE:View.VISIBLE);
   v.setViewVisibility(R.id.w_extra,large?View.VISIBLE:View.GONE);

@@ -27,17 +27,29 @@ public class Reminders extends BroadcastReceiver {
   Intent intent=new Intent(c,Reminders.class).setAction(FIRE).putExtra("zone",zone).putExtra("at",at);
   return PendingIntent.getBroadcast(c,731,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
  }
+ /**
+  * The app's only alarm that may run in Doze, because Android limits those per app. It fires at the next alert or the
+  * widget's next change, whichever is first, and onReceive serves both. "at" is 0 for a missing timetable and -1 when
+  * only the widget needs it; post() ignores both.
+  */
  static synchronized void schedule(Context c){
   try{
    SharedPreferences p=prefs(c);int flags=p.getInt("alerts",0);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
    long now=System.currentTimeMillis();
-   if(flags==0||zone.isEmpty()||!permitted(c)){m.cancel(token(c,"",0));return;}
-   PrayerPlan.Event event=null;
-   try{event=PrayerPlan.next(p.getString("month"+zone,""),zone,now,flags);}catch(Exception ignored){}
-   long at=event==null?now+3600000L:event.at;
-   PendingIntent alarm=token(c,zone,event==null?0:at);
-   if(event!=null&&precise(c))try{
+   boolean alerts=flags!=0&&!zone.isEmpty()&&permitted(c),widget=PrayerWidget.active(c);
+   if(!alerts&&!widget){m.cancel(token(c,"",0));return;}
+   String month=p.getString("month"+zone,"");PrayerPlan.Event event=null;
+   if(alerts)try{event=PrayerPlan.next(month,zone,now,flags);}catch(Exception ignored){}
+   long at=!alerts?Long.MAX_VALUE:event==null?now+3600000L:event.at,mark=!alerts?-1:event==null?0:at;
+   boolean exact=event!=null;
+   if(widget){
+    long turn=WidgetPlan.midnight(now);
+    try{turn=WidgetPlan.of(month,zone,now).turn;}catch(Exception missing){}
+    if(turn<at){at=turn;mark=mark==0?0:-1;exact=true;}
+   }
+   PendingIntent alarm=token(c,zone,mark);
+   if(exact&&precise(c))try{
     if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(0,at,alarm);else m.setExact(0,at,alarm);return;
    }catch(SecurityException ignored){}
    if(Build.VERSION.SDK_INT>=23)m.setAndAllowWhileIdle(0,at,alarm);else m.set(0,at,alarm);
@@ -47,12 +59,12 @@ public class Reminders extends BroadcastReceiver {
   PendingResult pending=goAsync();
   new Thread(()->{
    try{
-    if(FIRE.equals(i.getAction()))post(c,i.getStringExtra("zone"),i.getLongExtra("at",0));
+    if(FIRE.equals(i.getAction()))try{post(c,i.getStringExtra("zone"),i.getLongExtra("at",0));}catch(Exception ignored){}
     refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);schedule(c);PrayerWidget.draw(c.getApplicationContext());
    }catch(Exception ignored){schedule(c);}finally{pending.finish();}
   },"PrayerAlert").start();
  }
- static void refresh(Context c,boolean force){
+ static synchronized void refresh(Context c,boolean force){
   SharedPreferences p=prefs(c);JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
   if(!needed(c)){jobs.cancel(734);jobs.cancel(735);return;}
   String z=p.getString("zone","");if(z.isEmpty())return;

@@ -6,6 +6,8 @@ import org.json.*;
 import static my.sonar.raya.Library.*;
 /** Invisible step behind the widget's radio button. An activity may always start playback; a widget broadcast may not. */
 public class WidgetRadio extends Activity{
+ /** Separate actions give separate PendingIntents, so building Play can never change a Pause already on screen. */
+ static final String PLAY="my.sonar.raya.WIDGET_PLAY",PAUSE="my.sonar.raya.WIDGET_PAUSE";
  static Item last(Context c){
   SharedPreferences p=c.getSharedPreferences("sona",0);String id=p.getString("lastRadio","");
   if(id.isEmpty())return null;
@@ -16,7 +18,7 @@ public class WidgetRadio extends Activity{
  protected void onCreate(Bundle b){
   super.onCreate(b);
   try{
-   Audio s=Audio.live;Item x;boolean play=getIntent().getBooleanExtra("play",true);
+   Audio s=Audio.live;Item x;boolean play=!PAUSE.equals(getIntent().getAction());
    // Does what the button showed. After Android killed the app, an old Pause must not start the radio.
    if(!play||s!=null&&s.requested()){
     if(!play&&s!=null&&s.requested())s.toggle();

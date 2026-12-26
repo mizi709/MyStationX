@@ -100,20 +100,77 @@ public class PrayerWidgetTest{
   jobs.cancel(735);Reminders.prefs(c).edit().putLong("triedKDH04",System.currentTimeMillis()).commit();
   PrayerWidget.draw(c);assertNull("no new sync right after a failure",jobs.getPendingJob(735));
  }
- /** Alarm for a prayer or midnight must wake the phone; the one that moves the sun must not. */
- @Test public void alarms(){
-  long tick=System.currentTimeMillis()+60000,turn=tick+60000;
-  PrayerWidget.schedule(c,tick,turn);
-  AlarmManager am=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
-  List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> all=Shadows.shadowOf(am).getScheduledAlarms();
-  assertEquals(2,all.size());
-  for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:all){
-   boolean t=x.getTriggerAtMs()==turn;assertEquals(t?AlarmManager.RTC_WAKEUP:AlarmManager.RTC,x.getType());assertEquals(t,x.isAllowWhileIdle());
+ List<org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm> alarms(){return Shadows.shadowOf((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms();}
+ /** Alerts and widget share one Doze alarm; the one that moves the sun never wakes the phone. */
+ @Test public void oneDozeAlarm()throws Exception{
+  Calendar day=Times.now();
+  org.json.JSONObject month=new org.json.JSONObject(raw);org.json.JSONArray rows=month.getJSONArray("prayerTime");
+  String[] names={"Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"};
+  for(int i=0;i<3;i++,day.add(5,1))rows.getJSONObject(i).put("date",String.format(Locale.US,"%02d-%s-%d",day.get(5),names[day.get(2)],day.get(1)));
+  for(int flags:new int[]{0,1,7}){
+   Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",month.toString()).putInt("alerts",flags).commit();
+   Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
+   if(flags==0)place();
+   PrayerWidget.draw(c);
+   long now=System.currentTimeMillis(),turn=WidgetPlan.of(month.toString(),"KDH04",now).turn;
+   int doze=0;
+   for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:alarms()){
+    if(!x.isAllowWhileIdle()){assertEquals(AlarmManager.RTC,x.getType());continue;}
+    doze++;assertEquals(AlarmManager.RTC_WAKEUP,x.getType());
+    PrayerPlan.Event e=PrayerPlan.next(month.toString(),"KDH04",now,flags);
+    assertEquals(e==null?turn:Math.min(turn,e.at),x.getTriggerAtMs());
+    assertEquals(e!=null&&e.at<=turn?e.at:-1,Shadows.shadowOf(x.operation).getSavedIntent().getLongExtra("at",9));
+   }
+   assertEquals("flags "+flags,1,doze);assertEquals(2,alarms().size());
   }
-  PrayerWidget.schedule(c,0,0);assertTrue(Shadows.shadowOf(am).getScheduledAlarms().isEmpty());
+ }
+ @Test public void oldPauseTokenStaysPause()throws Exception{
+  long now=at(14,52);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);View old;
+  try{PrayerWidget.radio=new PrayerWidget.Radio("0_x|","Hot FM",true);old=PrayerWidget.build(c,p,"KDH04",now,316,167).apply(c,new FrameLayout(c));}
+  finally{PrayerWidget.radio=PrayerWidget.OFF;}
+  View fresh=PrayerWidget.build(c,p,"KDH04",now,316,167).apply(c,new FrameLayout(c));
+  old.findViewById(R.id.w_radio).performClick();
+  assertEquals(WidgetRadio.PAUSE,Shadows.shadowOf((Application)c).getNextStartedActivity().getAction());
+  fresh.findViewById(R.id.w_radio).performClick();
+  assertEquals(WidgetRadio.PLAY,Shadows.shadowOf((Application)c).getNextStartedActivity().getAction());
+ }
+ String today()throws Exception{
+  String[] names={"Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"};Calendar d=Times.now();
+  org.json.JSONObject m=new org.json.JSONObject(raw);m.getJSONArray("prayerTime").getJSONObject(0).put("date",String.format(Locale.US,"%02d-%s-%d",d.get(5),names[d.get(2)],d.get(1)));
+  return m.toString();
+ }
+ @Test public void twoJobsDownloadOnce()throws Exception{
+  String reply=today();java.util.concurrent.CountDownLatch in=new java.util.concurrent.CountDownLatch(1),go=new java.util.concurrent.CountDownLatch(1);
+  java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+  PrayerSync.Task a=new PrayerSync.Task(c,735,"KDH04"),b=new PrayerSync.Task(c,734,"KDH04");
+  Thread t=new Thread(()->a.run((u,f)->{calls.incrementAndGet();in.countDown();go.await();if(f!=null)throw new IOException();return reply;}));
+  t.start();in.await();
+  PrayerFetch.Net never=(u,f)->{throw new AssertionError("second download");};
+  assertFalse("the periodic job leaves it to the first",b.run(never));
+  go.countDown();t.join();
+  assertEquals(reply,Reminders.prefs(c).getString("monthKDH04",""));assertTrue(PrayerSync.running.isEmpty());
+  assertFalse("fresh data is not fetched again",new PrayerSync.Task(c,734,"KDH04").run(never));
+  assertFalse("not within 15 minutes, even as a one-off",new PrayerSync.Task(c,735,"KDH04").run(never));
+ }
+ @Test public void stoppedJobSavesNothing()throws Exception{
+  String reply=today();PrayerSync.Task a=new PrayerSync.Task(c,735,"KDH04");
+  a.run((u,f)->{a.stop();return reply;});
+  assertFalse(Reminders.prefs(c).contains("monthKDH04"));assertFalse(Reminders.prefs(c).contains("updatedKDH04"));
+  assertTrue(PrayerSync.running.isEmpty());
+ }
+ /** A real socket that never answers: stop() must end the read long before its 12 second timeout. */
+ @Test(timeout=9000) public void stopClosesTheConnection()throws Exception{
+  try(java.net.ServerSocket s=new java.net.ServerSocket(0,5,java.net.InetAddress.getByName("127.0.0.1"))){
+   PrayerSync.Task a=new PrayerSync.Task(c,735,"KDH04");
+   Thread t=new Thread(()->a.run((u,f)->a.read("http://127.0.0.1:"+s.getLocalPort()+"/",f)));
+   t.start();s.accept();Thread.sleep(300);
+   long began=System.nanoTime();a.stop();t.join();
+   assertTrue((System.nanoTime()-began)/1000000<4000);
+   assertFalse(Reminders.prefs(c).contains("monthKDH04"));
+  }
  }
  @Test public void oldPauseButtonDoesNotStartRadio(){
-  for(int i=0;i<2;i++)Robolectric.buildActivity(WidgetRadio.class,new Intent().putExtra("play",false)).create();
+  for(int i=0;i<2;i++)Robolectric.buildActivity(WidgetRadio.class,new Intent(WidgetRadio.PAUSE)).create();
   assertNull(Shadows.shadowOf((Application)c).getNextStartedService());
   assertNull(Shadows.shadowOf((Application)c).getNextStartedActivity());
  }
