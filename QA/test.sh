@@ -3,5 +3,5 @@ set -eu
 mkdir -p build/qa5
 test -s build/qa5/json.jar || curl -fsSL https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o build/qa5/json.jar
 cp="build/qa5:build/qa5/json.jar:$ANDROID_HOME/platforms/android-35/android.jar"
-javac -cp "$cp" -d build/qa5 QA/{Check5,Check6,UpdateTest,SmartTest,SpectrumTest,CarTest,LruCache,PrayerTest,RadioHealthTest,GuideTest}.java app/src/main/java/my/sonar/raya/{Routes,Release,Smart,PrayerPlan,Spectrum,Tone,Library,CarRadio,TVSources,Playlist,Times,PrayerMath,RadioHealth,Guide}.java
+javac -cp "$cp" -d build/qa5 QA/{Check5,Check6,UpdateTest,SmartTest,SpectrumTest,CarTest,LruCache,PrayerTest,RadioHealthTest,GuideTest}.java app/src/main/java/my/sonar/raya/{Routes,PrayerFetch,Release,Smart,PrayerPlan,Spectrum,Tone,Library,CarRadio,TVSources,Playlist,Times,PrayerMath,RadioHealth,Guide}.java
 for t in Check5 Check6 UpdateTest SmartTest SpectrumTest CarTest PrayerTest RadioHealthTest GuideTest;do java -ea -cp "$cp" my.sonar.raya.$t;done

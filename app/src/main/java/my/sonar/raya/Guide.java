@@ -38,10 +38,11 @@ final class Guide {
    try{
     byte[] zipped=get("https://epg.pw/xmltv/epg_MY.xml.gz",5000000);
     try(OutputStream out=new FileOutputStream(temp)){out.write(zipped);}
-    fetched=temp.renameTo(cache);
+    fetched=install(temp,cache,now);
    }catch(Exception ignored){}finally{temp.delete();}
   }
-  if(fetched||now>=until){
+  if(fetched)until=now+PARSE;
+  else if(now>=until){
    until=now+PARSE;
    if(cache.isFile())try(InputStream in=new java.util.zip.GZIPInputStream(new BufferedInputStream(new FileInputStream(cache)))){
     parse(in,now);
@@ -49,12 +50,19 @@ final class Guide {
   }
   return at(key(x.t),utc(now));
  }
+ /** Replaces the cache only when the download unpacks fully and holds current programmes. */
+ static boolean install(File temp,File cache,long now){
+  try(InputStream in=new java.util.zip.GZIPInputStream(new BufferedInputStream(new FileInputStream(temp)))){
+   if(!parse(in,now))return false;
+  }catch(Exception broken){return false;}
+  return temp.renameTo(cache);
+ }
  static String at(String key,String utc){
   List<String[]> a=schedule.get(key);
   if(a!=null)for(String[] e:a)if(e[0].compareTo(utc)<=0&&e[1].compareTo(utc)>0)return e[2];
   return "";
  }
- static void parse(InputStream in,long now)throws Exception{
+ static boolean parse(InputStream in,long now)throws Exception{
   Map<String,String> ids=new HashMap<>();
   Map<String,List<String[]>> next=new HashMap<>();
   Pattern channel=Pattern.compile("<channel id=\"(\\d+)\"");
@@ -76,6 +84,7 @@ final class Guide {
     next.get(key).add(new String[]{start,end,t});key=null;
    }
   }
-  if(!next.isEmpty()){schedule.clear();schedule.putAll(next);}
+  if(next.isEmpty())return false;
+  schedule.clear();schedule.putAll(next);return true;
  }
 }

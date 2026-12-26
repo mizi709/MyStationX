@@ -14,6 +14,23 @@ public class PrayerTest {
    assert mixed:"a timetable for another zone must be refused";
   }
   System.out.println("PASS JAKIM timetable for KDH04, KDH01 and PLS01, and refusal of another zone");
+  String dec=java.nio.file.Files.readString(java.nio.file.Path.of("QA/fixtures/KDH04.json")),jan=java.nio.file.Files.readString(java.nio.file.Path.of("QA/fixtures/KDH04-2027-01.json"));
+  day.set(2026,11,31,21,0);Calendar next=Times.nextMonth(day);
+  assert next.get(1)==2027&&next.get(2)==0&&next.get(5)==1;
+  assert PrayerPlan.next(dec,"KDH04",day.getTimeInMillis(),1)==null;
+  String both=Times.join(dec,jan,"KDH04",next);
+  PrayerPlan.Event dawn=PrayerPlan.next(both,"KDH04",day.getTimeInMillis(),1);
+  Calendar at1=Calendar.getInstance(Times.MY,Locale.US);at1.setTimeInMillis(dawn.at);
+  assert dawn.id==1&&at1.get(1)==2027&&at1.get(2)==0&&at1.get(5)==1&&at1.get(11)==6&&at1.get(12)==13;
+  assert String.join(" ",Times.read(both,"KDH04",day)).equals(String.join(" ",Times.read(dec,"KDH04",day)));
+  assert Times.join(dec,both,"KDH04",next).equals(both):"a saved next month is reused when the refresh fails";
+  for(String bad:new String[]{dec,"",jan.replace("KDH04","KDH01"),jan.replace("17-Jan-2027","17-Jan-2028"),jan.replaceFirst("\"fajr\":\"06","\"fajr\":\"16")}){
+   boolean refused=false;try{Times.join(dec,bad,"KDH04",next);}catch(Exception ok){refused=true;}
+   assert refused;
+  }
+  Calendar leap=Calendar.getInstance(Times.MY,Locale.US);leap.clear();leap.set(2027,0,31,12,0);
+  assert Times.nextMonth(leap).get(2)==1&&Times.nextMonth(leap).getActualMaximum(5)==28;
+  System.out.println("PASS 31 December to 1 January with official data, reuse offline, and refusal of partial, wrong zone or wrong year rows");
   byte[] map=java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/areas.bin"));
   double[][] at={{5.70,100.70},{5.68,100.92},{6.12,100.37},{6.44,100.20},{3.14,101.69}};
   String[] zone={"KDH03","KDH04","KDH01","PLS01","WLY01"};

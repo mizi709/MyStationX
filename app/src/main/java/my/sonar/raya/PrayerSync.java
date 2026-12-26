@@ -10,8 +10,7 @@ public final class PrayerSync extends JobService {
    try{
     SharedPreferences p=Reminders.prefs(this);String z=p.getString("zone","");
     if((p.getInt("alerts",0)!=0||p.getInt("pauseMinutes",0)>0)&&z.matches("[A-Z]{3}[0-9]{2}")){
-     String data=new String(get("https://www.e-solat.gov.my/index.php?r=esolatApi/takwimsolat&period=month&zone="+z,80000),"UTF-8");
-     Times.read(data,z,Times.now());
+     String data=PrayerFetch.month(z,p.getString("month"+z,""));
      p.edit().putString("month"+z,data).putLong("updated"+z,System.currentTimeMillis()).apply();
     }
    }catch(Exception e){retry=true;}

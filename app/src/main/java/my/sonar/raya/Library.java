@@ -164,11 +164,17 @@ final class Library {
             return buf.toByteArray();
         }
     }
-    static byte[] get(String url,int max)throws Exception {
+    static byte[] get(String url,int max)throws Exception {return request(url,null,max);}
+    static byte[] post(String url,String form,int max)throws Exception {return request(url,form,max);}
+    private static byte[] request(String url,String form,int max)throws Exception {
         HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();
         try{
             h.setRequestProperty("User-Agent","MyStationX/0.6 Android");
             h.setConnectTimeout(7500);h.setReadTimeout(12000);
+            if(form!=null){
+                h.setDoOutput(true);h.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
+                try(OutputStream out=h.getOutputStream()){out.write(form.getBytes("UTF-8"));}
+            }
             if(h.getResponseCode()!=200)throw new IOException("HTTP "+h.getResponseCode());
             return read(h.getInputStream(),max);
         }finally{h.disconnect();}

@@ -27,6 +27,20 @@ final class Times{
     if(j>0&&out[j-1].compareTo(out[j])>=0)throw new IOException("sequence");
    }return out;
  }
+ static Calendar nextMonth(Calendar now){
+  Calendar next=(Calendar)now.clone();next.set(5,1);next.add(2,1);return next;
+ }
+ /** Adds a complete, validated following month from the same zone. Throws rather than keep partial data. */
+ static String join(String month,String source,String code,Calendar next)throws Exception{
+  JSONObject data=new JSONObject(month);
+  if(!code.equals(data.getString("zone")))throw new IOException("zone");
+  JSONArray rows=data.getJSONArray("prayerTime");
+  Calendar day=(Calendar)next.clone();
+  for(int d=1,last=next.getActualMaximum(5);d<=last;d++){
+   day.set(5,d);read(source,code,day);rows.put(row(source,code,day));
+  }
+  return data.toString();
+ }
  static int next(String[] times,int minute){
   for(int j=0;j<times.length;j++)if(j!=1&&minute<Integer.parseInt(times[j].substring(0,2))*60+Integer.parseInt(times[j].substring(3)))return j;
   return -1;

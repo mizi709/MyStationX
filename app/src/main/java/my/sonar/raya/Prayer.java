@@ -152,14 +152,11 @@ final class Prayer implements LocationListener{
   if(code.isEmpty()||updating)return;
   long age=System.currentTimeMillis()-a.prefs.getLong("updated"+code,0);
   if(!force&&valid()&&age>=0&&age<21600000)return;
-  updating=true;checkAt=SystemClock.elapsedRealtime()+300000;int id=++request;String zone=code;
+  updating=true;checkAt=SystemClock.elapsedRealtime()+300000;int id=++request;String zone=code,previous=raw;
   note=t("Updating…","Mengemas kini…");paint();
   io.execute(()->{
    String received="";
-   for(String period:new String[]{"month","week"})try{
-    String data=new String(get("https://www.e-solat.gov.my/index.php?r=esolatApi/takwimsolat&period="+period+"&zone="+zone,80000),"UTF-8");
-    Times.read(data,zone,Times.now());received=data;break;
-   }catch(Exception ignored){}
+   try{received=PrayerFetch.month(zone,previous);}catch(Exception ignored){}
    final String result=received;
    a.runOnUiThread(()->{
     if(!running||id!=request)return;
