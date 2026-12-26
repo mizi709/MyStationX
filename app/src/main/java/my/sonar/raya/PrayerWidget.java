@@ -91,6 +91,16 @@ public class PrayerWidget extends AppWidgetProvider{
  static PendingIntent open(Context c,int code,Intent i){
   return PendingIntent.getActivity(c,code,i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
  }
+ /** Android 8 and later shrink widget text themselves. Older versions get a size measured here. */
+ static boolean autoSize=Build.VERSION.SDK_INT>=26;
+ /** Largest size up to sp that fits a box of the given dp width and height. */
+ static void fit(Context c,RemoteViews v,int id,String text,float sp,float width,float height){
+  if(autoSize||text.isEmpty())return;
+  android.graphics.Paint paint=new android.graphics.Paint();paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));paint.setTextSize(100);
+  float size=Math.min(sp*c.getResources().getConfiguration().fontScale,height/1.2f);
+  size=Math.max(6,Math.min(size,width*.95f/paint.measureText(text)*100));
+  v.setTextViewTextSize(id,android.util.TypedValue.COMPLEX_UNIT_DIP,size);
+ }
  static RemoteViews build(Context c,WidgetPlan p,String zone,long now,int w,int h){
   boolean ms=Reminders.prefs(c).getBoolean("ms",false);
   Shape shape=shape(w,h);boolean wide=shape==Shape.WIDE||shape==Shape.LARGE,compact=shape==Shape.SMALL&&h<148;
@@ -113,7 +123,10 @@ public class PrayerWidget extends AppWidgetProvider{
   v.setTextViewText(R.id.w_place,zone.isEmpty()?"MyStationX":shape==Shape.SMALL||shape==Shape.STRIP?zone:place(c,zone));
   String date=WidgetPlan.date(now,ms);if(wide&&w<360)date=date.substring(0,date.length()-5);
   String hijri=p==null?"":p.hijri(ms);
-  if(shape!=Shape.STRIP)v.setTextViewText(R.id.w_date,w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · "));
+  if(shape!=Shape.STRIP){
+   String line=w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · ");
+   v.setTextViewText(R.id.w_date,line);fit(c,v,R.id.w_date,line,wide?12:11,wide?w-28-(shape==Shape.LARGE?48:96):w-26,wide?17:15);
+  }
   String[] label=ms?WidgetPlan.bm:WidgetPlan.en;
   boolean ready=p!=null&&p.nextAt>0;
   String kicker,title;
@@ -126,6 +139,11 @@ public class PrayerWidget extends AppWidgetProvider{
   }
   v.setTextViewText(R.id.w_kicker,kicker);v.setTextColor(R.id.w_kicker,p!=null&&p.entered>=0?GOLD:0xe6ffffff);
   v.setTextViewText(R.id.w_next,title);
+  boolean small=shape==Shape.SMALL;float text=small?w-26:shape==Shape.STRIP?(w-32)/2f:(w-24)*.54f-4;
+  fit(c,v,R.id.w_kicker,kicker,small?10:11,text,small?13:14);
+  fit(c,v,R.id.w_next,title,small?15:16,text,small?19:20);
+  fit(c,v,R.id.w_count,"88:88:88",small?21:shape==Shape.STRIP?22:24,text,small?25:shape==Shape.STRIP?26:28);
+  fit(c,v,R.id.w_place,"KDH04",small?9:shape==Shape.STRIP?10:11,60,small?12:shape==Shape.STRIP?13:16);
   boolean counts=ready&&Build.VERSION.SDK_INT>=24;
   v.setViewVisibility(R.id.w_count,counts?View.VISIBLE:View.GONE);
   if(counts){
@@ -136,6 +154,7 @@ public class PrayerWidget extends AppWidgetProvider{
   for(int i=0;i<5;i++){
    int n=shown[i];boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null?"":p.times[n];
    v.setTextViewText(names[i],label[n]);v.setTextViewText(values[i],time.isEmpty()?"–":PrayerMath.display(time));
+   fit(c,v,names[i],label[n],12,(w-24)/5f-6,16);fit(c,v,values[i],"88:88 PM",13,(w-24)/5f-6,18);
    v.setTextColor(names[i],on?GOLD:0xe6ffffff);v.setTextColor(values[i],on?GOLD:WHITE);
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
@@ -152,12 +171,13 @@ public class PrayerWidget extends AppWidgetProvider{
   }else{
    String more="";
    if(p!=null)more=join(p.imsak.isEmpty()?"":"Imsak "+PrayerMath.display(p.imsak),"Syuruk "+PrayerMath.display(p.times[1]),p.dhuha.isEmpty()?"":"Dhuha "+PrayerMath.display(p.dhuha));
-   v.setTextViewText(R.id.w_more,more);
+   v.setTextViewText(R.id.w_more,more);fit(c,v,R.id.w_more,more,11,w-24,24);
    String station=s.title;
    if(station.isEmpty()){Item last=WidgetRadio.last(c);if(last!=null)station=last.t;}
    v.setImageViewResource(R.id.w_play,icon);
    v.setTextViewText(R.id.w_station,station.isEmpty()?(ms?"Buka radio":"Open radio"):station);
    v.setTextViewText(R.id.w_state,playing?(ms?"Radio dibuka":"Radio on"):station.isEmpty()?"MyStationX":(ms?"Tekan untuk main":"Tap to play"));
+   fit(c,v,R.id.w_station,"M",14,60,19);fit(c,v,R.id.w_state,"M",11,60,15);
    v.setContentDescription(R.id.w_bar,act+(station.isEmpty()?"":", "+station));v.setOnClickPendingIntent(R.id.w_bar,radio);
   }
   return v;

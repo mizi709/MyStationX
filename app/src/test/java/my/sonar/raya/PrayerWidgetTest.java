@@ -27,13 +27,25 @@ public class PrayerWidgetTest{
  }
  static long at(int h,int m){Calendar d=Calendar.getInstance(Times.MY,Locale.US);d.clear();d.set(2026,11,26,h,m);return d.getTimeInMillis();}
  View show(String name,WidgetPlan p,String zone,long now,int w,int h)throws Exception{
-  View v=PrayerWidget.build(c,p,zone,now,w,h).apply(c,new FrameLayout(c));
+  RemoteViews views=PrayerWidget.build(c,p,zone,now,w,h);View v=views.apply(c,new FrameLayout(c));
+  if(!PrayerWidget.autoSize){noAutoSize(v);views.reapply(c,v);}
   float d=c.getResources().getDisplayMetrics().density;int pw=Math.round(w*d),ph=Math.round(h*d);
   for(int i=0;i<2;i++){v.measure(View.MeasureSpec.makeMeasureSpec(pw,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(ph,View.MeasureSpec.EXACTLY));v.layout(0,0,pw,ph);}
   Bitmap b=Bitmap.createBitmap(pw,ph,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));
   File f=new File("build/widget/"+name+".png");f.getParentFile().mkdirs();
   try(OutputStream out=new FileOutputStream(f)){b.compress(Bitmap.CompressFormat.PNG,100,out);}
   fits(name,v);return v;
+ }
+ /** What Android 5 to 7 do with the same layout: fixed text sizes only. */
+ static void noAutoSize(View v){
+  if(v instanceof TextView){TextView t=(TextView)v;t.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);t.setTextSize(24);}
+  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)noAutoSize(((ViewGroup)v).getChildAt(i));
+ }
+ @Test public void fitsBeforeAndroid8()throws Exception{
+  PrayerWidget.autoSize=false;try{everySizeFits();}finally{PrayerWidget.autoSize=true;}
+ }
+ @Test @Config(fontScale=1.3f) public void largeTextFitsBeforeAndroid8()throws Exception{
+  PrayerWidget.autoSize=false;try{largeTextFits();}finally{PrayerWidget.autoSize=true;}
  }
  /** Every visible text must be drawn in full, inside its parent. */
  static void fits(String name,View v){

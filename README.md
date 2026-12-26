@@ -4,6 +4,8 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 updates 0.8.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
+**Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
+
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
 ## 0.8.7 • Prayer widget
@@ -15,7 +17,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Alarms:** the countdown is drawn by the launcher. Prayer changes and midnight, at most six a day, use an alarm that also runs in Doze. Prayer alerts share that one alarm, because Android limits such alarms per app. The sun moves with an alarm that never wakes the phone, plus one hourly system refresh. Without the Alarms & reminders permission, or if the phone maker delays alarms, a change can be some minutes late and the countdown then runs below zero.
 - **Alerts:** every wake-up first shows an alert that is due and not yet shown, so a redraw, repeat or late alarm cannot lose or double it. If two are due, only the newer is shown. An alert 15 minutes late or more is skipped.
 - **Sync:** the background timetable job waits for a network, backs off from 15 minutes after a failure and is never restarted by a redraw. Only one download runs per zone, and a job the system stops saves nothing.
-- **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 104 sizes and checks that no text is cut (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
+- **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 104 sizes and checks that no text is cut, also with the fixed text sizes used before Android 8 (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
 
 ## 0.8.6 • Stability and sharper station logos
 
