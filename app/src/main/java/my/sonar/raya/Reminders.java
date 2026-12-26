@@ -17,7 +17,7 @@ public class Reminders extends BroadcastReceiver {
  }
  /** True while something still needs a fresh timetable in the background. */
  static boolean needed(Context c){
-  SharedPreferences p=prefs(c);return p.getInt("alerts",0)!=0||p.getInt("pauseMinutes",0)>0||PrayerWidget.active(c);
+  SharedPreferences p=prefs(c);return Device.alerts(c)!=0||p.getInt("pauseMinutes",0)>0||PrayerWidget.active(c);
  }
  static void update(Context c){
   Context app=c.getApplicationContext();
@@ -36,7 +36,7 @@ public class Reminders extends BroadcastReceiver {
  static void schedule(Context c){schedule(c,System.currentTimeMillis());}
  static synchronized void schedule(Context c,long now){
   try{
-   SharedPreferences p=prefs(c);int flags=p.getInt("alerts",0);
+   SharedPreferences p=prefs(c);int flags=Device.alerts(c);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
    try{deliver(c,now);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
    boolean alerts=flags!=0&&!zone.isEmpty()&&permitted(c),widget=PrayerWidget.active(c);
@@ -82,7 +82,7 @@ public class Reminders extends BroadcastReceiver {
   * A new zone or choice of alerts starts from now, without announcing a prayer that began before it.
   */
  private static void deliver(Context c,long now)throws Exception{
-  SharedPreferences p=prefs(c);int flags=p.getInt("alerts",0);String zone=p.getString("zone",""),setup=zone+"/"+flags;
+  SharedPreferences p=prefs(c);int flags=Device.alerts(c);String zone=p.getString("zone",""),setup=zone+"/"+flags;
   if(!setup.equals(p.getString("alertFor",""))){p.edit().putString("alertFor",setup).putLong("alertDone",now).commit();return;}
   if(flags==0||zone.isEmpty()||!permitted(c))return;
   long done=p.getLong("alertDone",0);

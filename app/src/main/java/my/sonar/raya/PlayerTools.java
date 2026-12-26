@@ -19,8 +19,7 @@ final class PlayerTools {
  PlayerTools(Audio owner){
   a=owner;prefs=a.getSharedPreferences("sona",0);
   prayer=new RadioBreak(this);
-  UiModeManager m=(UiModeManager)a.getSystemService(Context.UI_MODE_SERVICE);
-  tv=a.getPackageManager().hasSystemFeature("android.software.leanback")||(m!=null&&m.getCurrentModeType()==4);
+  tv=Device.tv(a);
  }
  boolean privateRoute(){
   try{

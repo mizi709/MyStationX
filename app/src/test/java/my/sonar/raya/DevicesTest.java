@@ -2,9 +2,11 @@ package my.sonar.raya;
 import static org.junit.Assert.*;
 import android.app.*;
 import android.content.*;
+import android.hardware.*;
 import android.view.*;
 import android.widget.*;
 import java.nio.file.*;
+import java.util.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -15,7 +17,16 @@ import org.robolectric.annotation.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk={23,24,28,31,34},application=Application.class)
 public class DevicesTest{
- void open(boolean tv){
+ static void texts(View v,Set<String> out){
+  if(v instanceof TextView)out.add(((TextView)v).getText().toString());
+  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)texts(((ViewGroup)v).getChildAt(i),out);
+ }
+ static void compass(Context c){
+  Shadows.shadowOf((SensorManager)c.getSystemService(Context.SENSOR_SERVICE)).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR));
+ }
+ static final String[] PRAYER={"Locate","Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget"};
+ void open(boolean tv){open(tv,false);}
+ void open(boolean tv,boolean qibla){
   Context c=RuntimeEnvironment.getApplication();
   Shadows.shadowOf(c.getPackageManager()).setSystemFeature("android.software.leanback",tv);
   Reminders.prefs(c).edit().putBoolean("daily",false).putBoolean("asked",true).putInt("ambientMinutes",0).commit();
@@ -24,12 +35,21 @@ public class DevicesTest{
   for(int t=0;t<5;t++){
    a.get().switchTab(t);Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
    assertEquals(t,a.get().tab);assertTrue("tab "+t,a.get().body.getChildCount()>0);
+   Set<String> seen=new HashSet<>();texts(a.get().body,seen);
+   if(t==2){for(String x:PRAYER)assertEquals(x,!tv,seen.contains(x));assertEquals(qibla,seen.contains("Qibla compass"));assertTrue(seen.contains("Zone")&&seen.contains("Refresh"));}
+   if(t==3)for(String x:SETTINGS)assertEquals(x,!tv,seen.contains(x));
+   if(t>1){boolean pause=false;for(String x:seen)pause|=x.startsWith("Smart Prayer Pause");assertEquals("tab "+t,t!=4,pause);}
   }
   a.pause().stop().destroy();
  }
  @Test @Config(qualifiers="w320dp-h533dp-hdpi") public void smallPhone(){open(false);}
  @Test @Config(qualifiers="sw800dp-w1280dp-h800dp-land-xhdpi") public void tablet(){open(false);}
- @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void tv(){open(true);}
+ @Test @Config(qualifiers="w960dp-h540dp-land-television-xhdpi") public void tv(){
+  Context c=RuntimeEnvironment.getApplication();compass(c); // some boxes report sensors they do not have
+  Reminders.prefs(c).edit().putInt("alerts",7).putString("zone","KDH04").commit();
+  open(true);assertEquals(0,Device.alerts(c));assertFalse(Reminders.needed(c));
+ }
+ @Test @Config(qualifiers="w411dp-h891dp-xxhdpi") public void phoneWithCompass(){compass(RuntimeEnvironment.getApplication());open(false,true);}
  @Test @Config(sdk={21,23,28,34}) public void widget()throws Exception{
   Context c=RuntimeEnvironment.getApplication();
   String raw=new String(Files.readAllBytes(Paths.get("../QA/fixtures/KDH04.json")),"UTF-8");long now=PrayerWidgetTest.at(14,52);

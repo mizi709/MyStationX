@@ -159,6 +159,7 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
   v.setOnClickPendingIntent(R.id.w_qibla,open(c,743,new Intent(c,Qibla.class)));
+  v.setViewVisibility(R.id.w_qibla,Device.compass(c)?View.VISIBLE:View.GONE);
   v.setContentDescription(R.id.w_qibla,ms?"Arah kiblat":"Qibla direction");
   Radio s=radio;boolean playing=s.on;
   int icon=playing?R.drawable.widget_pause:R.drawable.widget_play;String act=playing?(ms?"Jeda radio":"Pause radio"):(ms?"Main radio":"Play radio");

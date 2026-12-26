@@ -6,6 +6,8 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
+**On a TV** the app hides what cannot work there: Qibla, location, prayer notifications, the widget and the car equalizer. The zone is chosen by hand, Imsak is always listed, and Smart Prayer Pause stays. Qibla is also hidden on phones and tablets without compass sensors.
+
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
 ## 0.8.7 • Prayer widget

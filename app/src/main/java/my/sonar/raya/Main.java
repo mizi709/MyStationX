@@ -108,7 +108,7 @@ public class Main extends Activity {
     void colors(){int[] c=Options.colors[prefs.getInt("theme",0)];bg=c[0];card=c[1];accent=c[2];getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);}
     void setup(){
         density=getResources().getDisplayMetrics().density;
-        tv=getPackageManager().hasSystemFeature("android.software.leanback")||(getResources().getConfiguration().uiMode&15)==4;
+        tv=Device.tv(this);
         int width=getResources().getConfiguration().screenWidthDp;wide=width>=755||tv;pad=tv?34:wide?26:16;
         if(tv)getWindow().getDecorView().setSystemUiVisibility(5894);
         root=line(true);root.setBackgroundColor(bg);root.setFitsSystemWindows(!tv);
@@ -681,7 +681,7 @@ public class Main extends Activity {
     public void onTrimMemory(int level){super.onTrimMemory(level);if(level>=10)pics.trimToSize(800000);}
     protected void onResume(){super.onResume();active=true;
         Updates.foreground(this);
-        if(prefs.getInt("alerts",0)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
+        if(Device.alerts(this)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
     protected void onPause(){PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
