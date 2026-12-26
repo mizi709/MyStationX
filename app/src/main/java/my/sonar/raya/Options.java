@@ -29,7 +29,7 @@ final class Options {
   top.addView(a.chip(t("Smart audio","Audio pintar"),false,this::smart),a.weight(a.dp(46)));a.space(top,6);
   top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
   a.body.addView(top,-1,-2);a.space(a.body,8);
-  if(!a.tv){a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat"),false,this::widget),-1,a.dp(45));a.space(a.body,8);}
+  if(!a.tv){a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat")+"  •  "+((shown=PrayerWidget.active(a))?t("On","Aktif"):t("Off","Mati")),shown,this::widget),-1,a.dp(45));a.space(a.body,8);}
   int delay=p.getInt("ambientMinutes",5);
   a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
   a.space(a.body,8);
@@ -134,16 +134,35 @@ final class Options {
     new String[]{t("Use main EQ","Ikut EQ utama"),eq()[1],eq()[2],eq()[3],eq()[4],eq()[5]},"carPreset",p.getInt("carPreset",0)));
   b.show();
  }
+ /** What the widget chip says now. */
+ boolean shown;
  void widget(){
-  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat"))
-   .setMessage(t("JAKIM times with a live countdown, Hijri date, Qibla and radio. Resize it on the home screen for more detail.","Waktu JAKIM dengan kiraan detik, tarikh Hijri, kiblat dan radio. Besarkan di skrin utama untuk maklumat lebih lengkap.")
+  boolean on=PrayerWidget.active(a);
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")))
+   .setMessage((on?t("Turning it off removes it from the home screen. If an empty space stays there, hold it and remove it.","Jika dimatikan, widget dibuang daripada skrin utama. Jika petak kosong tertinggal, tekan lama dan buang.")
+     :t("JAKIM times with a live countdown, Hijri date, Qibla and radio. Your phone will ask where to place it.","Waktu JAKIM dengan kiraan detik, tarikh Hijri, kiblat dan radio. Telefon akan minta anda sahkan tempatnya."))
     +(Reminders.precise(a)?"":"\n\n"+t("Allow Exact timing so the widget changes on the minute.","Benarkan Tepat masa supaya widget bertukar tepat pada waktunya.")))
-   .setPositiveButton(t("Add","Tambah"),(d,n)->{
-    if(!PrayerWidget.pin(a))a.toast(t("Hold the home screen, choose Widgets, then MyStationX","Tekan lama skrin utama, pilih Widget, kemudian MyStationX"));
+   .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Hidupkan"),(d,n)->{
+    if(on){PrayerWidget.enable(a,false);widgetChanged();}
+    else{PrayerWidget.enable(a,true);place(0);}
    }).setNegativeButton(t("Cancel","Batal"),null);
   if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
   b.show();
  }
+ /** A widget that was off is unknown to Android for a moment, so asking is tried for three seconds. */
+ void place(int tries){
+  if(!a.active)return;
+  if(PrayerWidget.pin(a))a.body.postDelayed(()->{if(a.active&&!PrayerWidget.active(a))placeByHand();else widgetChanged();},4000);
+  else if(android.os.Build.VERSION.SDK_INT>=26&&tries<10)a.body.postDelayed(()->place(tries+1),300);
+  else placeByHand();
+ }
+ /** The launcher refused, or accepted and then showed nothing. */
+ void placeByHand(){
+  a.info(t("Place it by hand","Letak sendiri"),t("1. Hold an empty part of the home screen.\n2. Choose Widgets.\n3. Find MyStationX and drag it out.\n\nIf it does not work: unlock the home screen layout in the launcher settings, use a page with room for 4 × 2, or restart the phone.",
+   "1. Tekan lama ruang kosong pada skrin utama.\n2. Pilih Widget.\n3. Cari MyStationX dan seret keluar.\n\nJika tidak berjaya: buka kunci susun atur skrin utama dalam tetapan launcher, guna halaman yang ada ruang 4 × 2, atau restart telefon."));
+ }
+ /** The widget can be added or removed on the home screen, outside the app. */
+ void widgetChanged(){if(!a.tv&&a.active&&a.tab==3&&shown!=PrayerWidget.active(a))a.render();}
  void exact(){
   try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
   catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}

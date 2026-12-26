@@ -244,6 +244,11 @@ public class PrayerWidgetTest{
   Reminders.prefs(c).edit().putLong("alertDone",0).commit();
   clock(6,11,0);Reminders.schedule(c);assertNull(shown());
  }
+ @Test public void turnedOffStopsItsAlarms(){
+  place();alertDay(0,16,40);PrayerWidget.draw(c);assertFalse(alarms().isEmpty());
+  PrayerWidget.enable(c,false);PrayerWidget.draw(c);assertFalse(PrayerWidget.active(c));assertTrue(alarms().isEmpty());
+  PrayerWidget.enable(c,true);PrayerWidget.draw(c);assertTrue(PrayerWidget.active(c));assertFalse(alarms().isEmpty());
+ }
  @Test public void withoutExactPermissionStillPlans(){
   org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false);
   try{alertDay(1,16,40);assertEquals(at(16,41),doze());clock(16,49,0);Reminders.schedule(c);assertEquals("Asar",shown());}

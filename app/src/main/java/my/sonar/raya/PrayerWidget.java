@@ -2,6 +2,7 @@ package my.sonar.raya;
 import android.app.*;
 import android.appwidget.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.os.*;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -23,11 +24,21 @@ public class PrayerWidget extends AppWidgetProvider{
  static int[] ids(Context c){
   try{
    AppWidgetManager m=AppWidgetManager.getInstance(c);
+   if(!enabled(c))return new int[0]; // Android removes the widgets a moment after they are turned off
    int[] ids=m==null?null:m.getAppWidgetIds(new ComponentName(c,PrayerWidget.class));
    return ids==null?new int[0]:ids;
   }catch(RuntimeException unavailable){return new int[0];}
  }
  static boolean active(Context c){return ids(c).length>0;}
+ static boolean enabled(Context c){
+  return c.getPackageManager().getComponentEnabledSetting(new ComponentName(c,PrayerWidget.class))!=PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+ }
+ /** Off is the only way an app can take its widgets away: Android drops them, and the launcher's list hides the widget. */
+ static void enable(Context c,boolean on){
+  c.getPackageManager().setComponentEnabledSetting(new ComponentName(c,PrayerWidget.class),
+   on?PackageManager.COMPONENT_ENABLED_STATE_DEFAULT:PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+  update(c); // without a widget this cancels its alarms
+ }
  /** Safe to call from anywhere: it does nothing when no widget is on the home screen. */
  static void update(Context c){
   Context app=c.getApplicationContext();

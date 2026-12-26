@@ -10,6 +10,11 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## 0.8.8 • Widget switch
+
+- **On and off:** Settings → Prayer widget shows whether the widget is on the home screen. On asks the launcher to place it, which the user confirms. Off removes it and hides it from the launcher's widget list until it is turned on again.
+- **Guide:** if the launcher does nothing, the app now explains how to place the widget by hand.
+
 ## 0.8.7 • Prayer widget
 
 - **Home screen widget:** next prayer with a live countdown, today's five times, Hijri date and zone. All of it comes from the same validated JAKIM timetable as the Prayer tab. A wrong zone or missing month shows a message, never old times.

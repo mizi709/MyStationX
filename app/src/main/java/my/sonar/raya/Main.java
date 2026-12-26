@@ -683,6 +683,7 @@ public class Main extends Activity {
         Updates.foreground(this);
         if(Device.alerts(this)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
+        if(tab==3){options.widgetChanged();body.postDelayed(options::widgetChanged,1500);}
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
     protected void onPause(){PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
