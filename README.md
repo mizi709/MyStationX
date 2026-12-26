@@ -2,13 +2,13 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 updates 0.8.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. Each release updates the one before it in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
 **On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
 
-**Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+**Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md). Known smaller issues are in [BACKLOG.md](BACKLOG.md).
 
 ## 0.8.7 • Prayer widget
 
