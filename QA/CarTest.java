@@ -40,16 +40,17 @@ public class CarTest {
   assert CarRadio.iconName(Collections.emptyList(),all.get(0)).equals("radio");
   System.out.println("PASS public icon keys reject paths, private covers and malformed input");
   for(int i=1;i<=500;i++){
-   int px=CarRadio.thumbSize(i);
-   assert i*px*px*4<=6600*1024;
-   if(i<=60)assert px>=160;
-   if(i<=12)assert px==256;
+   int px=CarRadio.thumbSize(i,false),sharp=CarRadio.thumbSize(i,true);
+   assert px*px*4<=128*1024:"inline image too large for "+i;
+   assert i*sharp*sharp*4<=6600*1024;
+   if(i<=60)assert px>=160&&sharp>=160;
+   if(i<=12)assert px==180&&sharp==256;
   }
-  System.out.println("PASS aggregate ARGB budget below 6.6 MB, 160 px or sharper for the full station list, for 1 to 500 items");
+  System.out.println("PASS each inline image within 128 KiB, list memory below 6.6 MB, 160 px or sharper for the full station list");
   Path src=dir.resolve("java/my/sonar/raya");
   String audio=Files.readString(src.resolve("Audio.java"));
   String provider=Files.readString(src.resolve("CarArtwork.java"));
-  assert audio.contains("setIconUri(CarArtwork.uri")&&audio.contains("setIconBitmap(")&&!audio.contains("android.resource://");
+  assert audio.contains("setIconUri(CarArtwork.uri")&&audio.contains("setIconBitmap(CarArtwork.shared(")&&provider.contains("asShared()")&&!audio.contains("android.resource://");
   assert provider.contains("!\"r\".equals(mode)")&&provider.contains("MODE_READ_ONLY")&&provider.contains("uri(getContext(),k).equals(u)");
   assert Files.readString(dir.resolve("AndroidManifest.xml")).contains("${applicationId}.stations");
   System.out.println("PASS source wiring for browse thumbnails, local icon URI and read-only provider");

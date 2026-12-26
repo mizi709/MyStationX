@@ -15,8 +15,10 @@ final class CarRadio{
   }
   return "radio";
  }
- // Embedded fallback only; the host can load the sharper URI image. Budget covers the whole response.
- static int thumbSize(int n){return n<=12?256:n<=64?160:n<=120?96:0;}
+ // Embedded fallback only; the host can load the sharper URI image.
+ // The platform sends browse lists in chunks of about 64 KB plus one item, so the limit that matters is per item.
+ // Without shared memory (before Android 12) keep each raw image within 128 KiB, even if it is copied into the parcel.
+ static int thumbSize(int n,boolean shared){return n<=12?(shared?256:180):n<=64?160:n<=120?96:0;}
 
  static String normalized(String q){
   return q.toLowerCase(Locale.ROOT).replaceAll("\\b(play|mainkan|radio|station|stesen|on|di|mystationx)\\b","").replaceAll("[^a-z0-9]","").replaceFirst("fm$","");

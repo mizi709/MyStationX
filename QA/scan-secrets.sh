@@ -3,11 +3,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 -I - <<'P'
-import re,subprocess,sys
+import hashlib,re,subprocess,sys
+# The one public test key allowed in the repository, pinned by content.
+TEST_KEY='d4f52257572e9f472a05528aa03d0d42579bcbbe0f5fb8439ba1430f17b3ddea'
 bad=[]
 for name in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
-    if not name or name=='QA/test-only.jks': continue
+    if not name: continue
     with open(name,'rb') as f: d=f.read()
+    if name=='QA/test-only.jks' and hashlib.sha256(d).hexdigest()==TEST_KEY: continue
     if re.search(r'\.(jks|keystore|p12|pfx|pem|pk8|key|apk|aab)$',name,re.I): bad.append((name,'file type'))
     if d[:4] in (b'\xfe\xed\xfe\xed',b'\xce\xce\xce\xce') or (d[:2]==b'\x30\x82' and len(d)<20000): bad.append((name,'keystore'))
     if re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----',d): bad.append((name,'private key'))

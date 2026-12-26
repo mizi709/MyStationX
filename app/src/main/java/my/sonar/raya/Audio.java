@@ -109,7 +109,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     android.net.Uri logo(Item x){return CarArtwork.uri(this,CarRadio.iconName(base,x));}
     MediaDescription.Builder carIcon(String key,int size){
         MediaDescription.Builder b=new MediaDescription.Builder().setIconUri(CarArtwork.uri(this,key));
-        if(size>0)b.setIconBitmap(CarArtwork.bitmap(this,key,size));
+        if(size>0)b.setIconBitmap(CarArtwork.shared(CarArtwork.bitmap(this,key,size)));
         return b;
     }
     public void onLoadChildren(String id,Result<List<MediaBrowser.MediaItem>> result){
@@ -123,7 +123,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         }
         List<Item> rows=new ArrayList<>(stations(id)),seed=new ArrayList<>(base);
         if(rows.isEmpty()){result.sendResult(Collections.emptyList());return;}
-        int size=CarRadio.thumbSize(rows.size());
+        int size=CarRadio.thumbSize(rows.size(),Build.VERSION.SDK_INT>=31);
         result.detach();
         android.os.AsyncTask.THREAD_POOL_EXECUTOR.execute(()->{
             List<MediaBrowser.MediaItem> list=new ArrayList<>();

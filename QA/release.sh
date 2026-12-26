@@ -18,10 +18,12 @@ fi
 "$tools/aapt2" dump badging "$UNSIGNED" | head -1
 if [ -z "${KEYSTORE:-}" ]; then echo "UNSIGNED candidate: $UNSIGNED"; exit 0; fi
 test -s QA/signer.sha256 || { echo 'QA/signer.sha256 is missing: the release key is not set up yet' >&2; exit 1; }
-want=$(tr -d '[:space:]' < QA/signer.sha256)
+# Accept keytool style (upper case, colons) as well as apksigner style.
+want=$(tr -d '[:space:]:' < QA/signer.sha256 | tr '[:upper:]' '[:lower:]')
+[[ $want =~ ^[0-9a-f]{64}$ ]] || { echo 'QA/signer.sha256 must hold one SHA-256 fingerprint' >&2; exit 1; }
 apk=$out/MyStationX-$version.apk
 pass=(); if [ -n "${KS_PASS:-}" ]; then pass=(--ks-pass env:KS_PASS); fi
 "$tools/apksigner" sign --ks "$KEYSTORE" ${pass[@]+"${pass[@]}"} --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false --out "$apk" "$UNSIGNED"
 got=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*certificate SHA-256 digest: //p')
 if [ -z "$want" ] || [ "$got" != "$want" ]; then rm -f "$apk"; echo "WRONG KEY: this APK could not update the installed app" >&2; exit 1; fi
-sha256sum "$apk"; echo "Signed with the existing MyStationX certificate: $apk"
+sha256sum "$apk"; echo "Signed with the expected MyStationX certificate: $apk"

@@ -45,6 +45,13 @@ public final class CarArtwork extends ContentProvider {
   d.setBounds(left,top,size-left,size-top);d.draw(canvas);
   return tile;
  }
+ /** Pixels travel to the host as shared memory instead of inside the Binder transaction. */
+ static Bitmap shared(Bitmap b){
+  if(android.os.Build.VERSION.SDK_INT<31)return b;
+  Bitmap s=b.asShared();
+  if(s!=b)b.recycle();
+  return s;
+ }
  String key(Uri u){
   String path=u.getLastPathSegment();
   if(path==null||!path.endsWith(".png"))return null;

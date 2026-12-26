@@ -66,7 +66,7 @@ PASS unsupported format stays idle
 PASS 60 unique grouped radio stations with bundled Android Auto icons
 PASS bundled icon routes for all 60 stations including ERA MIX SINAR HITZ GEGAR
 PASS public icon keys reject paths, private covers and malformed input
-PASS aggregate ARGB budget below 6.6 MB, 160 px or sharper for the full station list, for 1 to 500 items
+PASS each inline image within 128 KiB, list memory below 6.6 MB, 160 px or sharper for the full station list
 PASS source wiring for browse thumbnails, local icon URI and read-only provider
 PASS direct assets and compiled ID fallback without package-name lookup
 PASS transparent navigation path and fresh URI and file cache namespace
