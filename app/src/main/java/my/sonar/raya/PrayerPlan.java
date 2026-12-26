@@ -15,6 +15,27 @@ final class PrayerPlan {
    return (ms?bm:en)[id];
   }
  }
+ static final long REFRESH=21600000L,PAUSE=900000L;
+ /** One background sync decision for every caller. A failed try blocks another for 15 minutes, even when forced. */
+ static boolean due(long now,long updated,long tried,boolean force){
+  long age=now-updated,rest=now-tried;
+  return (force||age<0||age>REFRESH)&&(rest<0||rest>=PAUSE);
+ }
+ static final long LATE=900000L;
+ /**
+  * The newest alert that has come due after "done" and is less than 15 minutes old, or null. When a late alarm covers
+  * two alerts, such as Imsak and Fajr, only the newer one is still true.
+  */
+ static Event due(String raw,String zone,long now,long done,int flags)throws Exception{
+  Event last=null;
+  for(Event e=next(raw,zone,Math.max(done,now-LATE),flags);e!=null&&e.at<=now;e=next(raw,zone,e.at,flags))last=e;
+  if(last!=null&&last.id==0){
+   // Imsak ends when Fajr begins, also for someone who has Fajr alerts turned off.
+   Event fajr=next(raw,zone,last.at-1,1);
+   if(fajr==null||fajr.at<=now&&(fajr.at>last.at||now-last.at>=60000L))return null;
+  }
+  return last;
+ }
  static Event next(String raw,String zone,long after,int flags)throws Exception{
   if(flags==0||zone.isEmpty())return null;
   Calendar date=Calendar.getInstance(Times.MY,Locale.US);date.setTimeInMillis(after);

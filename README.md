@@ -4,7 +4,22 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.8.6 updates 0.8.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
+**Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
+
+**On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
+
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.8.7 • Prayer widget
+
+- **Home screen widget:** next prayer with a live countdown, today's five times, Hijri date and zone. All of it comes from the same validated JAKIM timetable as the Prayer tab. A wrong zone or missing month shows a message, never old times.
+- **Sky:** the background follows the day's real prayer times, with the sun or moon travelling along an arc. The moon's shape is a decoration based on the Hijri day.
+- **Sizes:** resizable from a small square or thin strip to a large card that adds Imsak, Syuruk, Dhuha and the last radio station. Buttons open Qibla and start or pause radio.
+- **Add it:** Settings → Prayer widget, or hold the home screen → Widgets → MyStationX.
+- **Alarms:** the countdown is drawn by the launcher. Prayer changes and midnight, at most six a day, use an alarm that also runs in Doze. Prayer alerts share that one alarm, because Android limits such alarms per app. The sun moves with an alarm that never wakes the phone, plus one hourly system refresh. Without the Alarms & reminders permission, or if the phone maker delays alarms, a change can be some minutes late and the countdown then runs below zero.
+- **Alerts:** every wake-up first shows an alert that is due and not yet shown, so a redraw, repeat or late alarm cannot lose or double it. If two are due, only the newer is shown. Turning an alert off silences it at once. An alert 15 minutes late or more is skipped, Imsak ends when Fajr begins, and an alert two minutes late or more says so.
+- **Sync:** the background timetable job waits for a network, backs off from 15 minutes after a failure and is never restarted by a redraw. Only one download runs per zone, and a job the system stops saves nothing.
+- **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 104 sizes and checks that no text is cut, also with the fixed text sizes used before Android 8 (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
 
 ## 0.8.6 • Stability and sharper station logos
 

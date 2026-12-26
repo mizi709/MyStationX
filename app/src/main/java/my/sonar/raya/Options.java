@@ -29,8 +29,7 @@ final class Options {
   top.addView(a.chip(t("Smart audio","Audio pintar"),false,this::smart),a.weight(a.dp(46)));a.space(top,6);
   top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
   a.body.addView(top,-1,-2);a.space(a.body,8);
-  a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));
-  a.space(a.body,8);
+  if(!a.tv){a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat"),false,this::widget),-1,a.dp(45));a.space(a.body,8);}
   int delay=p.getInt("ambientMinutes",5);
   a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
   a.space(a.body,8);
@@ -118,10 +117,8 @@ final class Options {
    t("Keep HDMI radio on TV standby","Teruskan radio HDMI ketika TV standby")};
   int count=a.tv?6:5;boolean[] on=new boolean[count];
   for(int i=0;i<count;i++)on[i]=p.getBoolean(keys[i],true);
-  new AlertDialog.Builder(a).setTitle(t("Smart audio","Audio pintar"))
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Smart audio","Audio pintar"))
    .setMultiChoiceItems(Arrays.copyOf(items,count),on,(d,i,v)->on[i]=v)
-   .setNeutralButton(t("Car EQ","EQ kereta"),(d,n)->choose(t("Android Auto • station controls","Android Auto • kawalan stesen"),
-    new String[]{t("Use main EQ","Ikut EQ utama"),eq()[1],eq()[2],eq()[3],eq()[4],eq()[5]},"carPreset",p.getInt("carPreset",0)))
    .setPositiveButton(t("Save","Simpan"),(d,n)->{
     SharedPreferences.Editor edit=p.edit();
     for(int i=0;i<count;i++)edit.putBoolean(keys[i],on[i]);
@@ -132,7 +129,24 @@ final class Options {
      svc.tools.apply();svc.notifyChildrenChanged("quick");
     }
     refreshArt();if(a.tab==0)a.render();a.toast(t("Saved","Disimpan"));
-   }).setNegativeButton(t("Cancel","Batal"),null).show();
+   }).setNegativeButton(t("Cancel","Batal"),null);
+  if(!a.tv)b.setNeutralButton(t("Car EQ","EQ kereta"),(d,n)->choose(t("Android Auto • station controls","Android Auto • kawalan stesen"),
+    new String[]{t("Use main EQ","Ikut EQ utama"),eq()[1],eq()[2],eq()[3],eq()[4],eq()[5]},"carPreset",p.getInt("carPreset",0)));
+  b.show();
+ }
+ void widget(){
+  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat"))
+   .setMessage(t("JAKIM times with a live countdown, Hijri date, Qibla and radio. Resize it on the home screen for more detail.","Waktu JAKIM dengan kiraan detik, tarikh Hijri, kiblat dan radio. Besarkan di skrin utama untuk maklumat lebih lengkap.")
+    +(Reminders.precise(a)?"":"\n\n"+t("Allow Exact timing so the widget changes on the minute.","Benarkan Tepat masa supaya widget bertukar tepat pada waktunya.")))
+   .setPositiveButton(t("Add","Tambah"),(d,n)->{
+    if(!PrayerWidget.pin(a))a.toast(t("Hold the home screen, choose Widgets, then MyStationX","Tekan lama skrin utama, pilih Widget, kemudian MyStationX"));
+   }).setNegativeButton(t("Cancel","Batal"),null);
+  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
+  b.show();
+ }
+ void exact(){
+  try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
+  catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}
  }
  void alerts(){
   int flags=p.getInt("alerts",0);
@@ -141,17 +155,14 @@ final class Options {
    .setMultiChoiceItems(new String[]{t("Five prayers","Lima waktu solat"),"Imsak",t("Iftar • Maghrib","Buka puasa • Maghrib")},checks,(d,i,v)->checks[i]=v)
    .setPositiveButton(t("Save","Simpan"),(d,n)->{
     int f=(checks[0]?1:0)|(checks[1]?2:0)|(checks[2]?4:0);
-    p.edit().putInt("alerts",f).apply();
+    Reminders.choose(a,p.getString("zone",""),f);
     if(f!=0&&p.getString("zone","").isEmpty()){a.switchTab(2);a.toast(t("Set a JAKIM zone","Tetapkan zon JAKIM"));}
     else a.render();
     if(f!=0&&!Reminders.permitted(a)&&android.os.Build.VERSION.SDK_INT>=33)a.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},83);
     else if(f!=0&&!Reminders.precise(a))a.toast(t("Alerts may be late. Allow Alarms & reminders.","Notifikasi mungkin lewat. Benarkan Alarm & peringatan."));
     Reminders.update(a);
    }).setNegativeButton(t("Cancel","Batal"),null);
-  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->{
-   try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
-   catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}
-  });
+  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
   b.show();
  }
  void open(int n){

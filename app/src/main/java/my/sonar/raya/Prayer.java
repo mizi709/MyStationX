@@ -24,7 +24,9 @@ final class Prayer implements LocationListener{
  long checkAt;
  Prayer(Main owner){a=owner;}
  String t(String en,String bm){return ms?bm:en;}
- boolean auto(){return a.prefs.getBoolean("geo",true);}
+ private Boolean locates;
+ boolean canLocate(){if(locates==null)locates=Device.location(a);return locates;}
+ boolean auto(){return canLocate()&&a.prefs.getBoolean("geo",true);}
  boolean permitted(){return Build.VERSION.SDK_INT<23||a.checkSelfPermission(COARSE)==0||a.checkSelfPermission(FINE)==0;}
  void show(){
   if(zones.isEmpty())try{
@@ -44,15 +46,17 @@ final class Prayer implements LocationListener{
   a.body.addView(panel,-1,-2);a.space(a.body,12);
   LinearLayout controls=a.line(false);
   TextView gps=a.chip(t("Locate","Kesan"),auto(),this::enable);
-  controls.addView(gps,a.weight(a.dp(42)));a.space(controls,6);
-  controls.addView(a.chip(t("Zone","Zon"),!auto(),this::pick),a.weight(a.dp(42)));a.space(controls,6);
+  if(canLocate()){controls.addView(gps,a.weight(a.dp(42)));a.space(controls,6);}
+  TextView zone=a.chip(t("Zone","Zon"),!auto(),this::pick);controls.addView(zone,a.weight(a.dp(42)));a.space(controls,6);
   controls.addView(a.chip(t("Refresh","Kemas kini"),false,()->{if(auto())locate();if(!code.isEmpty())download(true);}),a.weight(a.dp(42)));
   a.body.addView(controls,-1,-2);a.space(a.body,10);
   status=a.txt("",13,a.muted,false);status.setSingleLine(false);a.body.addView(status,-1,-2);a.space(a.body,10);
   a.options.pauseButton();
-  TextView compass=a.chip(t("Qibla compass","Kompas kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
-  a.body.addView(compass,-1,a.dp(46));a.space(a.body,12);
-  a.body.addView(a.chip(t("Daily notifications","Notifikasi harian"),a.prefs.getInt("alerts",0)!=0,a.options::alerts),-1,a.dp(45));a.space(a.body,10);
+  if(!a.tv){ // without a compass sensor, Qibla still gives the bearing from true north
+   TextView compass=a.chip(Device.compass(a)?t("Qibla compass","Kompas kiblat"):t("Qibla bearing","Sudut kiblat"),false,()->a.startActivity(new android.content.Intent(a,Qibla.class)));
+   a.body.addView(compass,-1,a.dp(46));a.space(a.body,12);
+  }
+  if(!a.tv){a.body.addView(a.chip(t("Daily notifications","Notifikasi harian"),a.prefs.getInt("alerts",0)!=0,a.options::alerts),-1,a.dp(45));a.space(a.body,10);}
   int width=a.wide?6:3;
   for(int i=0;i<6;i+=width){
    LinearLayout row=a.line(false);
@@ -66,7 +70,7 @@ final class Prayer implements LocationListener{
   }
   imsak=a.txt("",14,a.accent,true);a.body.addView(imsak,-1,-2);a.space(a.body,6);
   source=a.txt("",12,a.muted,false);source.setSingleLine(false);a.body.addView(source,-1,-2);
-  if(a.tv)gps.requestFocus();
+  if(a.tv)(canLocate()?gps:zone).requestFocus();
   if(a.active)start();
  }
  void start(){
@@ -91,7 +95,7 @@ final class Prayer implements LocationListener{
   String[] codes=zones.keySet().toArray(new String[0]),options=codes.clone();
   for(int i=0;i<codes.length;i++)options[i]=codes[i]+"   "+zones.get(codes[i]);
   new AlertDialog.Builder(a).setTitle(t("Choose JAKIM zone","Pilih zon JAKIM")).setItems(options,(d,i)->{
-   a.prefs.edit().putString("zone",codes[i]).putBoolean("geo",false).apply();a.render();
+   a.prefs.edit().putBoolean("geo",false).apply();Reminders.choose(a,codes[i],a.prefs.getInt("alerts",0));a.render();
   }).show();
  }
  void unregister(){try{if(lm!=null)lm.removeUpdates(this);}catch(Exception ignored){}}
@@ -135,7 +139,7 @@ final class Prayer implements LocationListener{
    a.runOnUiThread(()->{
     if(!running||fix!=ticket||!auto())return;
     if(!zones.containsKey(zone)){unavailable();return;}
-    verified=true;border=close;a.prefs.edit().putString("zone",zone).apply();load(zone);
+    verified=true;border=close;Reminders.choose(a,zone,a.prefs.getInt("alerts",0));load(zone);
    });
   });
  }
@@ -145,7 +149,7 @@ final class Prayer implements LocationListener{
   if(!zone.equals(code)){request++;updating=false;note="";checkAt=0;}
   code=zone;raw=a.prefs.getString("month"+code,"");
   if(!auto()||verified)status.setText(auto()?border.isEmpty()?t("Zone matched to your location","Zon dipadankan dengan lokasi anda"):t("Near "+border+" border. Confirm your district and use Zone if needed.","Dekat sempadan "+border+". Sahkan daerah anda dan guna Zon jika perlu."):t("Manual zone","Zon manual"));
-  paint();download(false);if(a.prefs.getInt("alerts",0)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
+  paint();download(false);if(Device.alerts(a)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
  }
  boolean valid(){try{Times.read(raw,code,Times.now());return true;}catch(Exception e){return false;}}
  void download(boolean force){
@@ -163,7 +167,7 @@ final class Prayer implements LocationListener{
     updating=false;
     if(result.isEmpty())note=t("Refresh failed","Kemas kini gagal");
     else{
-     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();if(a.prefs.getInt("alerts",0)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
+     raw=result;note="";a.prefs.edit().putString("month"+zone,raw).putLong("updated"+zone,System.currentTimeMillis()).apply();if(Device.alerts(a)!=0||a.prefs.getInt("pauseMinutes",0)>0)Reminders.update(a);
     }paint();
    });
   });
@@ -177,7 +181,7 @@ final class Prayer implements LocationListener{
   try{times=Times.read(raw,code,now);next=Times.next(times,now.get(11)*60+now.get(12));}catch(Exception ignored){}
   String date=String.format(Locale.US,"%02d/%02d/%d",now.get(5),now.get(2)+1,now.get(1));
   caption.setText(date+"  •  "+(code.isEmpty()?"MYT":code)+(auto()&&!verified&&!code.isEmpty()?t("  •  Last zone","  •  Zon terakhir"):""));
-  place.setText(zones.containsKey(code)?zones.get(code):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));
+  place.setText(zones.containsKey(code)?zones.get(code):!canLocate()?t("Choose a Malaysian zone.","Pilih zon Malaysia."):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));
   headline.setText(code.isEmpty()?t("Select zone","Pilih zon"):times==null?t("No schedule","Tiada jadual"):next<0?t("After Isha","Selepas Isyak"):names[next]+"   "+PrayerMath.display(times[next]));
   for(int i=0;i<6;i++){values[i].setText(times==null?"–":PrayerMath.display(times[i]));values[i].setTextColor(next==i?0xff8cede1:a.white);}
   int remaining=next<0?-1:PrayerMath.minutes(times[next])-now.get(11)*60-now.get(12);
@@ -192,7 +196,7 @@ final class Prayer implements LocationListener{
   countdown.setVisibility(remaining<0?8:0);
   if(remaining>=0)countdown.setText(String.format(Locale.US,t("In %dh %02dm","Lagi %d jam %02d min"),remaining/60,remaining%60));
   imsak.setVisibility(8);
-  if(times!=null&&(a.prefs.getInt("alerts",0)&2)!=0)try{
+  if(times!=null&&(a.tv||(a.prefs.getInt("alerts",0)&2)!=0))try{
    String value=Times.row(raw,code,now).optString("imsak");
    if(value.matches("([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?")&&PrayerMath.minutes(value)<=PrayerMath.minutes(times[0])){
     imsak.setText("Imsak   "+PrayerMath.display(value));imsak.setVisibility(0);

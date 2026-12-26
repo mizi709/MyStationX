@@ -166,8 +166,11 @@ final class Library {
     }
     static byte[] get(String url,int max)throws Exception {return request(url,null,max);}
     static byte[] post(String url,String form,int max)throws Exception {return request(url,form,max);}
-    private static byte[] request(String url,String form,int max)throws Exception {
-        HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();
+    /** Receives each connection before it is used, so another thread can disconnect it. */
+    interface Opened { void on(HttpURLConnection h)throws IOException; }
+    private static byte[] request(String url,String form,int max)throws Exception {return request(url,form,max,h->{});}
+    static byte[] request(String url,String form,int max,Opened opened)throws Exception {
+        HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();opened.on(h);
         try{
             h.setRequestProperty("User-Agent","MyStationX/0.6 Android");
             h.setConnectTimeout(7500);h.setReadTimeout(12000);

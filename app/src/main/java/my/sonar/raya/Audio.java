@@ -62,7 +62,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         h.removeCallbacksAndMessages(null);guideTimer.removeCallbacksAndMessages(null);
         tone.close();p.stop();p.clearMediaItems();session.setMetadata(null);
         idle();
-        stopForeground(true);stopSelf();if(observer!=null)observer.run();
+        stopForeground(true);stopSelf();if(observer!=null)observer.run();PrayerWidget.radio(this,this);
     }
     String error="";
     static final String CHANNEL="radio";
@@ -336,7 +336,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(item.k==0)controls.addCustomAction("my.sonar.SLEEP",tools.until==0?(ms?"Tidur 30 min":"Sleep 30 min"):(ms?"Batal pemasa":"Cancel timer"),R.drawable.car_recent);
         session.setPlaybackState(controls.setActions(ACTIONS|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|PlaybackState.ACTION_PLAY_PAUSE|(queue.size()>1?PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS:0))
            .setState(p.isPlaying()?PlaybackState.STATE_PLAYING:desired?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,p.isPlaying()?1:0).build());
-        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(9,note());if(observer!=null)observer.run();
+        ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(9,note());if(observer!=null)observer.run();PrayerWidget.radio(this,this);
     }
     void fail(){
         if(item==null||recovering||live!=this||healthMode()==RadioHealth.Mode.INACTIVE||links.isEmpty())return;
@@ -412,5 +412,5 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         super.onTrimMemory(level);
         if(level>=10)pics.trimToSize(800000);
     }
-    public void onDestroy(){if(tools!=null)tools.close();song.clear();live=null;Updates.activityChanged(this);guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
+    public void onDestroy(){if(tools!=null)tools.close();song.clear();live=null;PrayerWidget.radio(this,null);Updates.activityChanged(this);guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
 }
