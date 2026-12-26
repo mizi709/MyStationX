@@ -50,7 +50,7 @@ final class Guide {
   }
   return at(key(x.t),utc(now));
  }
- /** Replaces the cache only when the download unpacks fully and holds current programmes. */
+ /** Replaces the cache only when the download is complete and holds current programmes. */
  static boolean install(File temp,File cache,long now){
   try(InputStream in=new java.util.zip.GZIPInputStream(new BufferedInputStream(new FileInputStream(temp)))){
    if(!parse(in,now))return false;
@@ -68,10 +68,14 @@ final class Guide {
   Pattern channel=Pattern.compile("<channel id=\"(\\d+)\"");
   Pattern prog=Pattern.compile("<programme channel=\"(\\d+)\" start=\"([^\"]+)\" stop=\"([^\"]+)\"");
   BufferedReader reader=new BufferedReader(new InputStreamReader(in,"UTF-8"));
-  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+7200000);int size=0;
+  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+7200000);int size=0,open=0;boolean closed=false;
   while((line=reader.readLine())!=null){
    if((size+=line.length())>32000000)throw new IOException("EPG size");
    line=line.trim();
+   if(line.isEmpty())continue;
+   closed=line.endsWith("</tv>");
+   if(line.contains("<programme "))open++;
+   if(line.contains("</programme>"))open--;
    if(line.startsWith("<channel ")){Matcher m=channel.matcher(line);if(m.find())id=m.group(1);}
    else if(line.startsWith("<display-name")&&line.contains("</display-name>"))ids.put(id,key(line.substring(line.indexOf('>')+1,line.lastIndexOf('<'))));
    else if(line.startsWith("<programme ")){
@@ -84,7 +88,8 @@ final class Guide {
     next.get(key).add(new String[]{start,end,t});key=null;
    }
   }
-  if(next.isEmpty())return false;
+  // XML that stops early must not replace a complete guide.
+  if(!closed||open!=0||next.isEmpty())return false;
   schedule.clear();schedule.putAll(next);return true;
  }
 }

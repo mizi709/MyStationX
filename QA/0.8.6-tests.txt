@@ -78,6 +78,7 @@ PASS parked TV Anime 2
 PASS last station, favourite priority, deduplication and TV exclusion
 PASS first-run fallback and voice lookup
 PASS JAKIM timetable for KDH04, KDH01 and PLS01, and refusal of another zone
+PASS weekly timetable when the monthly service fails, with zone and date checks
 PASS 31 December to 1 January with official data, reuse offline, and refusal of partial, wrong zone or wrong year rows
 PASS zone lookup and named neighbours near a zone border
 PASS compass stability across true north and invalid sensor conditions
@@ -113,4 +114,4 @@ PASS six backoff reconnects then terminal failure despite short READY pulses
 PASS buffering between polls cannot replenish retry budget; stable playback can
 PASS delayed retry guard, pause during backoff, stale and duplicate callbacks
 PASS guide downloads: none for radio on mobile data, two per 24 h on Wi-Fi, 30 min failure backoff
-PASS damaged, truncated or empty guide downloads keep the last good cache
+PASS damaged, truncated, incomplete XML or empty guide downloads keep the last good cache

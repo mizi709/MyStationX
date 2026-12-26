@@ -1,5 +1,6 @@
 package my.sonar.raya;
 import java.util.*;
+import org.json.*;
 import java.time.*;
 import java.time.format.*;
 public class PrayerTest {
@@ -28,6 +29,28 @@ public class PrayerTest {
    boolean refused=false;try{Times.join(dec,bad,"KDH04",next);}catch(Exception ok){refused=true;}
    assert refused;
   }
+  Calendar noon=(Calendar)day.clone();noon.set(2026,11,28,12,0);
+  JSONObject w=new JSONObject(dec);JSONArray days=new JSONArray();
+  for(int d=26;d<31;d++)days.put(w.getJSONArray("prayerTime").get(d));
+  String week=w.put("prayerTime",days).toString();
+  String[] seen={""};
+  PrayerFetch.Net monthDown=(url,form)->{
+   seen[0]+=url.replaceAll(".*period=","")+" ";
+   if(url.endsWith("period=week"))return week;
+   if(url.endsWith("period=duration")&&"datestart=2027-01-01&dateend=2027-01-31".equals(form))return jan;
+   throw new java.io.IOException("HTTP 503");
+  };
+  String rescued=PrayerFetch.month("KDH04","",noon,monthDown);
+  assert Times.read(rescued,"KDH04",noon)[0].equals("06:11")&&PrayerPlan.next(rescued,"KDH04",day.getTimeInMillis(),1).at==dawn.at;
+  assert seen[0].equals("month week duration "):seen[0];
+  boolean kept=false;try{PrayerFetch.month("KDH04",both,noon,monthDown);}catch(java.io.IOException ok){kept=true;}
+  assert kept:"a saved month that covers today must not shrink to one week";
+  for(String reply:new String[]{"<html>",week.replace("KDH04","KDH01"),week.replace("2026","2025")}){
+   boolean refused=false;try{PrayerFetch.month("KDH04","",noon,(url,form)->reply);}catch(Exception ok){refused=true;}
+   assert refused;
+  }
+  assert PrayerFetch.month("KDH04","",noon,(url,form)->{if(form!=null)throw new java.io.IOException();return dec;}).equals(dec);
+  System.out.println("PASS weekly timetable when the monthly service fails, with zone and date checks");
   Calendar leap=Calendar.getInstance(Times.MY,Locale.US);leap.clear();leap.set(2027,0,31,12,0);
   assert Times.nextMonth(leap).get(2)==1&&Times.nextMonth(leap).getActualMaximum(5)==28;
   System.out.println("PASS 31 December to 1 January with official data, reuse offline, and refusal of partial, wrong zone or wrong year rows");

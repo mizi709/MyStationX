@@ -21,7 +21,7 @@ def scan(name,d,depth=0):
     if re.search(rb'gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|AIza[A-Za-z0-9_-]{35}|sk-[A-Za-z0-9_-]{40}',d): hit('token')
     # Base64 of a DER structure (PKCS12, PKCS8), JKS or JCEKS, on one line or wrapped.
     text=d.replace(b'\0',b'') if d[:2] in (b'\xff\xfe',b'\xfe\xff') else d
-    for m in re.finditer(rb'(?<![A-Za-z0-9+/_-])(?:MI[A-L]|/u3\+7|zs7Oz)[A-Za-z0-9+/_-]{40,}',text):
+    for m in re.finditer(rb'(?<![A-Za-z0-9+/_-])(?:MI[A-L]|[/_]u3[+-]7|zs7Oz)[A-Za-z0-9+/_-]{40,}',text):
         head=base64.b64decode(m.group()[:40].translate(bytes.maketrans(b'-_',b'+/')))
         if head[:4] in STORE or head[:2] in (b'\x30\x82',b'\x30\x80'): hit('encoded key material'); break
     if depth>3: hit('archive nested too deeply'); return

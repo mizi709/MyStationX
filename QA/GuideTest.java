@@ -21,15 +21,17 @@ public class GuideTest {
   System.out.println("PASS guide downloads: none for radio on mobile data, two per 24 h on Wi-Fi, 30 min failure backoff");
   java.io.File dir=java.nio.file.Files.createTempDirectory("epg").toFile(),cache=new java.io.File(dir,"cache"),temp=new java.io.File(dir,"part");
   long now=1798243200000L;String start=Guide.utc(now-hour),stop=Guide.utc(now+hour);
-  byte[] good=gzip("<channel id=\"1\">\n<display-name>TV1</display-name>\n<programme channel=\"1\" start=\""+start+"\" stop=\""+stop+"\">\n<title>Berita</title>\n");
+  byte[] good=gzip("<channel id=\"1\">\n<display-name>TV1</display-name>\n<programme channel=\"1\" start=\""+start+"\" stop=\""+stop+"\">\n<title>Berita</title>\n</programme>\n</tv>\n");
   java.nio.file.Files.write(temp.toPath(),good);
   assert Guide.install(temp,cache,now)&&cache.isFile()&&Guide.at("tv1",Guide.utc(now)).equals("Berita");
-  for(byte[] bad:new byte[][]{"<html>busy</html>".getBytes(),java.util.Arrays.copyOf(good,good.length-12),gzip("<tv></tv>\n"),{}}){
+  for(byte[] bad:new byte[][]{"<html>busy</html>".getBytes(),java.util.Arrays.copyOf(good,good.length-12),gzip("<tv></tv>\n"),{},
+    gzip("<channel id=\"2\">\n<display-name>TV2</display-name>\n<programme channel=\"2\" start=\""+start+"\" stop=\""+stop+"\">\n<title>Lain</title>\n"),
+    gzip("<channel id=\"2\">\n<display-name>TV2</display-name>\n<programme channel=\"2\" start=\""+start+"\" stop=\""+stop+"\">\n<title>Lain</title>\n</tv>\n")}){
    java.nio.file.Files.write(temp.toPath(),bad);
    assert !Guide.install(temp,cache,now);
    assert java.util.Arrays.equals(java.nio.file.Files.readAllBytes(cache.toPath()),good)&&Guide.at("tv1",Guide.utc(now)).equals("Berita");
   }
   temp.delete();cache.delete();dir.delete();
-  System.out.println("PASS damaged, truncated or empty guide downloads keep the last good cache");
+  System.out.println("PASS damaged, truncated, incomplete XML or empty guide downloads keep the last good cache");
  }
 }
