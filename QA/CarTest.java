@@ -39,6 +39,12 @@ public class CarTest {
   for(String s:new String[]{"quick","radio","recent","fav"})assert CarRadio.iconKey(s);
   assert CarRadio.iconName(Collections.emptyList(),all.get(0)).equals("radio");
   System.out.println("PASS public icon keys reject paths, private covers and malformed input");
+  int orange=0xfff98f28,black=0xff000000,white=0xfffefefe;
+  assert CarRadio.fullBleed(orange,orange,orange,orange)&&CarRadio.fullBleed(black,black,black,black);
+  assert CarRadio.fullBleed(0xff005760,0xff001014,0xff480045,0xff8f6c01);
+  assert !CarRadio.fullBleed(white,white,white,white)&&!CarRadio.fullBleed(orange,orange,orange,white);
+  assert !CarRadio.fullBleed(0,0,0,0)&&!CarRadio.fullBleed(black,black,black,0x80000000)&&!CarRadio.fullBleed();
+  System.out.println("PASS coloured logos fill the tile, white and transparent logos keep the matte");
   for(int i=1;i<=500;i++){
    int px=CarRadio.thumbSize(i,false),sharp=CarRadio.thumbSize(i,true);
    assert px*px*4<=128*1024:"inline image too large for "+i;
@@ -64,7 +70,7 @@ public class CarTest {
   assert !provider.contains("getIdentifier(")&&provider.contains("c.getAssets().open(key)")&&provider.contains("CarIcons.id(k)!=0");
   System.out.println("PASS direct assets and compiled ID fallback without package-name lookup");
   for(String key:new String[]{"quick","radio","fav","recent"})assert icons.contains("R.drawable.car_"+key+";");
-  assert provider.contains("if(!nav)")&&provider.contains("appendPath(\"v3\")")&&provider.contains("car-v3-");
+  assert provider.contains("if(!nav)")&&provider.contains("appendPath(\"v4\")")&&provider.contains("car-v4-");
   System.out.println("PASS transparent navigation path and fresh URI and file cache namespace");
   List<Item> video=CarRadio.channels(seed,"All");
   assert video.size()==18:video.size();
