@@ -183,7 +183,7 @@ public class PrayerWidgetTest{
   * The clock is corrected after alerts are turned on, on Android with and without its own restart count, and with and
   * without a schedule in between. Fast: 4:44 becomes 4:36 and Asar at 4:41 is still to come. Slow: it already began.
   */
- @Test @Config(sdk={21,23,24,34}) public void clockCorrectedAfterChoice(){
+ @Test @Config(sdk={21,23,24,34,35}) public void clockCorrectedAfterChoice(){
   for(int seen=0;seen<2;seen++){
    fresh();alertDay(1,16,44);
    correct(16,36,0);if(seen==1)Reminders.schedule(c);assertNull(shown());
@@ -198,14 +198,14 @@ public class PrayerWidgetTest{
  void fresh(){Reminders.prefs(c).edit().clear().putBoolean("ms",true).commit();}
  /** The phone starts again: a new boot number and an uptime counter from the beginning. */
  void restart(int number)throws Exception{
-  up=20000;long u=up;Reminders.uptime=()->u;boot(c,number);
+  PrayerClockTest.newProcess();up=20000;long u=up;Reminders.uptime=()->u;boot(c,number);
   int before=Reminders.prefs(c).getInt("boots",0);
   c.sendBroadcast(new Intent(Intent.ACTION_BOOT_COMPLETED).setClass(c,Reminders.class));
   Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-  for(Thread t:Thread.getAllStackTraces().keySet())if(t.getName().equals("PrayerAlert"))t.join();
+  PrayerClockTest.drain();
   assertEquals(before+1,Reminders.prefs(c).getInt("boots",0));
  }
- @Test @Config(sdk={21,23,24,34}) public void restartThenCorrection()throws Exception{
+ @Test @Config(sdk={21,23,24,34,35}) public void restartThenCorrection()throws Exception{
   // Corrected after the restart, and nothing runs until the prayer itself.
   fresh();alertDay(1,16,38);restart(2);
   correct(16,30,0);clock(16,41,0);Reminders.schedule(c);assertEquals("Asar",shown());

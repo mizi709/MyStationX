@@ -4,6 +4,8 @@ import android.app.job.*;
 import android.content.*;
 import android.os.*;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import static my.sonar.raya.Library.*;
 
 public class Reminders extends BroadcastReceiver {
@@ -38,6 +40,7 @@ public class Reminders extends BroadcastReceiver {
  static synchronized void schedule(Context c){
   long now=clock.now(); // read inside the lock, so a delayed caller cannot bring an old time
   try{
+   settle(c);
    SharedPreferences p=prefs(c);int flags=Device.alerts(c);
    String zone=p.getString("zone","");AlarmManager m=(AlarmManager)c.getSystemService(Context.ALARM_SERVICE);
    try{deliver(c,now,flags);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
@@ -59,14 +62,25 @@ public class Reminders extends BroadcastReceiver {
    if(Build.VERSION.SDK_INT>=23)m.setAndAllowWhileIdle(0,at,alarm);else m.set(0,at,alarm);
   }catch(RuntimeException failure){android.util.Log.w("Prayer","Cannot schedule",failure);}
  }
+ /** One thread for every broadcast, in the order received. It ends after ten idle seconds. */
+ static final ThreadPoolExecutor worker=new ThreadPoolExecutor(1,1,10,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"PrayerAlert"));
+ static{worker.allowCoreThreadTimeOut(true);}
+ /**
+  * {clock, uptime} at BOOT_COMPLETED, until the first caller inside the lock has written it to the record. The clock is
+  * often corrected around then, and whoever comes next must still be able to measure that.
+  */
+ static final AtomicReference<long[]> started=new AtomicReference<>();
+ /** True once this process has tied the record to the uptime counter. A process never outlives a restart. */
+ static boolean bound;
  public void onReceive(Context c,Intent i){
-  if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))prefs(c).edit().putInt("boots",prefs(c).getInt("boots",0)+1).commit();
+  // On the main thread: two clock readings and a queue, no storage.
+  if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))started.compareAndSet(null,new long[]{clock.now(),uptime.now()});
   PendingResult pending=goAsync();
-  new Thread(()->{
+  try{worker.execute(()->{
    try{
     schedule(c);refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);PrayerWidget.draw(c.getApplicationContext());
    }catch(Exception e){android.util.Log.w("Prayer","Cannot update",e);}finally{pending.finish();}
-  },"PrayerAlert").start();
+  });}catch(RuntimeException refused){android.util.Log.w("Prayer","Cannot start",refused);pending.finish();}
  }
  static synchronized void refresh(Context c,boolean force){
   SharedPreferences p=prefs(c);JobScheduler jobs=(JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -104,34 +118,49 @@ public class Reminders extends BroadcastReceiver {
   */
  private static long since(Context c,long now){
   SharedPreferences p=prefs(c);long since=p.getLong("alertSince",0);if(since==0)return 0;
-  long run=uptime.now()-p.getLong("alertUp",0);int boot=boot(c);
+  long up=uptime.now(),run=up-p.getLong("alertUp",0);int boot=boot(c);
   if(run<0||boot!=p.getInt("alertBoot",-1)){
-   since=Math.min(since,now);
-   p.edit().putLong("alertSince",since).putLong("alertUp",uptime.now()-(now-since)).putInt("alertBoot",boot).commit();return since;
+   bind(p,p.edit(),boot,now,up).commit();bound=true;return Math.min(since,now);
   }
   long real=now-run;if(Math.abs(real-since)<1000)return since;
   p.edit().putLong("alertSince",real).commit();return real;
+ }
+ /** Ties the choice to an uptime counter that showed "up" when the clock showed "now". */
+ private static SharedPreferences.Editor bind(SharedPreferences p,SharedPreferences.Editor e,int boot,long now,long up){
+  long since=Math.min(p.getLong("alertSince",0),now);
+  return since==0?e:e.putLong("alertSince",since).putLong("alertUp",up-(now-since)).putInt("alertBoot",boot);
+ }
+ /**
+  * Records a restart: the app's own count and the new uptime reference, in one write, so a killed process leaves either
+  * all of it or none. Everything that uses the record calls this first, in the lock, whichever caller gets there first.
+  */
+ private static void settle(Context c){
+  long[] at=started.getAndSet(null);if(at==null)return;
+  SharedPreferences p=prefs(c);int boots=p.getInt("boots",0)+1,system=system(c),boot=system<0?boots:system;
+  SharedPreferences.Editor e=p.edit().putInt("boots",boots);
+  // Already tied to this start by an earlier caller, whose reading is older and therefore better.
+  if(bound||system>=0&&system==p.getInt("alertBoot",-1)){if(p.contains("alertBoot"))e.putInt("alertBoot",boot);}
+  else bind(p,e,boot,at[0],at[1]);
+  e.commit();bound=true;
  }
  private static SharedPreferences.Editor since(Context c,SharedPreferences.Editor e,long now){
   return e.putLong("alertSince",now).putLong("alertUp",uptime.now()).putInt("alertBoot",boot(c));
  }
  /** Which start of the phone this is. Android 5 and 6 do not say, so the app counts BOOT_COMPLETED itself. */
- static int boot(Context c){
-  int system=Build.VERSION.SDK_INT<24?-1:android.provider.Settings.Global.getInt(c.getContentResolver(),"boot_count",-1);
-  return system>=0?system:prefs(c).getInt("boots",0);
- }
+ static int boot(Context c){int system=system(c);return system<0?prefs(c).getInt("boots",0):system;}
+ private static int system(Context c){return Build.VERSION.SDK_INT<24?-1:android.provider.Settings.Global.getInt(c.getContentResolver(),"boot_count",-1);}
  /**
   * The only way to change the zone or the alerts. An alert already due is shown first, unless the user just turned it
   * off. The new choice counts from this moment, however late the next schedule runs, and announces no earlier prayer.
   */
  static synchronized void choose(Context c,String zone,int flags){
-  SharedPreferences p=prefs(c);
+  settle(c);SharedPreferences p=prefs(c);
   if(zone.equals(p.getString("zone",""))&&flags==p.getInt("alerts",0))return;
   long now=clock.now();
   try{deliver(c,now,Device.alerts(c)&flags);}catch(Exception e){android.util.Log.w("Prayer","Cannot deliver",e);}
   SharedPreferences.Editor e=p.edit().putString("zone",zone).putInt("alerts",flags);
   if(!zone.equals(p.getString("zone","")))e.putLong("alertDone",0).remove("notifiedAt"); // another zone, other prayer times
-  since(c,e,now).commit();
+  since(c,e,now).commit();bound=true;
  }
  private static void post(Context c,String zone,PrayerPlan.Event event,int flags,long now){
   long at=event.at;boolean local=prefs(c).getBoolean("ms",false);
