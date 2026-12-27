@@ -24,7 +24,7 @@ public class DevicesTest{
  static void compass(Context c){
   Shadows.shadowOf((SensorManager)c.getSystemService(Context.SENSOR_SERVICE)).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR));
  }
- static final String[] PRAYER={"Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget"};
+ static final String[] PRAYER={"Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget  •  Not placed"};
  void open(boolean tv){open(tv,false);}
  void open(boolean tv,boolean qibla){open(tv,qibla,!tv);}
  void open(boolean tv,boolean qibla,boolean locate){

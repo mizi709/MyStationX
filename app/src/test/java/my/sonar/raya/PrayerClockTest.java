@@ -6,6 +6,7 @@ import android.appwidget.*;
 import android.content.*;
 import android.os.*;
 import java.nio.file.*;
+import java.util.concurrent.*;
 import java.util.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
@@ -23,13 +24,23 @@ public class PrayerClockTest{
  @Before public void start()throws Exception{
   c=RuntimeEnvironment.getApplication();raw=new String(Files.readAllBytes(Paths.get("../QA/fixtures/KDH04.json")),"UTF-8");
   Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
-  number=1;boot(c,number);newProcess();
+  quiet();number=1;boot(c,number);newProcess();
  }
  @After public void end()throws Exception{
   drain();Reminders.clock=System::currentTimeMillis;Reminders.uptime=SystemClock::elapsedRealtime;
  }
  /** What a new process forgets. */
  static void newProcess(){Reminders.started.set(null);Reminders.bound=false;}
+ /**
+  * Waits for background work of the app that this test did not start on purpose, here or in an earlier test. A simulated
+  * restart must not overtake it: on a phone no thread outlives a restart.
+  */
+ static void quiet()throws Exception{
+  for(Thread t:Thread.getAllStackTraces().keySet())if(t.getName().equals("PrayerWidget"))t.join();
+  CyclicBarrier all=new CyclicBarrier(4);
+  for(int i=0;i<3;i++)Library.io.execute(()->{try{all.await();}catch(Exception e){throw new RuntimeException(e);}});
+  all.await(60,TimeUnit.SECONDS);drain();
+ }
  static void drain()throws Exception{Reminders.worker.submit(()->{}).get();}
  static void set(long wall,long run){Reminders.clock=()->wall;Reminders.uptime=()->run;up=run;}
  static void pass(long ms){set(Reminders.clock.now()+ms,up+ms);}
@@ -193,6 +204,7 @@ public class PrayerClockTest{
  @Test(timeout=60000) public void everyCallerAtOnce()throws Exception{
   AppWidgetManager m=AppWidgetManager.getInstance(c);
   Shadows.shadowOf(m).createWidget(PrayerWidget.class,R.layout.widget_wide);
+  quiet();
   for(int round=0;round<10;round++){
    int before=workers();choose(16,44,1);powerOn(60000);
    synchronized(Reminders.class){send(Intent.ACTION_BOOT_COMPLETED);correct(at(16,36));pass(300000);for(int i=0;i<5;i++)send(Intent.ACTION_TIME_CHANGED);}

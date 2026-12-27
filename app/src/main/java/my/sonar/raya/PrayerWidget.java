@@ -2,6 +2,7 @@ package my.sonar.raya;
 import android.app.*;
 import android.appwidget.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.os.*;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -23,17 +24,29 @@ public class PrayerWidget extends AppWidgetProvider{
  static int[] ids(Context c){
   try{
    AppWidgetManager m=AppWidgetManager.getInstance(c);
+   if(!enabled(c))return new int[0]; // Android removes the widgets a moment after they are turned off
    int[] ids=m==null?null:m.getAppWidgetIds(new ComponentName(c,PrayerWidget.class));
    return ids==null?new int[0]:ids;
   }catch(RuntimeException unavailable){return new int[0];}
  }
  static boolean active(Context c){return ids(c).length>0;}
+ static boolean enabled(Context c){
+  return c.getPackageManager().getComponentEnabledSetting(new ComponentName(c,PrayerWidget.class))!=PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+ }
+ /** Use WidgetSetup.enable and disable. Alarms and timetable jobs are worked out again, for the widget and without it. */
+ static void enable(Context c,boolean on){
+  c.getPackageManager().setComponentEnabledSetting(new ComponentName(c,PrayerWidget.class),
+   on?PackageManager.COMPONENT_ENABLED_STATE_DEFAULT:PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+  Context app=c.getApplicationContext();
+  io.execute(()->{try{Reminders.refresh(app,false);draw(app);}catch(RuntimeException e){android.util.Log.w("Widget","Cannot update",e);}});
+ }
  /** Safe to call from anywhere: it does nothing when no widget is on the home screen. */
  static void update(Context c){
   Context app=c.getApplicationContext();
   io.execute(()->{try{draw(app);}catch(RuntimeException e){android.util.Log.w("Widget","Cannot update",e);}});
  }
  public void onReceive(Context c,Intent i){
+  WidgetSetup.changed(c,i);
   PendingResult pending=goAsync();Context app=c.getApplicationContext();
   new Thread(()->{
    try{Reminders.refresh(app,false);draw(app);}
@@ -103,7 +116,7 @@ public class PrayerWidget extends AppWidgetProvider{
  }
  static RemoteViews build(Context c,WidgetPlan p,String zone,long now,int w,int h){
   boolean ms=Reminders.prefs(c).getBoolean("ms",false);
-  Shape shape=shape(w,h);boolean wide=shape==Shape.WIDE||shape==Shape.LARGE,compact=shape==Shape.SMALL&&h<148;
+  Shape shape=shape(w,h);boolean wide=shape==Shape.WIDE||shape==Shape.LARGE,row=shape==Shape.SMALL&&w>=190&&h>=148,compact=shape==Shape.SMALL&&(h<148||row);
   RemoteViews v=new RemoteViews(c.getPackageName(),shape==Shape.SMALL?R.layout.widget_small:shape==Shape.STRIP?R.layout.widget_strip:R.layout.widget_wide);
   float density=c.getResources().getDisplayMetrics().density;
   android.graphics.Bitmap sky;
@@ -115,8 +128,8 @@ public class PrayerWidget extends AppWidgetProvider{
   }
   v.setImageViewBitmap(R.id.w_sky,sky);
   if(shape==Shape.SMALL){
-   v.setViewPadding(R.id.w_text,Math.round(14*density),Math.round((compact?0:8)*density),Math.round(12*density),Math.round((compact?0:54)*density));
-   for(int part:new int[]{R.id.w_date,R.id.w_place})v.setViewVisibility(part,compact?View.GONE:View.VISIBLE);
+   v.setViewPadding(R.id.w_text,Math.round(14*density),Math.round((compact?0:8)*density),Math.round(12*density),Math.round((row?48:compact?0:54)*density));
+   v.setViewVisibility(R.id.w_date,compact&&!row?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.w_place,compact?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.w_row,row?View.VISIBLE:View.GONE);
   }
   v.setViewVisibility(R.id.w_kicker,compact&&h<66||shape==Shape.WIDE&&h<163?View.GONE:View.VISIBLE);
   v.setOnClickPendingIntent(R.id.w_root,open(c,742,new Intent(c,Main.class).setAction("my.sonar.OPEN_PRAYER").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)));
@@ -124,7 +137,7 @@ public class PrayerWidget extends AppWidgetProvider{
   String date=WidgetPlan.date(now,ms);if(wide&&w<360)date=date.substring(0,date.length()-5);
   String hijri=p==null?"":p.hijri(ms);
   if(shape!=Shape.STRIP){
-   String line=w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · ");
+   String line=w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · ");if(row&&!zone.isEmpty())line=zone+" · "+line;
    v.setTextViewText(R.id.w_date,line);fit(c,v,R.id.w_date,line,wide?12:11,wide?w-28-(shape==Shape.LARGE?48:96):w-26,wide?17:15);
   }
   String[] label=ms?WidgetPlan.bm:WidgetPlan.en;
@@ -150,14 +163,16 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setChronometerCountDown(R.id.w_count,true);
    v.setChronometer(R.id.w_count,SystemClock.elapsedRealtime()+p.nextAt-now,null,true);
   }
-  if(!wide)return v;
+  if(!wide&&!row)return v;
   for(int i=0;i<5;i++){
    int n=shown[i];boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null?"":p.times[n];
-   v.setTextViewText(names[i],label[n]);v.setTextViewText(values[i],time.isEmpty()?"–":PrayerMath.display(time));
-   fit(c,v,names[i],label[n],12,(w-24)/5f-6,16);fit(c,v,values[i],"88:88 PM",13,(w-24)/5f-6,18);
+   v.setTextViewText(names[i],label[n]);String shows=time.isEmpty()?"–":PrayerMath.display(time);
+   v.setTextViewText(values[i],row?shows.replaceAll(" [AP]M",""):shows); // three narrow cells leave no room for AM and PM
+   float cell=row?(w-12)/5f-2:(w-24)/5f-6;fit(c,v,names[i],label[n],row?10:12,cell,row?14:16);fit(c,v,values[i],row?"88:88":"88:88 PM",13,cell,row?17:18);
    v.setTextColor(names[i],on?GOLD:0xe6ffffff);v.setTextColor(values[i],on?GOLD:WHITE);
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
+  if(!wide)return v;
   v.setOnClickPendingIntent(R.id.w_qibla,open(c,743,new Intent(c,Qibla.class)));
   if(Device.tv(c))v.setViewVisibility(R.id.w_qibla,View.GONE);
   v.setContentDescription(R.id.w_qibla,ms?"Arah kiblat":"Qibla direction");
@@ -182,13 +197,5 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setContentDescription(R.id.w_bar,act+(station.isEmpty()?"":", "+station));v.setOnClickPendingIntent(R.id.w_bar,radio);
   }
   return v;
- }
- /** Asks the launcher to place the widget. False when it cannot, so the caller can explain the manual way. */
- static boolean pin(Context c){
-  if(Build.VERSION.SDK_INT<26)return false;
-  try{
-   AppWidgetManager m=AppWidgetManager.getInstance(c);
-   return m!=null&&m.isRequestPinAppWidgetSupported()&&m.requestPinAppWidget(new ComponentName(c,PrayerWidget.class),null,null);
-  }catch(RuntimeException e){return false;}
  }
 }

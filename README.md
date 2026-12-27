@@ -10,6 +10,15 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## 0.8.8 • Widget switch
+
+- **Four states:** Settings → Prayer widget shows Active, Off, Not placed or Adding…. Active means Android has registered a widget. No app can check that the launcher really draws it.
+- **Adding:** one request at a time. It waits up to 3.3 seconds for Android to register the widget, asks the launcher once, survives leaving the app and coming back, and ends after two minutes at most. Android does not report a refusal by the user, so the app then says "not confirmed", never "failed".
+- **By hand:** Add manually is always in the same menu, with steps and what to check if the widget is not listed. Widget diagnostics shows the launcher, Android version, registration and last result, on the phone only.
+- **Off:** removes every widget, hides it from the launcher's list and stops the alarms and timetable jobs nothing else needs. Prayer alerts and Smart Prayer Pause keep theirs.
+- **Size:** placed as 3 × 2 instead of 4 × 2, so it needs less free space. That size shows the five times without AM or PM. Every larger size is unchanged.
+- **Tests:** WidgetSetupTest drives the real Settings screen against a simulated launcher, plus 2,000 random steps against an independent model. No real launcher has been tested yet.
+
 ## 0.8.7 • Prayer widget
 
 - **Home screen widget:** next prayer with a live countdown, today's five times, Hijri date and zone. All of it comes from the same validated JAKIM timetable as the Prayer tab. A wrong zone or missing month shows a message, never old times.
@@ -19,7 +28,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Alarms:** the countdown is drawn by the launcher. Prayer changes and midnight, at most six a day, use an alarm that also runs in Doze. Prayer alerts share that one alarm, because Android limits such alarms per app. The sun moves with an alarm that never wakes the phone, plus one hourly system refresh. Without the Alarms & reminders permission, or if the phone maker delays alarms, a change can be some minutes late and the countdown then runs below zero.
 - **Alerts:** every wake-up first shows an alert that is due and not yet shown, so a redraw, repeat or late alarm cannot lose or double it. If two are due, only the newer is shown. Turning an alert off silences it at once. An alert 15 minutes late or more is skipped, Imsak ends when Fajr begins, and an alert two minutes late or more says so.
 - **Sync:** the background timetable job waits for a network, backs off from 15 minutes after a failure and is never restarted by a redraw. Only one download runs per zone, and a job the system stops saves nothing.
-- **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 104 sizes and checks that no text is cut, also with the fixed text sizes used before Android 8 (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
+- **Tests:** QA/WidgetTest.java compares the widget with the prayer alerts for every minute of December 2026 and January 2027. app/src/test renders the real layouts with Robolectric in 156 sizes and checks that no text is cut, also with the fixed text sizes used before Android 8 (pictures in app/build/widget). Check now runs them. No launcher, phone or battery measurement has been tested yet.
 
 ## 0.8.6 • Stability and sharper station logos
 

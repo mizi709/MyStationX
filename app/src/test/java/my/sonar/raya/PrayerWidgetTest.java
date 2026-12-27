@@ -67,18 +67,18 @@ public class PrayerWidgetTest{
   for(int[] t:times){
    long now=at(t[0],t[1]);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
    String n=String.format(Locale.US,"%02d%02d",t[0],t[1]);
-   show("wide-"+n,p,"KDH04",now,316,167);show("large-"+n,p,"KDH04",now,316,260);show("small-"+n,p,"KDH04",now,150,167);show("strip-"+n,p,"KDH04",now,316,70);
+   show("wide-"+n,p,"KDH04",now,316,167);show("large-"+n,p,"KDH04",now,316,260);show("small-"+n,p,"KDH04",now,150,167);show("row-"+n,p,"KDH04",now,205,167);show("strip-"+n,p,"KDH04",now,316,70);
   }
-  show("wide-nozone",null,"",at(12,0),316,167);show("small-old",null,"KDH04",at(12,0),150,167);
+  show("wide-nozone",null,"",at(12,0),316,167);show("small-old",null,"KDH04",at(12,0),150,167);show("row-old",null,"KDH04",at(12,0),205,167);
  }
  @Test public void everySizeFits()throws Exception{
   long now=at(12,30)-2*86400000L;WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
   p.hijri="1448-06-26";p.hijriDay=26; // Khamis, 24 Dis and Jamadilakhir: the longest date line
-  for(int w:new int[]{110,150,234,235,280,360,410,600})for(int h:new int[]{50,104,110,148,149,150,163,167,234,241,242,300,420})show("sizes-"+w+"x"+h,p,"KDH04",now,w,h);
+  for(int w:new int[]{110,150,189,190,205,220,234,235,280,360,410,600})for(int h:new int[]{50,104,110,148,149,150,163,167,234,241,242,300,420})show("sizes-"+w+"x"+h,p,"KDH04",now,w,h);
  }
  @Test @Config(fontScale=1.3f) public void largeTextFits()throws Exception{
   long now=at(18,0);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
-  show("font-wide",p,"KDH04",now,316,167);show("font-large",p,"KDH04",now,316,260);show("font-small",p,"KDH04",now,150,167);show("font-strip",p,"KDH04",now,316,70);
+  show("font-wide",p,"KDH04",now,316,167);show("font-large",p,"KDH04",now,316,260);show("font-small",p,"KDH04",now,150,167);show("font-strip",p,"KDH04",now,316,70);show("font-row",p,"KDH04",now,205,167);
  }
  @Test public void content()throws Exception{
   long now=at(14,52);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
@@ -243,6 +243,11 @@ public class PrayerWidgetTest{
   assertTrue(text(),text().endsWith("lewat 9 min"));assertEquals("Imsak",shown());
   Reminders.prefs(c).edit().putLong("alertDone",0).commit();
   clock(6,11,0);Reminders.schedule(c);assertNull(shown());
+ }
+ @Test public void turnedOffStopsItsAlarms(){
+  place();alertDay(0,16,40);PrayerWidget.draw(c);assertFalse(alarms().isEmpty());
+  PrayerWidget.enable(c,false);PrayerWidget.draw(c);assertFalse(PrayerWidget.active(c));assertTrue(alarms().isEmpty());
+  PrayerWidget.enable(c,true);PrayerWidget.draw(c);assertTrue(PrayerWidget.active(c));assertFalse(alarms().isEmpty());
  }
  @Test public void withoutExactPermissionStillPlans(){
   org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false);
