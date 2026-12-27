@@ -1,0 +1,103 @@
+package my.sonar.raya;
+
+import java.util.*;
+import java.util.regex.*;
+
+/** Immutable basic line-synced LRC parser. No audio processing or network. */
+final class LyricLines {
+    public static final int MAX_CHARS = 131072, MAX_CUES = 4096, MAX_OFFSET = 600000;
+    private static final long MAX_TIME = 3600000L;
+    private static final Pattern STAMP = Pattern.compile("\\[(\\d{1,3}):([0-5]\\d)(?:\\.(\\d{1,3}))?\\]");
+    private static final Pattern OFFSET = Pattern.compile("(?i)^\\[offset:([+-]?\\d{1,7})\\]$");
+    /** A broken time such as [00:60] or [1.5], but not a remark such as [2x]. */
+    private static final Pattern NUMERIC = Pattern.compile("\\[\\d+[:.,]");
+    private static final Pattern INLINE = Pattern.compile("<\\d{1,3}:\\d{2}[^<>]{0,8}>");
+    private final long[] times;
+    private final String[] lines;
+
+    private LyricLines(long[] times, String[] lines) {
+        this.times = times; this.lines = lines;
+    }
+    public static LyricLines parse(String lrc) {
+        if (lrc == null || lrc.length() > MAX_CHARS) throw new IllegalArgumentException("size");
+        String[] rows = lrc.replace("\uFEFF", "").split("\\r\\n|\\n|\\r", -1);
+        Integer offset = null;
+        List<Long> rawTimes = new ArrayList<>();
+        List<String> rawLines = new ArrayList<>();
+        long expandedChars = 0;
+        for (String row : rows) {
+            String line = row.trim();
+            Matcher off = OFFSET.matcher(line);
+            if (off.matches()) {
+                int v = Integer.parseInt(off.group(1));
+                if (Math.abs(v) > MAX_OFFSET || (offset != null && offset != v))
+                    throw new IllegalArgumentException("ambiguous offset");
+                offset = v; continue;
+            }
+            if (line.toLowerCase(Locale.ROOT).startsWith("[offset:"))
+                throw new IllegalArgumentException("bad offset");
+            Matcher m = STAMP.matcher(line);
+            int end = 0;
+            int first = rawTimes.size();
+            while (m.find(end) && m.start() == end) {
+                String f = m.group(3);
+                int ms = f == null ? 0 : Integer.parseInt((f+"000").substring(0,3));
+                long at = Long.parseLong(m.group(1))*60000L + Long.parseLong(m.group(2))*1000L + ms;
+                if (at > MAX_TIME || rawTimes.size() >= MAX_CUES) throw new IllegalArgumentException("cue bound");
+                rawTimes.add(at); end = m.end();
+                if (end == line.length()) break;
+            }
+            if (end == 0) {
+                // Unknown metadata is ignored; malformed numeric timestamps fail closed.
+                if(NUMERIC.matcher(line).lookingAt())throw new IllegalArgumentException("bad timestamp");
+                continue;
+            }
+            String lyric = line.substring(end).trim();
+            // Only basic line-level LRC; reject inline word timestamps until an explicit adapter supports them.
+            if (lyric.length() > 4096) throw new IllegalArgumentException("line bound");
+            if (INLINE.matcher(lyric).find() || NUMERIC.matcher(lyric).lookingAt())
+                throw new IllegalArgumentException("unsupported timing format");
+            expandedChars += (long)(rawTimes.size()-first)*lyric.length();
+            if(expandedChars>262144)throw new IllegalArgumentException("expanded text bound");
+            for(int i=first;i<rawTimes.size();i++) rawLines.add(lyric);
+        }
+        if(rawTimes.isEmpty()) throw new IllegalArgumentException("no timed lyrics");
+        TreeMap<Long, LinkedHashSet<String>> grouped = new TreeMap<>();
+        for(int i=0;i<rawTimes.size();i++) {
+            // Conventional LRC offset: positive advances lyric (earlier); negative delays it.
+            long at = rawTimes.get(i)-(offset==null?0:offset);
+            if(at > MAX_TIME) throw new IllegalArgumentException("offset beyond bound");
+            LinkedHashSet<String> same=grouped.get(at); // no computeIfAbsent before Android 7
+            if(same==null)grouped.put(at,same=new LinkedHashSet<>());
+            same.add(rawLines.get(i));
+        }
+        // Keep only the most recent cue active at 0, not every advanced lyric.
+        Map.Entry<Long,LinkedHashSet<String>> initial=grouped.floorEntry(0L);
+        if(initial!=null){LinkedHashSet<String> value=initial.getValue();grouped.headMap(0L,true).clear();grouped.put(0L,value);}
+        long[] t=new long[grouped.size()];String[] s=new String[t.length];int n=0;
+        for(Map.Entry<Long,LinkedHashSet<String>> e:grouped.entrySet()){
+            t[n]=e.getKey();
+            StringBuilder b=new StringBuilder();
+            for(String v:e.getValue())if(!v.isEmpty()){if(b.length()!=0)b.append('\n');b.append(v);}
+            s[n++]=b.toString();
+        }
+        return new LyricLines(t,s);
+    }
+    public int size(){return times.length;}
+    public long time(int i){return times[i];}
+    public String text(int i){return lines[i];}
+    /** Position in track milliseconds; -1 before first cue. Explicit empty cues clear the screen. */
+    public int indexAt(long positionMs) {
+        if(positionMs<0)return -1;
+        int i=Arrays.binarySearch(times,positionMs);
+        return i>=0?i:-i-2;
+    }
+    public long nextAfter(long positionMs){
+        int i=indexAt(positionMs)+1;return i<times.length?times[i]:Long.MAX_VALUE;
+    }
+    public boolean fits(long durationMs){
+        int last=times.length-1;
+        while(last>0&&lines[last].isEmpty())last--; // an empty cue just after the end shows nothing
+        return durationMs>0 && durationMs<=MAX_TIME && times[last]<=durationMs;
+    }
+}

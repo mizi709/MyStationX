@@ -22,6 +22,10 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     static Audio live;
     static Runnable observer;
     final Spectrum meter=new Spectrum();
+    final LyricEar ear=new LyricEar();
+    final LyricTitles titles=new LyricTitles(this::heard);
+    /** Presentation time now heard, in milliseconds. */
+    long heard(){long us=meter.cursor;return us==Long.MIN_VALUE?us:us/1000;}
     PlayerTools tools;
     final SongInfo song=new SongInfo(this);
     final SongLog history=new SongLog();
@@ -232,7 +236,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         super.onCreate();live=this;initLang(this);
         try{for(Item x:seed(this))if(x.k==0&&!x.u.isEmpty())base.add(x);}catch(Exception ignored){}
         if(Build.VERSION.SDK_INT>=26)getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel(CHANNEL,"Radio",NotificationManager.IMPORTANCE_LOW));
-        p=new ExoPlayer.Builder(this,MeterSink.factory(this,meter)).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(18000,36000,1800,4800).build()).build();
+        p=new ExoPlayer.Builder(this,MeterSink.factory(this,meter,ear)).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(18000,36000,1800,4800).build()).build();
         p.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener(){
             public void onAudioUnderrun(EventTime time,int size,long duration,long elapsed){
                 if(item!=null&&!recovering&&healthMode()!=RadioHealth.Mode.INACTIVE){dry++;health.underrun(SystemClock.elapsedRealtime());}
@@ -240,7 +244,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         });
         tools=new PlayerTools(this);tools.start();
         p.setWakeMode(getApplicationContext().getSystemService(WIFI_SERVICE)==null?C.WAKE_MODE_LOCAL:C.WAKE_MODE_NETWORK);
-        p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);onAudioSessionIdChanged(p.getAudioSessionId());
+        p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);if(Lyrics.dev(this))p.addListener(titles);onAudioSessionIdChanged(p.getAudioSessionId());
         session=new MediaSession(this,"MyStationX");
         session.setCallback(new MediaSession.Callback(){
             public void onPlay(){if(item!=null)resume();else voice("");}
