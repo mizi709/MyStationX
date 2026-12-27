@@ -29,7 +29,7 @@ final class Options {
   top.addView(a.chip(t("Smart audio","Audio pintar"),false,this::smart),a.weight(a.dp(46)));a.space(top,6);
   top.addView(a.chip(t("Sleep timer","Pemasa tidur"),false,this::timer),a.weight(a.dp(46)));
   a.body.addView(top,-1,-2);a.space(a.body,8);
-  if(!a.tv){a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat")+"  •  "+((shown=PrayerWidget.active(a))?t("On","Aktif"):t("Off","Mati")),shown,this::widget),-1,a.dp(45));a.space(a.body,8);}
+  if(!a.tv){a.body.addView(a.chip(t("Prayer notifications","Notifikasi solat"),p.getInt("alerts",0)!=0,this::alerts),-1,a.dp(45));a.space(a.body,8);a.body.addView(a.chip(t("Prayer widget","Widget waktu solat")+"  •  "+widgetLabel(shown=WidgetSetup.state(a)),shown==WidgetSetup.State.ACTIVE,this::widget),-1,a.dp(45));a.space(a.body,8);}
   int delay=p.getInt("ambientMinutes",5);
   a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
   a.space(a.body,8);
@@ -134,35 +134,89 @@ final class Options {
     new String[]{t("Use main EQ","Ikut EQ utama"),eq()[1],eq()[2],eq()[3],eq()[4],eq()[5]},"carPreset",p.getInt("carPreset",0)));
   b.show();
  }
- /** What the widget chip says now. */
- boolean shown;
+ /** What the widget chip says now, and the only widget dialog that may be open. */
+ WidgetSetup.State shown;
+ AlertDialog dialog,adding;
+ String widgetLabel(WidgetSetup.State s){
+  switch(s){
+   case ACTIVE:return t("Active","Aktif");
+   case OFF:return t("Off","Mati");
+   case ADDING:return t("Adding…","Menambah…");
+   default:return t("Not placed","Belum diletak");
+  }
+ }
+ boolean widgetScreen(){return a.active&&a.tab==3&&!a.tv&&!a.isFinishing();}
+ AlertDialog only(AlertDialog.Builder b){
+  closeWidget();return widgetScreen()?dialog=b.show():null;
+ }
+ void closeWidget(){AlertDialog d=dialog;dialog=adding=null;if(d!=null&&d.isShowing())d.dismiss();}
+ void leaveWidget(){closeWidget();WidgetSetup.leave();}
  void widget(){
-  boolean on=PrayerWidget.active(a);
-  AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")))
-   .setMessage((on?t("Turning it off removes it from the home screen. If an empty space stays there, hold it and remove it.","Jika dimatikan, widget dibuang daripada skrin utama. Jika petak kosong tertinggal, tekan lama dan buang.")
-     :t("JAKIM times with a live countdown, Hijri date, Qibla and radio. Your phone will ask where to place it.","Waktu JAKIM dengan kiraan detik, tarikh Hijri, kiblat dan radio. Telefon akan minta anda sahkan tempatnya."))
-    +(Reminders.precise(a)?"":"\n\n"+t("Allow Exact timing so the widget changes on the minute.","Benarkan Tepat masa supaya widget bertukar tepat pada waktunya.")))
-   .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Hidupkan"),(d,n)->{
-    if(on){PrayerWidget.enable(a,false);widgetChanged();}
-    else{PrayerWidget.enable(a,true);place(0);}
-   }).setNegativeButton(t("Cancel","Batal"),null);
-  if(!Reminders.precise(a))b.setNeutralButton(t("Exact timing","Tepat masa"),(d,i)->exact());
-  b.show();
+  WidgetSetup.State s=WidgetSetup.state(a);
+  if(s==WidgetSetup.State.ADDING){adding();return;}
+  java.util.LinkedHashMap<String,Runnable> menu=new java.util.LinkedHashMap<>();
+  if(s==WidgetSetup.State.OFF){
+   menu.put(t("Turn on and add to home screen","Hidupkan dan tambah ke skrin utama"),this::addWidget);
+   menu.put(t("Turn on and add manually","Hidupkan dan letak sendiri"),()->{WidgetSetup.enable(a);manual("");});
+  }else{
+   boolean on=s==WidgetSetup.State.ACTIVE;
+   menu.put(on?t("Add another","Tambah satu lagi"):t("Add to home screen","Tambah ke skrin utama"),this::addWidget);
+   menu.put(t("Add manually","Letak sendiri"),()->manual(""));
+   menu.put(t("Refresh status","Semak semula status"),()->{PrayerWidget.update(a);widgetChanged();a.toast(widgetLabel(WidgetSetup.state(a)));});
+   menu.put(on?t("Remove and turn off","Buang dan matikan"):t("Turn off","Matikan"),()->{if(on)removeWidget();else WidgetSetup.disable(a);});
+  }
+  if(s==WidgetSetup.State.OFF)menu.put(t("Placement help","Bantuan meletak"),()->manual(t("The widget is off. Turn it on first.","Widget dimatikan. Hidupkan dahulu.")));
+  if(!Reminders.precise(a))menu.put(t("Exact timing","Tepat masa"),this::exact);
+  menu.put(t("Widget diagnostics","Diagnostik widget"),this::widgetReport);
+  String[] names=menu.keySet().toArray(new String[0]);
+  only(new AlertDialog.Builder(a).setTitle(t("Prayer widget","Widget waktu solat")+"  •  "+widgetLabel(s))
+   .setItems(names,(d,i)->menu.get(names[i]).run()).setNegativeButton(t("Close","Tutup"),null));
  }
- /** A widget that was off is unknown to Android for a moment, so asking is tried for three seconds. */
- void place(int tries){
-  if(!a.active)return;
-  if(PrayerWidget.pin(a))a.body.postDelayed(()->{if(a.active&&!PrayerWidget.active(a))placeByHand();else widgetChanged();},4000);
-  else if(android.os.Build.VERSION.SDK_INT>=26&&tries<10)a.body.postDelayed(()->place(tries+1),300);
-  else placeByHand();
+ void addWidget(){if(WidgetSetup.start(a)&&!WidgetSetup.running())widgetResult();else if(WidgetSetup.running())adding();}
+ void adding(){
+  AlertDialog d=only(new AlertDialog.Builder(a).setTitle(t("Adding widget…","Menambah widget…"))
+   .setMessage(t("Confirm on the screen your phone shows. If nothing appears, choose Add manually.","Sahkan pada skrin yang telefon paparkan. Jika tiada apa muncul, pilih Letak sendiri."))
+   .setPositiveButton(t("Add manually","Letak sendiri"),(x,n)->{adding=null;WidgetSetup.cancel();manual("");})
+   .setNegativeButton(t("Cancel","Batal"),(x,n)->{adding=null;WidgetSetup.cancel();}));
+  if(d!=null){d.setCanceledOnTouchOutside(false);adding=d;}
  }
- /** The launcher refused, or accepted and then showed nothing. */
- void placeByHand(){
-  a.info(t("Place it by hand","Letak sendiri"),t("1. Hold an empty part of the home screen.\n2. Choose Widgets.\n3. Find MyStationX and drag it out.\n\nIf it does not work: unlock the home screen layout in the launcher settings, use a page with room for 4 × 2, or restart the phone.",
-   "1. Tekan lama ruang kosong pada skrin utama.\n2. Pilih Widget.\n3. Cari MyStationX dan seret keluar.\n\nJika tidak berjaya: buka kunci susun atur skrin utama dalam tetapan launcher, guna halaman yang ada ruang 4 × 2, atau restart telefon."));
+ /** The widget, or a request for one, changed. Only an open "adding" dialog turns into its result; nothing else pops up. */
+ void widgetChanged(){
+  if(!widgetScreen())return;
+  if(adding!=null&&!WidgetSetup.running()){boolean open=adding.isShowing();closeWidget();if(open)widgetResult();}
+  if(shown!=WidgetSetup.state(a)){int y=a.scroll.getScrollY();a.render();a.scroll.post(()->a.scroll.scrollTo(0,y));}
  }
- /** The widget can be added or removed on the home screen, outside the app. */
- void widgetChanged(){if(!a.tv&&a.active&&a.tab==3&&shown!=PrayerWidget.active(a))a.render();}
+ void widgetResult(){
+  switch(WidgetSetup.result){
+   case PLACED:a.toast(t("Widget added","Widget ditambah"));return;
+   case UNCONFIRMED:
+    only(new AlertDialog.Builder(a).setTitle(t("Not confirmed","Belum disahkan"))
+     .setMessage(t("Android has not reported a new widget. If you placed it, it will show as Active in a moment.","Android belum melaporkan widget baharu. Jika anda sudah meletakkannya, status akan jadi Aktif sebentar lagi."))
+     .setPositiveButton(t("Add manually","Letak sendiri"),(d,n)->manual("")).setNeutralButton(t("Try again","Cuba lagi"),(d,n)->addWidget()).setNegativeButton(t("Close","Tutup"),null));return;
+   case UNSUPPORTED:manual(t("This home screen cannot add widgets from an app.","Skrin utama ini tidak membenarkan app menambah widget."));return;
+   case REJECTED:case ERROR:manual(t("The home screen refused the request.","Skrin utama menolak permintaan ini."));return;
+   case NOT_REGISTERED:manual(t("Android has not listed the widget yet. Try again shortly, or restart the phone.","Android belum menyenaraikan widget. Cuba sebentar lagi, atau restart telefon."));return;
+   default:
+  }
+ }
+ void removeWidget(){
+  only(new AlertDialog.Builder(a).setTitle(t("Remove widget?","Buang widget?"))
+   .setMessage(t("Every MyStationX prayer widget is removed and hidden from the widget list until you turn it on again. If an empty space stays, hold it and remove it. Prayer notifications are not affected.",
+    "Semua widget waktu solat MyStationX dibuang dan disembunyikan daripada senarai widget sehingga dihidupkan semula. Jika petak kosong tertinggal, tekan lama dan buang. Notifikasi solat tidak terjejas."))
+   .setPositiveButton(t("Remove","Buang"),(d,n)->WidgetSetup.disable(a)).setNegativeButton(t("Cancel","Batal"),null));
+ }
+ void manual(String why){
+  only(new AlertDialog.Builder(a).setTitle(t("Add manually","Letak sendiri")).setMessage((why.isEmpty()?"":why+"\n\n")
+   +t("1. Touch and hold an empty area on your home screen.\n2. Select Widgets.\n3. Find MyStationX or Waktu Solat. Some phones list it under Android widgets.\n4. Touch and hold the prayer widget.\n5. Drag it to an empty area.\n6. Resize it if needed.\n\nIf it is not there:\n• Unlock the home screen layout.\n• Use a page with enough free space.\n• Close the widget list and open it again.\n• As a last resort, restart the phone.",
+    "1. Tekan lama ruang kosong pada skrin utama.\n2. Pilih Widget.\n3. Cari MyStationX atau Waktu Solat. Sesetengah telefon meletakkannya di bawah Widget Android.\n4. Tekan lama widget waktu solat.\n5. Seret ke ruang kosong.\n6. Laraskan saiz jika perlu.\n\nJika tiada dalam senarai:\n• Buka kunci susun atur skrin utama.\n• Guna halaman yang cukup ruang.\n• Tutup senarai widget dan buka semula.\n• Pilihan terakhir, restart telefon."))
+   .setPositiveButton("OK",null).setNeutralButton(t("Diagnostics","Diagnostik"),(d,n)->widgetReport()));
+ }
+ void widgetReport(){
+  String s=WidgetSetup.report(a);
+  only(new AlertDialog.Builder(a).setTitle(t("Widget diagnostics","Diagnostik widget")).setMessage(s).setPositiveButton("OK",null).setNeutralButton(t("Copy","Salin"),(d,n)->{
+   try{((ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("MyStationX",s));a.toast(t("Copied","Disalin"));}catch(RuntimeException ignored){}
+  }));
+ }
  void exact(){
   try{a.startActivity(new Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM",android.net.Uri.parse("package:"+a.getPackageName())));}
   catch(Exception ignored){a.toast(t("Unavailable","Tidak tersedia"));}

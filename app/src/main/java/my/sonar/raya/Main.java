@@ -86,7 +86,7 @@ public class Main extends Activity {
         FrameLayout v=new FrameLayout(this);v.setContentDescription(label);v.addView(new Art(this,id,white),new FrameLayout.LayoutParams(dp(23),dp(23),17));action(v,run,20);return v;
     }
     protected void onCreate(Bundle b){
-        super.onCreate(b);initLang(this);labels[1]=ms?"TV Live":"Live TV";labels[2]=ms?"Solat":"Prayer";labels[3]=ms?"Tetapan":"Settings";labels[4]=tr("Koleksi");
+        super.onCreate(b);WidgetSetup.init(this);initLang(this);labels[1]=ms?"TV Live":"Live TV";labels[2]=ms?"Solat":"Prayer";labels[3]=ms?"Tetapan":"Settings";labels[4]=tr("Koleksi");
         String[] raw={"Radio Malaysia","Siaran TV","Waktu Solat","Tetapan","Koleksi saya"};
         for(int n=0;n<5;n++)headers[n]=tr(raw[n]);prefs=getSharedPreferences("sona",0);colors();options=new Options(this);Daily.schedule(this);
         if(b!=null){options.which=b.getInt("setting");tab=Math.min(4,b.getInt("tab"));query=b.getString("query","");}
@@ -149,6 +149,7 @@ public class Main extends Activity {
         switchTab(n);
     }
     void switchTab(int n){
+        if(n!=3)options.leaveWidget();
         tab=n;serial++;query=field=filter="";limit=12;remote.clear();navbar();render();
     }
     void sync(boolean force){
@@ -683,9 +684,10 @@ public class Main extends Activity {
         Updates.foreground(this);
         if(Device.alerts(this)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
-        if(tab==3){options.widgetChanged();body.postDelayed(options::widgetChanged,1500);}
+        if(!tv)WidgetSetup.resumed(this,options::widgetChanged);
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onPause(){PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
+    protected void onDestroy(){options.closeWidget();if(isFinishing())WidgetSetup.cancel();super.onDestroy();}
+    protected void onPause(){WidgetSetup.paused();PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
         if(code==84)Updates.pending(this,false);

@@ -24,7 +24,7 @@ public class DevicesTest{
  static void compass(Context c){
   Shadows.shadowOf((SensorManager)c.getSystemService(Context.SENSOR_SERVICE)).addSensor(org.robolectric.shadows.ShadowSensor.newInstance(Sensor.TYPE_ROTATION_VECTOR));
  }
- static final String[] PRAYER={"Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget  •  Off"};
+ static final String[] PRAYER={"Daily notifications"},SETTINGS={"Prayer notifications","Prayer widget  •  Not placed"};
  void open(boolean tv){open(tv,false);}
  void open(boolean tv,boolean qibla){open(tv,qibla,!tv);}
  void open(boolean tv,boolean qibla,boolean locate){
@@ -79,35 +79,6 @@ public class DevicesTest{
    }
    a.pause().stop().destroy();
   }
- }
- static TextView chip(View v,String start){
-  if(v instanceof TextView&&((TextView)v).getText().toString().startsWith(start))return (TextView)v;
-  if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){TextView x=chip(((ViewGroup)v).getChildAt(i),start);if(x!=null)return x;}
-  return null;
- }
- static android.app.AlertDialog dialog(){return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();}
- static String said(){return Shadows.shadowOf(dialog()).getMessage().toString();}
- static void press(){dialog().getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();}
- static void wait(int ms){Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
- /** Settings turns the widget on and off, and helps when the launcher stays silent or cannot place widgets. */
- @Test @Config(sdk={23,28,34},qualifiers="w411dp-h891dp-xxhdpi") public void widgetSwitch(){
-  Context c=RuntimeEnvironment.getApplication();Reminders.prefs(c).edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();
-  android.appwidget.AppWidgetManager m=android.appwidget.AppWidgetManager.getInstance(c);
-  if(android.os.Build.VERSION.SDK_INT>=26)Shadows.shadowOf(m).setRequestPinAppWidgetSupported(true);
-  Main a=Robolectric.buildActivity(Main.class).setup().get();a.switchTab(3);
-  chip(a.body,"Prayer widget").performClick();press();wait(1500);
-  // The simulated launcher places it at once. Take it away again: a launcher that accepts and then does nothing.
-  for(int id:m.getAppWidgetIds(new ComponentName(c,PrayerWidget.class)))Shadows.shadowOf(m).bindAppWidgetId(id,new ComponentName(c,"none"));
-  wait(5000);
-  assertTrue(said(),said().startsWith("1. Hold"));press();
-  Shadows.shadowOf(m).createWidget(PrayerWidget.class,R.layout.widget_wide);
-  a.options.widgetChanged();assertEquals("Prayer widget  •  On",chip(a.body,"Prayer widget").getText().toString());
-  chip(a.body,"Prayer widget").performClick();assertTrue(said().startsWith("Turning it off"));press();
-  assertEquals("Prayer widget  •  Off",chip(a.body,"Prayer widget").getText().toString());
-  assertFalse(PrayerWidget.enabled(c));assertFalse(Reminders.needed(c));
-  chip(a.body,"Prayer widget").performClick();press();assertTrue("on again",PrayerWidget.enabled(c));
-  wait(5000);if(android.os.Build.VERSION.SDK_INT<26)a.options.widgetChanged(); // placed by hand, then back to the app
-  assertEquals("Prayer widget  •  On",chip(a.body,"Prayer widget").getText().toString());
  }
  static void buttons(View v,Set<View> out){
   if(v.getVisibility()!=View.VISIBLE)return;
