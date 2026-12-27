@@ -10,10 +10,19 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## 0.8.9 • Syuruk in the widget
+
+- **Syuruk (Sunrise):** a sixth time between Fajr and Dhuhr, from the same JAKIM row. It has no alert, because it is not a prayer.
+- **Fajr time remaining:** from Fajr to Syuruk the widget counts down to Syuruk, then goes on to Dhuhr. Before Android 7, which has no countdown, it says "Fajr ends at". This adds one widget alarm a day, seven at most.
+- **Layout by measured text:** six times in one row where the longest name fits at the phone's text size, two rows of three where it does not and there is height, and only the next time on widgets too small for either. A wider or taller widget never shows fewer times. A strip from 88 dp tall now shows them too.
+- **AM and PM:** the single row leaves them out below 360 dp. The next time above it keeps them.
+- **Placing a widget:** a request ends two minutes after it began, also if the phone slept. IDs from before Off are doubted for 12 seconds, because Android can take ten to announce the change. If Android kept the old widget, the app says so and adds no second one. Back means Cancel. Each request has its own answer.
+- **Tests:** WidgetRenderTest measures 10,000 renders over 20 widths, 37 heights and five text sizes for cut, overlapping or too small text. Text before Android 8 and real launchers are not covered by it.
+
 ## 0.8.8 • Widget switch
 
 - **Four states:** Settings → Prayer widget shows Active, Off, Not placed or Adding…. Active means Android has registered a widget. No app can check that the launcher really draws it.
-- **Adding:** one request at a time. It waits up to 3.3 seconds for Android to register the widget, asks the launcher once, survives leaving the app and coming back, and ends after two minutes at most. Android does not report a refusal by the user, so the app then says "not confirmed", never "failed".
+- **Adding:** one request at a time. It waits up to 15 seconds (3.3 before 0.8.9) for Android to register the widget, asks the launcher once, survives leaving the app and coming back, and ends after two minutes at most. Android does not report a refusal by the user, so the app then says "not confirmed", never "failed".
 - **By hand:** Add manually is always in the same menu, with steps and what to check if the widget is not listed. Widget diagnostics shows the launcher, Android version, registration and last result, on the phone only.
 - **Off:** removes every widget, hides it from the launcher's list and stops the alarms and timetable jobs nothing else needs. Prayer alerts and Smart Prayer Pause keep theirs.
 - **Size:** placed as 3 × 2 instead of 4 × 2, so it needs less free space. That size shows the five times without AM or PM. Every larger size is unchanged.

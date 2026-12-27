@@ -27,15 +27,19 @@ public class WidgetSetupTest{
   Reminders.prefs(c).edit().putBoolean("daily",false).putBoolean("asked",true).putInt("ambientMinutes",0).commit();
  }
  @After public void stop()throws Exception{io();if(ac!=null&&!a.isDestroyed()){ac.pause().stop().destroy();}io();}
- /** What a new process starts with. */
+ /** What a new process starts with: every variable of the class at its first value. */
  static void fresh()throws Exception{
-  WidgetSetup.paused();WidgetSetup.cancel();set("observer",null);set("doubt",0L);set("result",WidgetSetup.Result.NONE);set("error","");
-  ((Set<?>)get("old")).clear();set("before",new HashSet<Integer>());
-  for(String h:new String[]{"main","settle"})((Handler)get(h)).removeCallbacksAndMessages(null);
+  WidgetSetup.paused();WidgetSetup.cancel();
+  for(Field f:WidgetSetup.class.getDeclaredFields()){
+   if(!java.lang.reflect.Modifier.isStatic(f.getModifiers())||f.isSynthetic())continue;f.setAccessible(true);Object v=f.get(null);
+   if(v instanceof Handler)((Handler)v).removeCallbacksAndMessages(null);
+   if(java.lang.reflect.Modifier.isFinal(f.getModifiers())){if(v instanceof Set)((Set<?>)v).clear();continue;}
+   Class<?> t=f.getType();
+   f.set(null,t==int.class?(Object)0:t==long.class?(Object)0L:t==boolean.class?(Object)false:t==String.class?"":t==Set.class?new HashSet<Integer>():t==WidgetSetup.Result.class?WidgetSetup.Result.NONE:null);
+  }
  }
  static Field field(String n)throws Exception{Field f=WidgetSetup.class.getDeclaredField(n);f.setAccessible(true);return f;}
  static Object get(String n)throws Exception{return field(n).get(null);}
- static void set(String n,Object v)throws Exception{field(n).set(null,v);}
  /** Everything already queued on the app's three background threads has run. */
  static void io()throws Exception{
   java.util.concurrent.CyclicBarrier all=new java.util.concurrent.CyclicBarrier(4);
@@ -68,7 +72,7 @@ public class WidgetSetupTest{
  int confirm()throws Exception{int id=FakeLauncher.put();FakeLauncher.done.send();wait(1);io();return id;}
 
  // A. Placement
- @Test public void acceptedAndConfirmed()throws Exception{
+ @Test @Config(sdk={26,28,30,31,33,34,35}) public void acceptedAndConfirmed()throws Exception{
   open();assertEquals("Not placed",chip());add();
   assertEquals("Adding…",chip());assertEquals("Adding widget…",title());
   ac.pause();confirm();ac.resume();wait(1);
@@ -83,7 +87,7 @@ public class WidgetSetupTest{
  @Test public void registeredAfter1000(){registersAfter(1000);}
  @Test public void registeredAfter3000(){registersAfter(3000);}
  @Test public void neverRegistered(){
-  open();FakeLauncher.registeredAt=Long.MAX_VALUE;add();wait(4000);
+  open();FakeLauncher.registeredAt=Long.MAX_VALUE;add();wait(16000);
   assertEquals("Add manually",title());assertTrue(said().startsWith("Android has not listed"));assertEquals("Not placed",chip());
   wait(200000);assertEquals(0,FakeLauncher.asked);assertEquals(1,dialogs());
  }
@@ -162,7 +166,7 @@ public class WidgetSetupTest{
  @Test public void rapidTaps(){
   open();for(int i=0;i<20;i++)a.options.addWidget();wait(1);
   assertEquals(1,FakeLauncher.asked);assertEquals(1,dialogs());
-  FakeLauncher.registeredAt=Long.MAX_VALUE;button(-2);for(int i=0;i<20;i++)a.options.addWidget();wait(200000);assertEquals(1,dialogs());assertEquals(1,FakeLauncher.asked);
+  button(-2);FakeLauncher.registeredAt=Long.MAX_VALUE;for(int i=0;i<20;i++)a.options.addWidget();wait(200000);assertEquals(1,dialogs());assertEquals(1,FakeLauncher.asked);
  }
  @Test public void offWhilePending(){
   open();FakeLauncher.registeredAt=SystemClock.uptimeMillis()+1000;add();WidgetSetup.disable(a);
@@ -188,8 +192,8 @@ public class WidgetSetupTest{
  /** Off and on again so fast that Android never dropped the widget: it is in use, and no second one is asked for. */
  @Test public void offAndOnAtOnceKeepsWidgets(){
   FakeLauncher.put();FakeLauncher.put();open();
-  WidgetSetup.disable(a);WidgetSetup.enable(a);assertEquals("Not placed",chip());wait(WidgetSetup.SETTLE);assertEquals("Active",chip());assertEquals(2,WidgetSetup.ids(c).size());
-  WidgetSetup.disable(a);menu("Turn on and add to home screen");wait(5000);assertEquals("Active",chip());assertEquals(0,FakeLauncher.asked);assertEquals(0,dialogs());
+  WidgetSetup.disable(a);WidgetSetup.enable(a);assertEquals("Not placed",chip());wait(WidgetSetup.SETTLE);assertEquals("Active",chip());assertEquals(0,dialogs());assertEquals(2,WidgetSetup.ids(c).size());
+  WidgetSetup.disable(a);menu("Turn on and add to home screen");wait(WidgetSetup.SETTLE+1000);assertEquals("Active",chip());assertEquals("KEPT",WidgetSetup.result.name());assertEquals(0,FakeLauncher.asked);assertEquals(0,dialogs());
  }
  @Test public void onOffOn(){
   open();add();WidgetSetup.disable(a);wait(300);a.options.addWidget();wait(300);
@@ -208,17 +212,39 @@ public class WidgetSetupTest{
  }
  // D. Background work
  Set<Integer> jobs(){Set<Integer> s=new TreeSet<>();for(android.app.job.JobInfo j:((JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).getAllPendingJobs())if(j.getId()==734||j.getId()==735)s.add(j.getId());return s;}
- int alarms(){return Shadows.shadowOf((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms().size();}
+ /** Trigger times by request code: 731 is shared by alerts and the widget, 741 moves the sun. */
+ Map<Integer,Long> alarms(){
+  Map<Integer,Long> m=new TreeMap<>();
+  for(ShadowAlarmManager.ScheduledAlarm x:Shadows.shadowOf((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms())assertNull("one alarm each",m.put(Shadows.shadowOf(x.operation).getRequestCode(),x.getTriggerAtMs()));
+  return m;
+ }
+ /** Every combination of widget, alerts, Smart Prayer Pause, exact alarms and timetable age. */
  @Test @Config(sdk={26,34}) public void backgroundWork()throws Exception{
   String raw=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../QA/fixtures/KDH04.json")),"UTF-8");
-  for(int[] x:new int[][]{{0,0},{1,0},{0,10},{1,10}}){
-   String n="alerts "+x[0]+" pause "+x[1];
-   Reminders.prefs(c).edit().putString("zone","KDH04").putString("rawKDH04",raw).putInt("alerts",x[0]).putInt("pauseMinutes",x[1]).commit();
-   FakeLauncher.ids.clear();FakeLauncher.put();WidgetSetup.enable(c);PrayerWidget.enable(c,true);io();
-   assertFalse(n,jobs().isEmpty());
-   WidgetSetup.disable(c);FakeLauncher.ids.clear();io();
-   assertEquals(n,x[0]!=0||x[1]!=0,!jobs().isEmpty());if(x[0]==0&&x[1]==0)assertEquals(n,0,alarms());
-  }
+  long now=PrayerWidgetTest.at(6,45),syuruk=PrayerWidgetTest.at(7,23),dhuhr=PrayerWidgetTest.at(13,19),real=System.currentTimeMillis();
+  Shadows.shadowOf((Application)c).grantPermissions("android.permission.POST_NOTIFICATIONS");
+  Reminders.clock=()->now;
+  try{
+   for(int k=0;k<64;k++){
+    boolean widget=(k&1)!=0,alerts=(k&2)!=0,pause=(k&4)!=0,exact=(k&8)!=0;int age=k>>4;String n="widget "+widget+" alerts "+alerts+" pause "+pause+" exact "+exact+" timetable "+new String[]{"current","old","missing","old, just tried"}[age];
+    ShadowAlarmManager.setCanScheduleExactAlarms(exact);
+    SharedPreferences.Editor e=Reminders.prefs(c).edit().putString("zone","KDH04").putInt("alerts",alerts?1:0).putInt("pauseMinutes",pause?10:0)
+     .putLong("updatedKDH04",age==0?real:age==2?0:real-7*3600000L).putLong("triedKDH04",age==3?real-60000:0);
+    if(age==2)e.remove("monthKDH04");else e.putString("monthKDH04",raw);e.commit();
+    // Always from the other state, so that something has to change.
+    FakeLauncher.ids.clear();FakeLauncher.put();WidgetSetup.enable(c);PrayerWidget.enable(c,true);io();assertTrue(n,jobs().contains(734));
+    ((JobScheduler)c.getSystemService(Context.JOB_SCHEDULER_SERVICE)).cancelAll();
+    if(widget)PrayerWidget.enable(c,true);else{WidgetSetup.disable(c);FakeLauncher.ids.clear();}
+    io();
+    Set<Integer> want=new TreeSet<>();
+    if(widget||alerts||pause){want.add(734);if(age==1||age==2)want.add(735);}
+    assertEquals(n,want,jobs());
+    Map<Integer,Long> a=alarms();
+    assertEquals(n,widget,a.containsKey(741));assertEquals(n,widget||alerts,a.containsKey(731));
+    if(age!=2&&widget){assertEquals(n+": the widget changes at Syuruk",syuruk,(long)a.get(731));assertEquals(n,now+WidgetPlan.TICK,(long)a.get(741));}
+    if(age!=2&&!widget&&alerts)assertEquals(n+": alerts wait for Dhuhr",dhuhr,(long)a.get(731));
+   }
+  }finally{Reminders.clock=System::currentTimeMillis;ShadowAlarmManager.setCanScheduleExactAlarms(true);}
  }
  // E. Upgrade from 0.8.7: only Android's own list is used, so there is nothing to convert
  @Test public void upgrade()throws Exception{
@@ -256,35 +282,129 @@ public class WidgetSetupTest{
  @Test public void malay(){Reminders.prefs(c).edit().putBoolean("ms",true).commit();c.getSharedPreferences("sona",0).edit().putBoolean("ms",true).commit();open();
   a.options.manual("");assertTrue(said().startsWith(Library.ms?"1. Tekan lama":"1. Touch"));}
 
- /** 2,000 random steps against a model that keeps its own record and never reads the app's. */
- @Test @Config(sdk={28,35}) public void randomSteps()throws Exception{
-  Random r=new Random(SEED);Set<Integer> real=new TreeSet<>();boolean on=true,front=true,running=false,away=false;int asked=0,placed=0;long expire=0,grace=0;
-  Runnable screen=()->{};WidgetSetup.resumed(c,screen);int[] seen=new int[10];
-  for(int n=0;n<2000;n++){
-   int op=r.nextInt(10);String at="seed "+SEED+" step "+n+" op "+op;seen[op]++;
-   if(op==0||op==1){ // ask, when the app is in front
-    if(!front)continue;
-    boolean was=WidgetSetup.start(c);assertEquals(at,!running,was);on=true;
-    if(!running){running=true;away=false;asked++;expire=SystemClock.uptimeMillis()+120000;grace=0;}
-   }else if(op==2){WidgetSetup.cancel();running=false;}
-   else if(op==3){WidgetSetup.paused();front=false;if(running)away=true;grace=0;}
-   else if(op==4){WidgetSetup.resumed(c,screen);front=true;if(running&&away)grace=SystemClock.uptimeMillis()+3000;}
-   else if(op==5){if(!on)continue;real.add(FakeLauncher.put());WidgetSetup.changed(c,new Intent("x"));running=false;placed++;}
-   else if(op==6){
-    if(real.isEmpty()||running)continue;Integer gone=real.iterator().next();real.remove(gone);FakeLauncher.ids.remove(gone);WidgetSetup.changed(c,new Intent("x"));
-   }else if(op==7){ // off; Android drops the widgets
-    WidgetSetup.disable(c);on=running=false;real.clear();assertEquals(at,OFF,WidgetSetup.state(c));wait(1000);FakeLauncher.ids.clear();
-   }else if(op==8){ // off and on before Android notices
-    WidgetSetup.disable(c);WidgetSetup.enable(c);on=true;running=false;wait(6000);
-   }else{
-    int ms=new int[]{100,1000,4000,130000}[r.nextInt(4)];wait(ms);long now=SystemClock.uptimeMillis();
-    if(running&&(now>=expire||front&&grace>0&&now>=grace))running=false;
-   }
-   assertEquals(at,!on?OFF:running?ADDING:real.isEmpty()?NOT_PLACED:ACTIVE,WidgetSetup.state(c));assertEquals(at,asked,FakeLauncher.asked);
-   assertEquals(at,on?real:Collections.emptySet(),WidgetSetup.ids(c));
+ // Second audit, F5-03 to F5-10
+ /** The audit's case: an ID from before off, still listed at 3.3 s and gone at 4 s. No moment may call it a success. */
+ @Test public void staleIdIsNeverSuccess(){
+  for(int gone:new int[]{100,1000,3200,3300,3400,4000,4999,5000,5100,10000,11900})for(boolean known:new boolean[]{true,false}){
+   String n="gone at "+gone+" registered "+known;if(a==null)open();else{WidgetSetup.cancel();FakeLauncher.ids.clear();}
+   int id=FakeLauncher.put(),was=FakeLauncher.asked;WidgetSetup.disable(a);FakeLauncher.registeredAt=known?0:SystemClock.uptimeMillis()+gone+100;
+   a.options.addWidget();FakeLauncher.drop(gone,false,id);
+   for(int t=0;t<14000;t+=100){wait(100);assertEquals(n+" after "+t,"Adding…",chip());assertNotEquals(n,WidgetSetup.Result.PLACED,WidgetSetup.result);}
+   assertEquals(n+": one request, after the old one was gone",was+1,FakeLauncher.asked);
   }
-  for(int n:seen)assertTrue(n>100);assertTrue(asked>50&&placed>50);
  }
+ @Test public void staleIdKeptForGood(){
+  open();int one=FakeLauncher.put(),two=FakeLauncher.put();WidgetSetup.disable(a);a.options.addWidget();
+  wait(11000);assertEquals("Adding…",chip());wait(3000);
+  assertEquals("KEPT",WidgetSetup.result.name());assertEquals("Active",chip());assertEquals(0,FakeLauncher.asked);assertEquals(new HashSet<>(Arrays.asList(one,two)),WidgetSetup.ids(c));
+ }
+ @Test public void staleIdOfUnknownProviderStaysDoubted(){
+  open();FakeLauncher.put();WidgetSetup.disable(a);FakeLauncher.registeredAt=Long.MAX_VALUE;a.options.addWidget();wait(30000);
+  assertEquals(WidgetSetup.Result.NOT_REGISTERED,WidgetSetup.result);assertEquals("Not placed",chip());
+ }
+ @Test public void registrationDelays(){
+  for(int ms:new int[]{0,300,1000,3000,3300,3400,4000,4900,5000,5100,10000,12000}){
+   if(a==null)open();else WidgetSetup.cancel();
+   int was=FakeLauncher.asked;FakeLauncher.registeredAt=SystemClock.uptimeMillis()+ms;a.options.addWidget();wait(ms+1100);assertEquals(ms+" ms",was+1,FakeLauncher.asked);assertEquals("Adding…",chip());
+  }
+ }
+ /** Two minutes from the first press, whatever happens in between. */
+ @Test public void absoluteExpiry(){
+  for(int away:new int[]{30000,119998,120000,150000,600000})for(boolean slept:new boolean[]{false,true}){
+   String n="away "+away+" slept "+slept;if(a==null)open();else WidgetSetup.cancel();
+   int was=FakeLauncher.asked;FakeLauncher.registeredAt=Long.MAX_VALUE;long from=SystemClock.elapsedRealtime();a.options.addWidget();ac.pause();FakeLauncher.registeredAt=0;
+   if(slept)ShadowSystemClock.advanceBy(Duration.ofMillis(away-(SystemClock.elapsedRealtime()-from)));else wait((int)(away-(SystemClock.elapsedRealtime()-from)));
+   boolean live=away<120000;assertEquals(n,live,WidgetSetup.running());
+   ac.resume();wait(1);assertEquals(n,was+(live?1:0),FakeLauncher.asked);
+   if(!live){assertEquals(n,"Not confirmed",title());button(-2);assertEquals(n,"Not placed",chip());}
+   wait(200000);assertEquals(n+": never asked again by itself",was+(live?1:0),FakeLauncher.asked);assertFalse(WidgetSetup.running());
+   if(dialogs()>0)button(-2);
+  }
+ }
+ @Test public void resumeDoesNotAddTime(){
+  open();add();for(int i=0;i<13;i++){ac.pause();wait(8900);ac.resume();wait(500);}
+  assertTrue("122 s of short visits",!WidgetSetup.running());
+ }
+ /** Back is Cancel, before and after the launcher has the request. */
+ @Test @SuppressWarnings("deprecation") public void back()throws Exception{
+  open();FakeLauncher.registeredAt=Long.MAX_VALUE;add();assertEquals("Adding widget…",title());open(true).get(0).onBackPressed();wait(1);
+  assertEquals(0,dialogs());assertEquals("Not placed",chip());FakeLauncher.registeredAt=0;wait(200000);assertEquals(0,FakeLauncher.asked);assertEquals(0,dialogs());
+  add();open(true).get(0).onBackPressed();wait(1);assertEquals("Not placed",chip());assertEquals(WidgetSetup.Result.CANCELLED,WidgetSetup.result);
+  confirm();assertEquals("the widget is real even so","Active",chip());assertEquals(0,dialogs());
+ }
+ @Test public void eachRequestHasItsOwnAnswer()throws Exception{
+  open();add();PendingIntent first=FakeLauncher.done;button(-2);add();PendingIntent second=FakeLauncher.done;
+  assertNotEquals("two requests, two PendingIntents",first,second);assertEquals(745,Shadows.shadowOf(second).getRequestCode());
+  if(Build.VERSION.SDK_INT>=31)assertTrue(second.isImmutable());
+  first.send();wait(1);io();assertFalse("an old answer",(Boolean)get("confirmed"));assertTrue(WidgetSetup.running());
+  second.send();wait(1);io();assertTrue((Boolean)get("confirmed"));assertTrue("no widget came with it",WidgetSetup.running());
+  try{second.send();}catch(PendingIntent.CanceledException once){}
+  wait(1);io();FakeLauncher.put();told("x");assertEquals(WidgetSetup.Result.PLACED,WidgetSetup.result);assertEquals("Active",chip());
+ }
+ @Test public void answerWhilePaused()throws Exception{open();add();ac.pause();confirm();assertFalse(WidgetSetup.running());assertEquals("no dialog from the background",1,dialogs());ac.resume();wait(1);assertEquals(0,dialogs());assertEquals("Active",chip());}
+ /** Simulation only. A blank tile without an ID cannot be seen by the app, so it must not claim a widget, and must explain. */
+ @Test public void blankTile()throws Exception{
+  open();int id=FakeLauncher.put();told("x");WidgetSetup.disable(a);FakeLauncher.drop(1000,true,id);wait(2000);
+  assertEquals("blank",FakeLauncher.tiles.get(id));assertEquals("Off",chip());
+  menu("Turn on and add manually");assertTrue(said(),said().contains("Blank or frozen tile"));button(-1);wait(20000);assertEquals("Not placed",chip());
+  add();confirm();assertEquals("Active",chip());assertEquals("the blank tile is not counted",1,WidgetSetup.ids(c).size());
+  FakeLauncher.tiles.put(id+1,"failed");menu("Widget diagnostics");assertTrue(said().contains("Widgets listed by Android: 1 (an app cannot see if they are drawn)"));
+ }
+ /**
+  * Random steps in small moves of time. The model keeps Android's and the launcher's state itself. It says when a
+  * request may and must be running, what is really placed, and which IDs are only left over.
+  */
+ void random(long seed,int steps)throws Exception{
+  Random r=new Random(seed);Set<Integer> real=new TreeSet<>(),left=new TreeSet<>(),born=new TreeSet<>();Map<Integer,Long> dies=new HashMap<>();
+  boolean on=true,front=true,run=false,away=false;long begun=0,sure=0,known=0,grace=0;int starts=0;
+  Runnable screen=()->{};WidgetSetup.resumed(c,screen);
+  for(int n=0;n<steps;n++){
+   int op=r.nextInt(12);String at="seed "+seed+" step "+n+" op "+op;long now=SystemClock.elapsedRealtime();int askedWas=FakeLauncher.asked;boolean mayAsk=run;
+   if(op==0||op==1){
+    if(!front)continue;boolean was=WidgetSetup.start(c);
+    if(was){assertFalse(at+" two at once",run&&now<begun+120000&&left.isEmpty()&&!away&&now<sure);starts++;run=mayAsk=true;away=false;begun=now;grace=0;born.clear();
+     if(!on){on=true;sure=now+12000;known=now+r.nextInt(14000);FakeLauncher.registeredAt=SystemClock.uptimeMillis()+known-now;}}
+   }else if(op==2){WidgetSetup.cancel();run=false;}
+   else if(op==3){WidgetSetup.paused();if(front&&run)away=true;front=false;grace=0;}
+   else if(op==4){WidgetSetup.resumed(c,screen);front=true;if(run&&away)grace=now+3000;}
+   else if(op==5){if(!on)continue;int id=FakeLauncher.put();real.add(id);born.add(id);WidgetSetup.changed(c,new Intent("x"));run=false;assertFalse(at,WidgetSetup.running());}
+   else if(op==6){if(real.isEmpty())continue;Integer id=real.iterator().next();real.remove(id);left.remove(id);FakeLauncher.ids.remove(id);WidgetSetup.changed(c,new Intent("x"));}
+   else if(op==7||op==8){
+    if(!on)continue;WidgetSetup.disable(c);on=run=false;left.clear();left.addAll(real);sure=Long.MAX_VALUE;
+    for(Integer id:real)if(r.nextInt(3)>0)dies.put(id,now+100+r.nextInt(11500));
+    assertEquals(at,OFF,WidgetSetup.state(c));
+    if(op==8){WidgetSetup.enable(c);on=true;sure=now+12000;known=now+r.nextInt(14000);FakeLauncher.registeredAt=SystemClock.uptimeMillis()+known-now;}
+   }else{
+    int total=new int[]{100,700,3500,20000}[r.nextInt(4)];if(op==11&&r.nextInt(5)==0)total=130000;
+    for(int t=0;t<total;t+=100){
+     wait(100);now=SystemClock.elapsedRealtime();
+     for(Iterator<Map.Entry<Integer,Long>> i=dies.entrySet().iterator();i.hasNext();){Map.Entry<Integer,Long> d=i.next();if(now>=d.getValue()){FakeLauncher.ids.remove(d.getKey());real.remove(d.getKey());left.remove(d.getKey());i.remove();}}
+     check(at+" +"+t,on,run,begun,real,left,sure,known,now);
+    }
+   }
+   now=SystemClock.elapsedRealtime();
+   // A request may end by itself for a reason the model can name, and never go on without one.
+   boolean live=WidgetSetup.running();
+   if(run&&!live){
+    WidgetSetup.Result e=WidgetSetup.result;boolean kept=!left.isEmpty()&&now>=sure&&now>=known;
+    assertTrue(at+" ended "+e,now>=begun+120000||grace>0&&now>=grace||e.name().equals("KEPT")&&(kept||now>=sure)||e==WidgetSetup.Result.UNCONFIRMED&&away);run=false;
+   }
+   assertFalse(at+" runs on",live&&!run);
+   assertTrue(at+" asked "+(FakeLauncher.asked-askedWas),FakeLauncher.asked-askedWas<=(mayAsk?1:0));assertTrue(at,FakeLauncher.asked<=starts);
+   assertNotEquals(at+" success without a new widget",true,WidgetSetup.result==WidgetSetup.Result.PLACED&&born.isEmpty());
+   check(at,on,run,begun,real,left,sure,known,now);
+  }
+  assertTrue(starts>steps/40);assertTrue(FakeLauncher.asked>steps/100);
+ }
+ void check(String at,boolean on,boolean run,long begun,Set<Integer> real,Set<Integer> left,long sure,long known,long now){
+  Set<Integer> want=new TreeSet<>();if(on){want.addAll(real);if(now<sure||now<known)want.removeAll(left);else left.clear();}
+  assertEquals(at,want,WidgetSetup.ids(c));WidgetSetup.State s=WidgetSetup.state(c);
+  assertEquals(at,!on,s==OFF);if(s==ADDING)assertTrue(at,run&&now<begun+120000);
+  if(on&&s!=ADDING)assertEquals(at,want.isEmpty()?NOT_PLACED:ACTIVE,s);
+ }
+ @Test @Config(sdk={28,35}) public void randomSteps1()throws Exception{random(SEED,4000);}
+ @Test @Config(sdk={28,35}) public void randomSteps2()throws Exception{random(7090401,4000);}
+ @Test @Config(sdk={28,35}) public void randomSteps3()throws Exception{random(20270203,4000);}
  /** Whatever is pressed, in any order: one dialog at most, and none away from Settings. */
  @Test @Config(sdk={28,35}) public void randomPresses()throws Exception{
   Random r=new Random(SEED);open();boolean front=true;

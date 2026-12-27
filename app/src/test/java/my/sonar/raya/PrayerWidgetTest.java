@@ -63,7 +63,7 @@ public class PrayerWidgetTest{
   Layout(TextView t){android.text.Layout l=t.getLayout();cut=l==null||l.getEllipsisCount(0)>0||l.getLineWidth(0)>t.getWidth()+1||l.getHeight()>t.getHeight()+2;}
  }
  @Test public void pictures()throws Exception{
-  int[][] times={{3,20},{6,12},{7,40},{10,30},{14,52},{17,30},{19,5},{19,50},{22,15}};
+  int[][] times={{3,20},{6,12},{6,45},{7,40},{10,30},{14,52},{17,30},{19,5},{19,50},{22,15}};
   for(int[] t:times){
    long now=at(t[0],t[1]);WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);
    String n=String.format(Locale.US,"%02d%02d",t[0],t[1]);
@@ -85,12 +85,26 @@ public class PrayerWidgetTest{
   View v=show("content",p,"KDH04",now,316,167);
   assertEquals("Sabtu, 26 Dis · 16 Rejab 1448H",text(v,R.id.w_date));
   assertEquals("Asar  4:41 PM",text(v,R.id.w_next));
-  String[] want={"6:10 AM","1:19 PM","4:41 PM","7:13 PM","8:28 PM"};
-  for(int i=0;i<5;i++)assertEquals(want[i],text(v,PrayerWidget.values[i]));
+  String[] want={"6:10","7:23","1:19","4:41","7:13","8:28"};
+  for(int i=0;i<6;i++)assertEquals(want[i],text(v,PrayerWidget.line1[i][2]));
   Chronometer count=v.findViewById(R.id.w_count);
   assertTrue(count.isCountDown());
   assertEquals(109*60000L,count.getBase()-SystemClock.elapsedRealtime(),1500);
   assertTrue(text(v,R.id.w_place).startsWith("KDH04 • "));
+ }
+ /** Between Fajr and Syuruk the widget says how long Fajr lasts, in every size, and then goes on to Dhuhr. */
+ @Test public void fajrEndsAtSyuruk()throws Exception{
+  for(int[] s:new int[][]{{150,167},{205,167},{316,70},{316,167},{316,260}})for(boolean ms:new boolean[]{true,false}){
+   Reminders.prefs(c).edit().putBoolean("ms",ms).commit();String rise=ms?"Syuruk":"Sunrise";
+   long now=at(6,45);View v=PrayerWidget.build(c,WidgetPlan.of(raw,"KDH04",now),"KDH04",now,s[0],s[1]).apply(c,new FrameLayout(c));
+   assertEquals(ms?"Baki waktu Subuh":"Fajr time remaining",text(v,R.id.w_kicker));assertTrue(text(v,R.id.w_next),text(v,R.id.w_next).startsWith(rise+"  7:2"));
+   assertEquals(WidgetPlan.of(raw,"KDH04",now).nextAt-now,((Chronometer)v.findViewById(R.id.w_count)).getBase()-SystemClock.elapsedRealtime(),1500);
+   if(s[0]!=150&&s[1]!=70)assertEquals(rise,text(v,R.id.w_cn1));
+   now=at(6,12);v=PrayerWidget.build(c,WidgetPlan.of(raw,"KDH04",now),"KDH04",now,s[0],s[1]).apply(c,new FrameLayout(c));
+   assertEquals(ms?"Masuk waktu Subuh":"Fajr has begun",text(v,R.id.w_kicker));assertTrue(text(v,R.id.w_next).startsWith(rise));
+   now=WidgetPlan.of(raw,"KDH04",now).nextAt;v=PrayerWidget.build(c,WidgetPlan.of(raw,"KDH04",now),"KDH04",now,s[0],s[1]).apply(c,new FrameLayout(c));
+   assertEquals(ms?"Seterusnya":"Next prayer",text(v,R.id.w_kicker));assertEquals((ms?"Zohor":"Dhuhr")+"  1:19 PM",text(v,R.id.w_next));
+  }
  }
  @Test public void afterIshaKeepsTodaysRow()throws Exception{
   String both=Times.join(raw,new String(Files.readAllBytes(Paths.get("../QA/fixtures/KDH04-2027-01.json")),"UTF-8"),"KDH04",Times.nextMonth(cal(at(20,31)+5*86400000L)));
@@ -98,7 +112,7 @@ public class PrayerWidgetTest{
   View v=show("isha-3112",WidgetPlan.of(both,"KDH04",now),"KDH04",now,316,167);
   assertEquals("Masuk waktu Isyak",text(v,R.id.w_kicker));
   assertEquals("Subuh esok  6:13 AM",text(v,R.id.w_next));
-  assertEquals("6:12 AM",text(v,R.id.w_t0));
+  assertEquals("6:12",text(v,R.id.w_ct0));
  }
  static Calendar cal(long at){Calendar d=Times.now();d.setTimeInMillis(at);return d;}
  @Test public void failedSyncDoesNotLoop(){

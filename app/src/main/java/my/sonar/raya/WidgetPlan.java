@@ -4,16 +4,18 @@ import org.json.*;
 /** What the prayer widget shows at one moment. Every time comes from a validated JAKIM row for that date. */
 final class WidgetPlan{
  static final long MINUTE=60000L,TICK=15*MINUTE,ENTERED=10*MINUTE;
- static final String[] bm={"Subuh","Syuruk","Zohor","Asar","Maghrib","Isyak"},en={"Fajr","Syuruk","Dhuhr","Asr","Maghrib","Isha"};
+ static final String[] bm={"Subuh","Syuruk","Zohor","Asar","Maghrib","Isyak"},en={"Fajr","Sunrise","Dhuhr","Asr","Maghrib","Isha"};
  static final String[] daysBm={"Ahad","Isnin","Selasa","Rabu","Khamis","Jumaat","Sabtu"},daysEn={"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
  static final String[] monthsBm={"Jan","Feb","Mac","Apr","Mei","Jun","Jul","Ogo","Sep","Okt","Nov","Dis"},monthsEn={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
  static final String[] hijriBm={"Muharam","Safar","Rabiulawal","Rabiulakhir","Jamadilawal","Jamadilakhir","Rejab","Syaaban","Ramadan","Syawal","Zulkaedah","Zulhijah"};
  static final String[] hijriEn={"Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Ula","Jumada al-Akhirah","Rajab","Shaaban","Ramadan","Shawwal","Dhul Qadah","Dhul Hijjah"};
  /** Always one date: today's. Tomorrow's Fajr after Isha is only in nextTime. */
  String[] times;String nextTime="";
+ /** From Fajr to Syuruk "next" is Syuruk, when Fajr ends. It is not a prayer and has no alert. */
+ boolean fajr;
  int next,entered=-1,minute,hijriDay;
  long nextAt;
- /** wake: any redraw, such as moving the sun. turn: the next prayer or midnight, when the content becomes wrong. */
+ /** wake: any redraw, such as moving the sun. turn: the next prayer, Syuruk or midnight, when the content becomes wrong. */
  long wake,turn;
  boolean tomorrow;
  String imsak="",dhuha="",hijri="";
@@ -34,7 +36,7 @@ final class WidgetPlan{
   p.times=Times.read(raw,zone,day);JSONObject row=Times.row(raw,zone,day);
   p.minute=day.get(11)*60+day.get(12);
   p.marks=new int[6];for(int i=0;i<6;i++)p.marks[i]=PrayerMath.minutes(p.times[i]);
-  p.next=Times.next(p.times,p.minute);
+  p.fajr=p.minute>=p.marks[0]&&p.minute<p.marks[1];p.next=p.fajr?1:Times.next(p.times,p.minute);
   p.wake=retry(now);p.turn=midnight(now);
   if(p.next<0){
    p.next=0;p.tomorrow=true;
