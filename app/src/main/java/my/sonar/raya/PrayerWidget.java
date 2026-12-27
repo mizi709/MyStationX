@@ -13,8 +13,8 @@ import static my.sonar.raya.Library.*;
 public class PrayerWidget extends AppWidgetProvider{
  static final String TICK="my.sonar.raya.WIDGET_TICK";
  static final int GOLD=0xffffd98a,WHITE=0xffffffff;
- static final int[] shown={0,2,3,4,5};
- static final int[] cols={R.id.w_c0,R.id.w_c1,R.id.w_c2,R.id.w_c3,R.id.w_c4},names={R.id.w_n0,R.id.w_n1,R.id.w_n2,R.id.w_n3,R.id.w_n4},values={R.id.w_t0,R.id.w_t1,R.id.w_t2,R.id.w_t3,R.id.w_t4};
+ static final int[] shown={0,1,2,3,4,5};
+ static final int[] cols={R.id.w_c0,R.id.w_cs,R.id.w_c1,R.id.w_c2,R.id.w_c3,R.id.w_c4},names={R.id.w_n0,R.id.w_ns,R.id.w_n1,R.id.w_n2,R.id.w_n3,R.id.w_n4},values={R.id.w_t0,R.id.w_ts,R.id.w_t1,R.id.w_t2,R.id.w_t3,R.id.w_t4};
  enum Shape{SMALL,STRIP,WIDE,LARGE}
  static Shape shape(int w,int h){
   if(w<235)return Shape.SMALL;
@@ -147,7 +147,7 @@ public class PrayerWidget extends AppWidgetProvider{
    kicker=zone.isEmpty()?(ms?"Zon belum dipilih":"No zone yet"):(ms?"Tiada jadual hari ini":"No timetable for today");
    title=zone.isEmpty()?(ms?"Tekan untuk pilih":"Tap to choose"):(ms?"Tekan untuk kemas kini":"Tap to update");
   }else{
-   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):(ms?"Seterusnya":"Next prayer");
+   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):p.fajr?(ms?"Subuh tamat":"Fajr ends"):(ms?"Seterusnya":"Next prayer");
    title=label[p.next]+(p.tomorrow?ms?" esok":" tomorrow":"")+(ready?"  "+PrayerMath.display(p.nextTime):"  —");
   }
   v.setTextViewText(R.id.w_kicker,kicker);v.setTextColor(R.id.w_kicker,p!=null&&p.entered>=0?GOLD:0xe6ffffff);
@@ -164,11 +164,12 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setChronometer(R.id.w_count,SystemClock.elapsedRealtime()+p.nextAt-now,null,true);
   }
   if(!wide&&!row)return v;
-  for(int i=0;i<5;i++){
+  boolean brief=w<360; // six narrow cells leave no room for AM and PM
+  for(int i=0;i<6;i++){
    int n=shown[i];boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null?"":p.times[n];
    v.setTextViewText(names[i],label[n]);String shows=time.isEmpty()?"–":PrayerMath.display(time);
-   v.setTextViewText(values[i],row?shows.replaceAll(" [AP]M",""):shows); // three narrow cells leave no room for AM and PM
-   float cell=row?(w-12)/5f-2:(w-24)/5f-6;fit(c,v,names[i],label[n],row?10:12,cell,row?14:16);fit(c,v,values[i],row?"88:88":"88:88 PM",13,cell,row?17:18);
+   v.setTextViewText(values[i],brief?shows.replaceAll(" [AP]M",""):shows);
+   float cell=(w-(row?8:24))/6f-2;fit(c,v,names[i],label[n],row?9:12,cell,row?14:16);fit(c,v,values[i],brief?"88:88":"88:88 PM",13,cell,row?17:18);
    v.setTextColor(names[i],on?GOLD:0xe6ffffff);v.setTextColor(values[i],on?GOLD:WHITE);
    v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
   }
@@ -186,7 +187,7 @@ public class PrayerWidget extends AppWidgetProvider{
    v.setImageViewResource(R.id.w_radio,icon);v.setContentDescription(R.id.w_radio,act);v.setOnClickPendingIntent(R.id.w_radio,radio);
   }else{
    String more="";
-   if(p!=null)more=join(p.imsak.isEmpty()?"":"Imsak "+PrayerMath.display(p.imsak),"Syuruk "+PrayerMath.display(p.times[1]),p.dhuha.isEmpty()?"":"Dhuha "+PrayerMath.display(p.dhuha));
+   if(p!=null)more=join(p.imsak.isEmpty()?"":"Imsak "+PrayerMath.display(p.imsak),p.dhuha.isEmpty()?"":"Dhuha "+PrayerMath.display(p.dhuha));
    v.setTextViewText(R.id.w_more,more);fit(c,v,R.id.w_more,more,11,w-24,24);
    String station=s.title;
    if(station.isEmpty()){Item last=WidgetRadio.last(c);if(last!=null)station=last.t;}

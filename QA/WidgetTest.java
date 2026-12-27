@@ -7,11 +7,14 @@ public class WidgetTest{
   String dec=Files.readString(Path.of("QA/fixtures/KDH04.json")),jan=Files.readString(Path.of("QA/fixtures/KDH04-2027-01.json"));
   Calendar d=Times.now();d.setTimeInMillis(at(2026,12,31,12,0));
   String both=Times.join(dec,jan,"KDH04",Times.nextMonth(d));
-  int n=0;
+  int n=0,dawn=0;
   for(long now=at(2026,12,1,0,0)+17000,end=at(2027,1,31,20,0);now<end;now+=60000,n++){
    WidgetPlan p=WidgetPlan.of(both,"KDH04",now);PrayerPlan.Event e=PrayerPlan.next(both,"KDH04",now,1);
-   assert p.nextAt==e.at:"must agree with the prayer alerts";
-   assert WidgetPlan.en[p.next].equals(e.label(false,1));
+   Calendar today=Times.now();today.setTimeInMillis(now);String[] t=Times.read(both,"KDH04",today);
+   long fajr=WidgetPlan.at(today,t[0]),rise=WidgetPlan.at(today,t[1]);
+   assert p.fajr==(now>=fajr&&now<rise);
+   if(p.fajr){dawn++;assert p.next==1&&p.nextAt==rise&&p.nextTime.equals(t[1])&&!p.tomorrow&&e.at>rise:"Fajr ends at Syuruk";}
+   else{assert p.nextAt==e.at:"must agree with the prayer alerts";assert WidgetPlan.en[p.next].equals(e.label(false,1));}
    assert p.turn==Math.min(p.nextAt,WidgetPlan.midnight(now))&&p.wake<=p.turn;
    Calendar c0=Times.now();c0.setTimeInMillis(now);assert Arrays.equals(p.times,Times.read(both,"KDH04",c0)):"the daily row must never mix dates";
    assert p.wake>now&&p.wake<=now+WidgetPlan.TICK&&p.wake<=p.nextAt&&p.wake<=WidgetPlan.midnight(now);
@@ -19,6 +22,7 @@ public class WidgetTest{
    for(int c:p.sky())assert c>>>24==255;
    assert !p.hijri.isEmpty()&&!p.imsak.isEmpty()&&!p.dhuha.isEmpty();
   }
+  assert dawn>62*60&&dawn<62*90:dawn;System.out.println("PASS Fajr counts down to Syuruk in "+dawn+" minutes, and never at another time");
   System.out.println("PASS widget agrees with prayer alerts for "+n+" minutes across New Year");
   WidgetPlan p=WidgetPlan.of(dec,"KDH04",at(2026,12,26,14,52));
   assert p.next==3&&p.nextAt==at(2026,12,26,16,41)&&p.entered<0&&p.hijri(true).equals("16 Rejab 1448H");

@@ -10,6 +10,12 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## 0.8.9 • Syuruk in the widget
+
+- **Syuruk (Sunrise):** a sixth time between Fajr and Dhuhr, from the same JAKIM row. It has no alert, because it is not a prayer.
+- **When Fajr ends:** from Fajr to Syuruk the widget says "Fajr ends" and counts down to Syuruk, then goes on to Dhuhr. This adds one widget alarm a day, seven at most.
+- **Room:** the row leaves out AM and PM on widgets narrower than 360 dp. The next time above it keeps them.
+
 ## 0.8.8 • Widget switch
 
 - **Four states:** Settings → Prayer widget shows Active, Off, Not placed or Adding…. Active means Android has registered a widget. No app can check that the launcher really draws it.
