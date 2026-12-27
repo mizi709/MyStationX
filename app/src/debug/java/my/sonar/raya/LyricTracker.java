@@ -11,7 +11,11 @@ final class LyricTracker {
  static final class Fit {
   /** Which lyrics, when the song began (presentation time, ms) and how sure, 0 to 1. */
   final int lyrics;final long start;final double sure;
-  Fit(int l,long s,double p){lyrics=l;start=s;sure=p;}
+  /** How alike the lyric lines and the singing are at all, 0 to 1. The words of another song fit nowhere well. */
+  final double match;
+  /** What counts: sure of the place, and only when the lyrics fit the singing at all. */
+  double sure(){return match>=MATCH?sure:0;}
+  Fit(int l,long s,double p,double m){lyrics=l;start=s;sure=p;match=m;}
  }
  /** Where the song may have begun, in presentation milliseconds: most likely between a and b, give or take spread; possibly from lo to hi. */
  static final class Range {
@@ -55,8 +59,21 @@ final class LyricTracker {
   float[] r=new float[n];for(int i=0;i<n;i++){int a=Math.max(0,i-NEAR),b=Math.min(n,i+NEAR+1);r[i]=x[i]-(float)((c[b]-c[a])/(b-a));}
   return r;
  }
+ /** Whether two timings, each with its own start, put the same words on screen within a second. */
+ static boolean agree(LyricLines a,long startA,LyricLines b,long startB){
+  int same=0,sung=0;
+  for(int i=0;i<a.size();i++){
+   String x=plain(a.text(i));if(x.isEmpty())continue;
+   sung++;
+   for(int k=0;k<b.size();k++)if(Math.abs(startA+a.time(i)-startB-b.time(k))<=1000&&plain(b.text(k)).equals(x)){same++;break;}
+  }
+  return same*2>=sung;
+ }
+ private static String plain(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+","");}
  /** @param heard  log-likelihoods, 20 a second, the first at presentation time at (ms) */
- static Fit fit(float[] heard,long at,List<float[]> songs,Range r){
+ /** On 48 recorded songs the right lyrics had .25 to .77 and those of another song mostly less than .29. See QA/lyrics. */
+ static final double MATCH=.3;
+ static Fit fit(float[] heard,long at,List<float[]> songs,List<LyricLines> lines,Range r){
   int n=heard.length/2;if(n<100||songs.isEmpty())return null;
   float[] e=new float[n];for(int i=0;i<n;i++)e[i]=heard[2*i]+heard[2*i+1];e=local(e);
   int steps=(int)((r.hi-r.lo)/STEP)+1;double[][] q=new double[songs.size()][steps];double top=-1e18;
@@ -69,11 +86,18 @@ final class LyricTracker {
     q[v][s]=sum/CARE+r.log(start);top=Math.max(top,q[v][s]);
    }
   }
-  // Rows of the same song often differ only in how lines are split, so take the best lyrics first and then ask when they began.
-  int bv=0,bs=0;double most=-1;
-  for(int v=0;v<q.length;v++){double all=0;for(int s=0;s<steps;s++)all+=q[v][s]=Math.exp(q[v][s]-top);if(all>most){most=all;bv=v;}}
+  double[] all=new double[q.length];int bv=0,bs=0;
+  for(int v=0;v<q.length;v++){for(int i=0;i<steps;i++)all[v]+=q[v][i]=Math.exp(q[v][i]-top);if(all[v]>all[bv])bv=v;}
   double best=-1,near=0;for(int s=-5;s<steps;s++){if(s+5<steps)near+=q[bv][s+5];if(s-6>=0)near-=q[bv][s-6];if(s>=0&&near>best){best=near;bs=s;}}
   double w=0,c=0;for(int s=Math.max(0,bs-5);s<=Math.min(steps-1,bs+5);s++){w+=q[bv][s];c+=q[bv][s]*s;}
-  return new Fit(bv,r.lo+Math.round(c/w*STEP),best/most);
+  long start=r.lo+Math.round(c/w*STEP);double rest=all[bv];
+  // Lyrics that would show something else count against these; the same words at the same time do not.
+  for(int v=0;v<q.length;v++)if(v!=bv&&all[v]>1e-3*all[bv]){
+   int k=0;for(int s=0;s<steps;s++)if(q[v][s]>q[v][k])k=s;
+   if(!agree(lines.get(bv),start,lines.get(v),r.lo+k*(long)STEP))rest+=all[v];
+  }
+  float[] m=songs.get(bv);int o=(int)Math.round((at-start)/(double)STEP);double em=0,ee=1e-9,mm=1e-9;
+  for(int i=Math.max(0,-o),z=Math.min(n,m.length-o);i<z;i++){em+=e[i]*m[o+i];ee+=e[i]*e[i];mm+=m[o+i]*m[o+i];}
+  return new Fit(bv,start,best/rest,em/Math.sqrt(ee*mm));
  }
 }

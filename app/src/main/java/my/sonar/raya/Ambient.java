@@ -13,13 +13,10 @@ final class Ambient extends Dialog {
  final RadioWave spectrum;
  final ImageView art;
  final TextView station,track,time,next,toggle;
- final TextView test;
- final LyricPanel lyrics;Lyrics follow;
+ final Trial.Page trial;
  final HandlerClock clock=new HandlerClock();
  Bitmap previous;
  long minute=-1;
- interface Room {void lyrics(boolean on);}
- final Room room;
  boolean running;
  final boolean automatic;
  Ambient(Main main,boolean auto){
@@ -30,7 +27,7 @@ final class Ambient extends Dialog {
   boolean landscape=w>=h||a.tv;
   int margin=Math.min(w,h)<380?12:24;
   int size=landscape?Math.min(w/3,Math.max(96,h-175)):Math.min(w-2*margin,Math.max(48,h-350));
-  size=Math.min(340,size);final int cover=a.dp(size);
+  size=Math.min(340,size);
   LinearLayout panel=a.line(true);panel.setGravity(Gravity.CENTER);
   panel.setPadding(a.dp(margin),a.dp(margin),a.dp(margin),a.dp(margin));
   panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a.mix(a.bg,a.accent,.24f),a.bg,0xff070912}));
@@ -52,17 +49,8 @@ final class Ambient extends Dialog {
   spectrum=new RadioWave(a,true,a.levels);
   info.addView(spectrum,a.dp(132),a.dp(h<390?38:64));
   info.addView(next,-1,-2);
-  lyrics=new LyricPanel(a,android.util.TypedValue.applyDimension(2,landscape?(h<390?18:26):20,a.getResources().getDisplayMetrics()));lyrics.setVisibility(View.GONE);
-  test=a.txt("",12,a.muted,false);test.setGravity(Gravity.CENTER);test.setVisibility(Lyrics.on(a)?View.VISIBLE:View.GONE);info.addView(test,-1,-2);
-  info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   content.addView(info,landscape?a.weight(-2):a.lp(-1,-2));
-  room=on->{
-   // Lyrics take the place of the spectrum and the prayer line; in portrait the cover makes room too.
-   for(View v:new View[]{spectrum,next})v.setVisibility(on?View.GONE:View.VISIBLE);lyrics.setVisibility(on?View.VISIBLE:View.GONE);
-   LinearLayout.LayoutParams box=(LinearLayout.LayoutParams)info.getLayoutParams();
-   if(landscape)box.height=on?-1:-2;else{box.height=on?0:-2;box.weight=on?1:0;art.getLayoutParams().height=art.getLayoutParams().width=on?cover/2:cover;}
-   content.requestLayout();
-  };
+  trial=Trial.page(this,content,info,landscape,h<390);
   panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout buttons=a.line(false);buttons.setGravity(Gravity.CENTER);
   toggle=a.chip("",true,()->{Audio s=Audio.live;if(s!=null&&s.item!=null)s.toggle();});
@@ -102,15 +90,9 @@ final class Ambient extends Dialog {
   a.resetIdle();a.ambient=new Ambient(a,auto);a.ambient.show();
  }
  protected void onStart(){
-  super.onStart();getWindow().setLayout(-1,-1);running=true;if(!automatic)toggle.requestFocus();clock.run();
-  Audio s=Audio.live;
-  if(running&&s!=null&&Lyrics.on(a)){follow=new Lyrics(s,new Lyrics.Screen(){
-   public void lyrics(LyricLines l){if((l!=null)!=(lyrics.lines!=null))room.lyrics(l!=null);lyrics.lines(l);}
-   public void line(int i){lyrics.line(i);}
-   public void state(String s){if(!s.contentEquals(test.getText()))test.setText(s);}
-  });follow.open();}
+  super.onStart();getWindow().setLayout(-1,-1);running=true;if(!automatic)toggle.requestFocus();clock.run();if(running)trial.start();
  }
- protected void onStop(){running=false;if(follow!=null)follow.close();follow=null;a.meterClock.removeCallbacks(clock);art.setImageDrawable(null);previous=null;super.onStop();}
+ protected void onStop(){running=false;trial.stop();a.meterClock.removeCallbacks(clock);art.setImageDrawable(null);previous=null;super.onStop();}
  void update(){
   Audio s=Audio.live;
   if(!running)return;

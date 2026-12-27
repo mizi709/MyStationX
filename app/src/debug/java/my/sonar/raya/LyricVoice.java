@@ -35,10 +35,10 @@ final class LyricVoice {
  int at(long us){return (int)Math.max(0,Math.min(count,(us-first+49999)/50000));}
  float[] row(int i){return rows[i];}
  void clear(){count=0;held=0;}
- void add(float[] pcm,long at,boolean fresh){
-  if(fresh||count>=MAX){
-   if(!fresh){int keep=MAX/2;System.arraycopy(rows,count-keep,rows,0,keep);first=time(count-keep);count=keep;}else clear();
-  }
+ /** A block that does not follow on from the last one starts the history again. */
+ void add(float[] pcm,long at){
+  if(held!=0&&Math.abs(at-time(count+1))>60000)clear();
+  if(count>=MAX){int keep=MAX/2;System.arraycopy(rows,count-keep,rows,0,keep);first=time(count-keep);count=keep;}
   if(held==0&&count==0)first=at;
   // A row looks at 1024 samples, 224 more than the step, so it is ready one block later.
   int hop=LyricEar.HOP;if(held>0){System.arraycopy(pcm,0,mid,hop,N-hop);System.arraycopy(pcm,hop,side,hop,N-hop);put(measure(mid,side));}

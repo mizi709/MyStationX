@@ -7,14 +7,13 @@ import java.nio.ByteBuffer;
 
 final class MeterSink extends ForwardingAudioSink {
     final Spectrum levels;
-    final LyricEar ear;
     private ByteBuffer pending;
-    MeterSink(AudioSink delegate,Spectrum meter,LyricEar lyrics){super(delegate);levels=meter;ear=lyrics;}
-    static DefaultRenderersFactory factory(Context context,Spectrum meter,LyricEar ear){
+    MeterSink(AudioSink delegate,Spectrum meter){super(delegate);levels=meter;}
+    static DefaultRenderersFactory factory(Context context,Spectrum meter){
         return new DefaultRenderersFactory(context){
             @Override protected AudioSink buildAudioSink(Context ctx,boolean floating,boolean playback){
                 AudioSink original=super.buildAudioSink(ctx,floating,playback);
-                return original==null?null:new MeterSink(original,meter,ear);
+                return original==null?null:Trial.sink(context,new MeterSink(original,meter));
             }
         };
     }
@@ -22,13 +21,11 @@ final class MeterSink extends ForwardingAudioSink {
         super.configure(f,size,map);
         pending=null;
         levels.configure(f.pcmEncoding==C.ENCODING_PCM_16BIT?f.sampleRate:0,f.channelCount);
-        ear.configure(f.pcmEncoding==C.ENCODING_PCM_16BIT?f.sampleRate:0,f.channelCount);
     }
     @Override public boolean handleBuffer(ByteBuffer data,long pts,int units)throws InitializationException,WriteException{
         if(pending!=data){
             pending=data;
             levels.sample(data,pts);
-            ear.sample(data,pts);
         }
         boolean done=super.handleBuffer(data,pts,units);
         if(done)pending=null;
@@ -39,6 +36,6 @@ final class MeterSink extends ForwardingAudioSink {
         levels.cursor=us;
         return us;
     }
-    @Override public void flush(){pending=null;levels.clear();ear.clear();super.flush();}
-    @Override public void reset(){pending=null;levels.clear();ear.clear();super.reset();}
+    @Override public void flush(){pending=null;levels.clear();super.flush();}
+    @Override public void reset(){pending=null;levels.clear();super.reset();}
 }

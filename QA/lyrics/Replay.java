@@ -26,10 +26,10 @@ public class Replay {
    String[] j=row.split("\t");double from=Double.parseDouble(j[3]),to=Double.parseDouble(j[4]);
    LyricVoice v=listen(j[1],Integer.parseInt(j[2]),from,to,model);
    LyricTracker.Range r=new LyricTracker.Range(Long.parseLong(j[5]),Long.parseLong(j[6]),Long.parseLong(j[7]),Long.parseLong(j[8]),Double.parseDouble(j[9]));
-   List<float[]> m=new ArrayList<>();for(int i=12;i<j.length;i++)m.add(LyricTracker.sung(LyricLines.parse(new String(Files.readAllBytes(Paths.get(j[i])),"UTF-8")),1200));
+   List<float[]> m=new ArrayList<>();List<LyricLines> l=new ArrayList<>();for(int i=12;i<j.length;i++)l.add(LyricLines.parse(new String(Files.readAllBytes(Paths.get(j[i])),"UTF-8")));for(LyricLines x:l)m.add(LyricTracker.sung(x,1200));
    for(int n=Integer.parseInt(j[10])*20;n<=v.size();n+=Integer.parseInt(j[11])*20){
-    long t=System.nanoTime();LyricTracker.Fit f=LyricTracker.fit(v.sung(0,n),v.time(0)/1000,m,r);
-    if(f!=null)System.out.println(j[0]+"\t"+(from+n/20.)+"\t"+f.lyrics+"\t"+f.start/1000.+"\t"+f.sure+"\t"+(System.nanoTime()-t)/1000000);
+    long t=System.nanoTime();LyricTracker.Fit f=LyricTracker.fit(v.sung(0,n),v.time(0)/1000,m,l,r);
+    if(f!=null)System.out.println(j[0]+"\t"+(from+n/20.)+"\t"+f.lyrics+"\t"+f.start/1000.+"\t"+f.sure+"\t"+(System.nanoTime()-t)/1000000+"\t"+f.match);
    }
   }
  }

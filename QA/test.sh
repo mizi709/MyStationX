@@ -5,3 +5,4 @@ test -s build/qa5/json.jar || curl -fsSL https://repo.maven.apache.org/maven2/or
 cp="build/qa5:build/qa5/json.jar:$ANDROID_HOME/platforms/android-35/android.jar"
 javac -cp "$cp" -d build/qa5 QA/{Check5,Check6,UpdateTest,SmartTest,SpectrumTest,CarTest,LruCache,PrayerTest,RadioHealthTest,GuideTest,WidgetTest}.java app/src/main/java/my/sonar/raya/{Routes,PrayerFetch,Release,Smart,PrayerPlan,Spectrum,Tone,Library,CarRadio,TVSources,Playlist,Times,PrayerMath,RadioHealth,Guide,WidgetPlan}.java
 for t in Check5 Check6 UpdateTest SmartTest SpectrumTest CarTest PrayerTest RadioHealthTest GuideTest WidgetTest;do java -ea -cp "$cp" my.sonar.raya.$t;done
+bash QA/release-clean.sh

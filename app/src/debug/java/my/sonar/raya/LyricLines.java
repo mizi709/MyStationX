@@ -52,7 +52,7 @@ final class LyricLines {
                 if(NUMERIC.matcher(line).lookingAt())throw new IllegalArgumentException("bad timestamp");
                 continue;
             }
-            String lyric = line.substring(end).trim();
+            String lyric = line.substring(end).replaceAll("\\p{Cntrl}"," ").trim();
             // Only basic line-level LRC; reject inline word timestamps until an explicit adapter supports them.
             if (lyric.length() > 4096) throw new IllegalArgumentException("line bound");
             if (INLINE.matcher(lyric).find() || NUMERIC.matcher(lyric).lookingAt())
@@ -94,10 +94,5 @@ final class LyricLines {
     }
     public long nextAfter(long positionMs){
         int i=indexAt(positionMs)+1;return i<times.length?times[i]:Long.MAX_VALUE;
-    }
-    public boolean fits(long durationMs){
-        int last=times.length-1;
-        while(last>0&&lines[last].isEmpty())last--; // an empty cue just after the end shows nothing
-        return durationMs>0 && durationMs<=MAX_TIME && times[last]<=durationMs;
     }
 }

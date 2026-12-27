@@ -33,8 +33,7 @@ final class Options {
   int delay=p.getInt("ambientMinutes",5);
   a.body.addView(a.chip(t("Auto Ambient","Ambien automatik")+"  •  "+(delay==0?t("Off","Mati"):delay+" min"),delay>0,this::ambientTimer),-1,a.dp(45));
   a.space(a.body,8);
-  pauseButton();
-  if(Lyrics.dev(a)){boolean on=Lyrics.on(a);a.body.addView(a.chip(t("Test: lyrics in Ambient","Ujian: lirik dalam Ambien")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")),on,this::lyrics),-1,a.dp(45));a.space(a.body,8);}
+  pauseButton();Trial.options(this);
   a.body.addView(a.chip(t("App updates","Kemas kini aplikasi")+"  •  v"+a.version,false,()->Updates.menu(a)),-1,a.dp(45));
   String[] titles={"Equalizer",t("Appearance","Tema"),t("Video quality","Kualiti video"),t("Subtitles","Sari kata"),tr("Paparan video"),"Language / Bahasa",t("Daily update","Kemas kini harian"),tr("Auto-tune sekarang"),tr("Status katalog"),tr("Import M3U"),tr("Kosongkan sejarah"),tr("Tentang MyStationX"),"H.264 + AAC","VP8 + Opus"};
   String[] values={eq()[p.getInt("eq",0)],themes[p.getInt("theme",0)],quality()[qualityId()],subs()[p.getInt("subs",0)],outputs()[p.getInt("surface",0)],ms?"Bahasa Melayu":"English",Daily.on(a)?t("On · when online","Aktif · dalam talian"):t("Off","Mati"),t("Radio and TV","Radio dan TV"),t("Last refresh","Kemas kini terakhir"),"HLS / DASH",t("Recent stations","Stesen terkini"),"Mizi  ·  v"+a.version,t("Stereo test","Ujian stereo"),t("Stereo test","Ujian stereo")};
@@ -98,13 +97,6 @@ final class Options {
    svc.onMediaMetadataChanged(svc.p.getMediaMetadata());
   }
   a.refreshTools();
- }
- void lyrics(){
-  if(Lyrics.on(a)){p.edit().putBoolean("lyrics",false).apply();a.render();return;}
-  new AlertDialog.Builder(a).setTitle(t("Lyrics in Ambient • test","Lirik dalam Ambien • ujian"))
-   .setMessage(t("For testing only. While Ambient is open, the artist and title go to lrclib.net, a free public lyrics collection that states no licence for the lyrics. Lyrics appear only once their timing is clear, often a minute into the song, and many songs have none.",
-    "Untuk ujian sahaja. Semasa Ambien dibuka, artis dan tajuk dihantar ke lrclib.net, koleksi lirik awam percuma yang tidak menyatakan lesen bagi lirik. Lirik hanya muncul apabila masanya jelas, selalunya seminit selepas lagu bermula, dan banyak lagu tiada lirik."))
-   .setPositiveButton(t("Turn on","Aktifkan"),(d,n)->{p.edit().putBoolean("lyrics",true).apply();if(a.tab==3)a.render();}).setNegativeButton(t("Cancel","Batal"),null).show();
  }
  void artMenu(){
   boolean online=p.getBoolean("showArt",true)&&p.getBoolean("onlineArt",true);
