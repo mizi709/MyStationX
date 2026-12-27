@@ -1,7 +1,9 @@
 name: Release
-# Signing waits for the owner. See "One-time owner setup" in AGENTS.md.
+# Runs after a merge into release/0.7.0 with a higher versionCode. Nobody has to make a tag.
+# Signing waits for the owner in the release environment. See "Builds and releases" in AGENTS.md.
 on:
   push:
+    branches: [release/0.7.0]
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
@@ -9,19 +11,29 @@ concurrency:
   group: release
   cancel-in-progress: false
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Tag must match the version and be merged
+      - id: plan
         run: |
-          test "$GITHUB_REF_NAME" = "v$(sed -n 's/.*versionName "\(.*\)"/\1/p' app/build.gradle)"
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/release/0.7.0
-          test -s QA/signer.sha256
+          bash QA/plan-release.sh >> "$GITHUB_OUTPUT"
+          { echo "### $(git log -1 --format=%s)"; echo; echo "- Version $(sed -n 's/.*versionName "\(.*\)"/\1/p' app/build.gradle)"; echo "- Commit $GITHUB_SHA"; } >> "$GITHUB_STEP_SUMMARY"
+  build:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,6 +41,7 @@ jobs:
       - run: bash QA/scan-secrets.sh && bash QA/scan-test.sh
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > /dev/null || true
       - run: bash QA/test.sh
+      - run: ./gradlew --no-daemon :app:testDebugUnitTest
       - run: bash QA/release.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -62,3 +75,26 @@ jobs:
           UNSIGNED=$(ls "$RUNNER_TEMP"/unsigned/*-unsigned.apk) KEYSTORE="$RUNNER_TEMP/key.jks" bash QA/release.sh
       - name: Publish the APK and latest.json together
         run: bash QA/publish.sh
+  # No signing key here. It checks what is public, then adds the tag and the GitHub release. Safe to run again.
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" > /dev/null || true
+      - run: bash QA/verify-live.sh "$RUNNER_TEMP/live"
+      - name: Tag and GitHub release
+        run: |
+          version=$(sed -n 's/.*versionName "\(.*\)"/\1/p' app/build.gradle)
+          apk="$RUNNER_TEMP/live/MyStationX-$version.apk"
+          gh release view "v$version" > /dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "MyStationX $version" \
+            --notes "Signed APK, SHA-256 $(sha256sum "$apk" | cut -d' ' -f1). Installed apps offer this update by themselves."
+          gh release view "v$version" --json assets --jq '.assets[].name' | grep -qxF "MyStationX-$version.apk" || gh release upload "v$version" "$apk"
+          echo "[Download MyStationX $version](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/updates/MyStationX-$version.apk)" >> "$GITHUB_STEP_SUMMARY"
