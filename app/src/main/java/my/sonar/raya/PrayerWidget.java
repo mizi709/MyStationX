@@ -13,13 +13,30 @@ import static my.sonar.raya.Library.*;
 public class PrayerWidget extends AppWidgetProvider{
  static final String TICK="my.sonar.raya.WIDGET_TICK";
  static final int GOLD=0xffffd98a,WHITE=0xffffffff;
- static final int[] shown={0,1,2,3,4,5};
- static final int[] cols={R.id.w_c0,R.id.w_cs,R.id.w_c1,R.id.w_c2,R.id.w_c3,R.id.w_c4},names={R.id.w_n0,R.id.w_ns,R.id.w_n1,R.id.w_n2,R.id.w_n3,R.id.w_n4},values={R.id.w_t0,R.id.w_ts,R.id.w_t1,R.id.w_t2,R.id.w_t3,R.id.w_t4};
+ /** The six times in order. With two rows of three, the last three move to the second line. */
+ static final int[][] line1={{R.id.w_c0,R.id.w_cn0,R.id.w_ct0},{R.id.w_c1,R.id.w_cn1,R.id.w_ct1},{R.id.w_c2,R.id.w_cn2,R.id.w_ct2},{R.id.w_c3,R.id.w_cn3,R.id.w_ct3},{R.id.w_c4,R.id.w_cn4,R.id.w_ct4},{R.id.w_c5,R.id.w_cn5,R.id.w_ct5}};
+ static final int[][] line2={{R.id.w_d3,R.id.w_dn3,R.id.w_dt3},{R.id.w_d4,R.id.w_dn4,R.id.w_dt4},{R.id.w_d5,R.id.w_dn5,R.id.w_dt5}};
  enum Shape{SMALL,STRIP,WIDE,LARGE}
- static Shape shape(int w,int h){
-  if(w<235)return Shape.SMALL;
-  if(h<149)return Shape.STRIP;
-  return h<242?Shape.WIDE:Shape.LARGE;
+ /** The layout for one size. columns: 6 in one row, 3 in two rows, or 0 when the times cannot be read at that size. */
+ static final class Form{
+  final Shape shape;final int columns;
+  Form(int w,int h,float font,float widest){
+   if(w<235){shape=Shape.SMALL;columns=w<190?0:columns((w-8)/6f-2,font,widest,h>=108,h>=144);}
+   else if(h<148){shape=Shape.STRIP;columns=columns((w-8)/6f-2,font,widest,h>=88,h>=124);}
+   else{columns=columns((w-24)/6f-2,font,widest,true,h>=189);shape=h<(columns==3?279:242)?Shape.WIDE:Shape.LARGE;}
+  }
+  /** One row if the longest name fits at the size the user asked for, else two if there is room, else one at 8 dp or more. */
+  private static int columns(float cell,float font,float widest,boolean one,boolean two){
+   if(one&&widest*Math.min(9*font,12)<=cell)return 6;
+   return two?3:one&&widest*8<=cell?6:0;
+  }
+  /** Height taken from the bottom by the times. */
+  int row(){return columns==0?0:shape==Shape.SMALL||shape==Shape.STRIP?columns==3?74:38:columns==3?84:44;}
+ }
+ static Form form(Context c,int w,int h,String[] label){
+  android.graphics.Paint paint=new android.graphics.Paint();paint.setTextSize(100);float widest=0;
+  for(String x:label)widest=Math.max(widest,paint.measureText(x)/100);
+  return new Form(w,h,c.getResources().getConfiguration().fontScale,widest*1.02f);
  }
  static int[] ids(Context c){
   try{
@@ -116,62 +133,67 @@ public class PrayerWidget extends AppWidgetProvider{
  }
  static RemoteViews build(Context c,WidgetPlan p,String zone,long now,int w,int h){
   boolean ms=Reminders.prefs(c).getBoolean("ms",false);
-  Shape shape=shape(w,h);boolean wide=shape==Shape.WIDE||shape==Shape.LARGE,row=shape==Shape.SMALL&&w>=190&&h>=148,compact=shape==Shape.SMALL&&(h<148||row);
+  String[] label=ms?WidgetPlan.bm:WidgetPlan.en;
+  Form form=form(c,w,h,label);Shape shape=form.shape;boolean wide=shape==Shape.WIDE||shape==Shape.LARGE,row=form.columns>0,two=form.columns==3,compact=shape==Shape.SMALL&&(h<148||row);
   RemoteViews v=new RemoteViews(c.getPackageName(),shape==Shape.SMALL?R.layout.widget_small:shape==Shape.STRIP?R.layout.widget_strip:R.layout.widget_wide);
   float density=c.getResources().getDisplayMetrics().density;
   android.graphics.Bitmap sky;
   if(shape==Shape.SMALL)sky=Sky.draw(p,w,h,18,compact?0:w-18,h-50,h-14,density);
   else if(shape==Shape.STRIP)sky=Sky.draw(p,w,h,0,0,0,0,density);
   else{
-   float base=h-(shape==Shape.LARGE?143:67);
+   float base=h-(shape==Shape.LARGE?99:23)-form.row();
    sky=Sky.draw(p,w,h,w*.56f,w-22,Math.min(60,base-27),base,density);
   }
   v.setImageViewBitmap(R.id.w_sky,sky);
   if(shape==Shape.SMALL){
-   v.setViewPadding(R.id.w_text,Math.round(14*density),Math.round((compact?0:8)*density),Math.round(12*density),Math.round((row?48:compact?0:54)*density));
-   v.setViewVisibility(R.id.w_date,compact&&!row?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.w_place,compact?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.w_row,row?View.VISIBLE:View.GONE);
-  }
-  v.setViewVisibility(R.id.w_kicker,compact&&h<66||shape==Shape.WIDE&&h<163?View.GONE:View.VISIBLE);
+   v.setViewPadding(R.id.w_text,Math.round(14*density),Math.round((compact?0:8)*density),Math.round(12*density),Math.round((row?form.row()+10:compact?0:54)*density));
+   v.setViewVisibility(R.id.w_date,compact&&(!row||h<(two?160:124))?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.w_place,compact?View.GONE:View.VISIBLE);
+  }else if(shape==Shape.STRIP)v.setViewPadding(R.id.w_text,Math.round(16*density),0,Math.round(16*density),Math.round((row?form.row()+9:0)*density));
+  v.setViewVisibility(R.id.w_row,row?View.VISIBLE:View.GONE);
+  boolean head=!(compact&&h<66||shape==Shape.WIDE&&h<(two?203:163));v.setViewVisibility(R.id.w_kicker,head?View.VISIBLE:View.GONE);
   v.setOnClickPendingIntent(R.id.w_root,open(c,742,new Intent(c,Main.class).setAction("my.sonar.OPEN_PRAYER").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP)));
   v.setTextViewText(R.id.w_place,zone.isEmpty()?"MyStationX":shape==Shape.SMALL||shape==Shape.STRIP?zone:place(c,zone));
   String date=WidgetPlan.date(now,ms);if(wide&&w<360)date=date.substring(0,date.length()-5);
-  String hijri=p==null?"":p.hijri(ms);
+  String hijri=p==null?"":p.hijri(ms);if(w<150)hijri=hijri.replaceAll(" \\d{4}H$","");
   if(shape!=Shape.STRIP){
-   String line=w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · ");if(row&&!zone.isEmpty())line=zone+" · "+line;
+   String line=w<300&&!hijri.isEmpty()?hijri:join(date,hijri).replace("  ·  "," · ");if(row&&!wide&&!zone.isEmpty())line=zone+" · "+line;
    v.setTextViewText(R.id.w_date,line);fit(c,v,R.id.w_date,line,wide?12:11,wide?w-28-(shape==Shape.LARGE?48:96):w-26,wide?17:15);
   }
-  String[] label=ms?WidgetPlan.bm:WidgetPlan.en;
-  boolean ready=p!=null&&p.nextAt>0;
+  boolean ready=p!=null&&p.nextAt>0,counts=ready&&Build.VERSION.SDK_INT>=24;
   String kicker,title;
   if(p==null){
    kicker=zone.isEmpty()?(ms?"Zon belum dipilih":"No zone yet"):(ms?"Tiada jadual hari ini":"No timetable for today");
-   title=zone.isEmpty()?(ms?"Tekan untuk pilih":"Tap to choose"):(ms?"Tekan untuk kemas kini":"Tap to update");
+   title=zone.isEmpty()?(ms?"Tekan untuk pilih":"Tap to choose"):(ms?w<150?"Kemas kini":"Tekan untuk kemas kini":"Tap to update");
   }else{
-   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):p.fajr?(ms?"Subuh tamat":"Fajr ends"):(ms?"Seterusnya":"Next prayer");
-   title=label[p.next]+(p.tomorrow?ms?" esok":" tomorrow":"")+(ready?"  "+PrayerMath.display(p.nextTime):"  —");
+   kicker=p.entered>=0?(ms?"Masuk waktu "+label[p.entered]:label[p.entered]+" has begun"):p.fajr?counts?(ms?"Baki waktu Subuh":"Fajr time remaining"):(ms?"Subuh berakhir pada":"Fajr ends at"):(ms?"Seterusnya":"Next prayer");
+   String time=PrayerMath.display(p.nextTime);if(w<150&&(p.fajr||p.tomorrow))time=time.replace(" AM","");
+   // Without the line above it, a time to Syuruk still has to say what it is.
+   title=p.fajr&&!head?(ms?"Subuh hingga ":"Fajr until ")+time:label[p.next]+(p.tomorrow?ms?" esok":" tomorrow":"")+(ready?"  "+time:"  —");
   }
   v.setTextViewText(R.id.w_kicker,kicker);v.setTextColor(R.id.w_kicker,p!=null&&p.entered>=0?GOLD:0xe6ffffff);
-  v.setTextViewText(R.id.w_next,title);
+  v.setTextViewText(R.id.w_next,title);v.setContentDescription(R.id.w_next,head?title:kicker+", "+title);
   boolean small=shape==Shape.SMALL;float text=small?w-26:shape==Shape.STRIP?(w-32)/2f:(w-24)*.54f-4;
   fit(c,v,R.id.w_kicker,kicker,small?10:11,text,small?13:14);
   fit(c,v,R.id.w_next,title,small?15:16,text,small?19:20);
-  fit(c,v,R.id.w_count,"88:88:88",small?21:shape==Shape.STRIP?22:24,text,small?25:shape==Shape.STRIP?26:28);
+  fit(c,v,R.id.w_count,"88:88:88",small?21:shape==Shape.STRIP?22:24,text,small?25:shape==Shape.STRIP?26:27);
   fit(c,v,R.id.w_place,"KDH04",small?9:shape==Shape.STRIP?10:11,60,small?12:shape==Shape.STRIP?13:16);
-  boolean counts=ready&&Build.VERSION.SDK_INT>=24;
-  v.setViewVisibility(R.id.w_count,counts?View.VISIBLE:View.GONE);
+  v.setViewVisibility(R.id.w_count,counts&&!(small&&h<46)?View.VISIBLE:View.GONE);
   if(counts){
    v.setChronometerCountDown(R.id.w_count,true);
    v.setChronometer(R.id.w_count,SystemClock.elapsedRealtime()+p.nextAt-now,null,true);
   }
-  if(!wide&&!row)return v;
-  boolean brief=w<360; // six narrow cells leave no room for AM and PM
-  for(int i=0;i<6;i++){
-   int n=shown[i];boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null?"":p.times[n];
-   v.setTextViewText(names[i],label[n]);String shows=time.isEmpty()?"–":PrayerMath.display(time);
-   v.setTextViewText(values[i],brief?shows.replaceAll(" [AP]M",""):shows);
-   float cell=(w-(row?8:24))/6f-2;fit(c,v,names[i],label[n],row?9:12,cell,row?14:16);fit(c,v,values[i],brief?"88:88":"88:88 PM",13,cell,row?17:18);
-   v.setTextColor(names[i],on?GOLD:0xe6ffffff);v.setTextColor(values[i],on?GOLD:WHITE);
-   v.setInt(cols[i],"setBackgroundResource",on?R.drawable.widget_next:0);
+  if(row){
+   v.setViewVisibility(R.id.w_line2,two?View.VISIBLE:View.GONE);
+   boolean brief=!two&&w<360;float cell=(w-(wide?24:8))/(float)form.columns-2; // six narrow cells leave no room for AM and PM
+   for(int n=0;n<6;n++){
+    int[] id=two&&n>2?line2[n-3]:line1[n];if(n>2)v.setViewVisibility(line1[n][0],two?View.GONE:View.VISIBLE);
+    boolean on=ready&&!p.tomorrow&&n==p.next;String time=p==null||p.times[n].isEmpty()?"–":PrayerMath.display(p.times[n]);
+    v.setTextViewText(id[1],label[n]);v.setTextViewText(id[2],brief?time.replaceAll(" [AP]M",""):time);
+    v.setContentDescription(id[0],label[n]+(time.equals("–")?"":", "+time));
+    fit(c,v,id[1],label[n],wide?12:9,cell,wide?16:14);fit(c,v,id[2],brief?"88:88":"88:88 PM",13,cell,wide?18:17);
+    v.setTextColor(id[1],on?GOLD:0xe6ffffff);v.setTextColor(id[2],on?GOLD:WHITE);
+    v.setInt(id[0],"setBackgroundResource",on?R.drawable.widget_next:0);
+   }
   }
   if(!wide)return v;
   v.setOnClickPendingIntent(R.id.w_qibla,open(c,743,new Intent(c,Qibla.class)));

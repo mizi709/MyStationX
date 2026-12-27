@@ -178,7 +178,8 @@ final class Options {
    .setMessage(t("Confirm on the screen your phone shows. If nothing appears, choose Add manually.","Sahkan pada skrin yang telefon paparkan. Jika tiada apa muncul, pilih Letak sendiri."))
    .setPositiveButton(t("Add manually","Letak sendiri"),(x,n)->{adding=null;WidgetSetup.cancel();manual("");})
    .setNegativeButton(t("Cancel","Batal"),(x,n)->{adding=null;WidgetSetup.cancel();}));
-  if(d!=null){d.setCanceledOnTouchOutside(false);adding=d;}
+  // Back means cancel. closeWidget() dismisses instead, so a tab change or a new screen does not come here.
+  if(d!=null){d.setCanceledOnTouchOutside(false);d.setOnCancelListener(x->{adding=null;WidgetSetup.cancel();});adding=d;}
  }
  /** The widget, or a request for one, changed. Only an open "adding" dialog turns into its result; nothing else pops up. */
  void widgetChanged(){
@@ -189,6 +190,7 @@ final class Options {
  void widgetResult(){
   switch(WidgetSetup.result){
    case PLACED:a.toast(t("Widget added","Widget ditambah"));return;
+   case KEPT:a.toast(t("Android kept your existing widget","Android mengekalkan widget sedia ada"));return;
    case UNCONFIRMED:
     only(new AlertDialog.Builder(a).setTitle(t("Not confirmed","Belum disahkan"))
      .setMessage(t("Android has not reported a new widget. If you placed it, it will show as Active in a moment.","Android belum melaporkan widget baharu. Jika anda sudah meletakkannya, status akan jadi Aktif sebentar lagi."))
@@ -207,8 +209,8 @@ final class Options {
  }
  void manual(String why){
   only(new AlertDialog.Builder(a).setTitle(t("Add manually","Letak sendiri")).setMessage((why.isEmpty()?"":why+"\n\n")
-   +t("1. Touch and hold an empty area on your home screen.\n2. Select Widgets.\n3. Find MyStationX or Waktu Solat. Some phones list it under Android widgets.\n4. Touch and hold the prayer widget.\n5. Drag it to an empty area.\n6. Resize it if needed.\n\nIf it is not there:\n• Unlock the home screen layout.\n• Use a page with enough free space.\n• Close the widget list and open it again.\n• As a last resort, restart the phone.",
-    "1. Tekan lama ruang kosong pada skrin utama.\n2. Pilih Widget.\n3. Cari MyStationX atau Waktu Solat. Sesetengah telefon meletakkannya di bawah Widget Android.\n4. Tekan lama widget waktu solat.\n5. Seret ke ruang kosong.\n6. Laraskan saiz jika perlu.\n\nJika tiada dalam senarai:\n• Buka kunci susun atur skrin utama.\n• Guna halaman yang cukup ruang.\n• Tutup senarai widget dan buka semula.\n• Pilihan terakhir, restart telefon."))
+   +t("1. Touch and hold an empty area on your home screen.\n2. Select Widgets.\n3. Find MyStationX or Waktu Solat. Some phones list it under Android widgets.\n4. Touch and hold the prayer widget.\n5. Drag it to an empty area.\n6. Resize it if needed.\n\nIf it is not there:\n• Unlock the home screen layout.\n• Use a page with enough free space.\n• Close the widget list and open it again.\n• Blank or frozen tile: touch and hold it, remove it, then add the widget again.\n• As a last resort, restart the phone.",
+    "1. Tekan lama ruang kosong pada skrin utama.\n2. Pilih Widget.\n3. Cari MyStationX atau Waktu Solat. Sesetengah telefon meletakkannya di bawah Widget Android.\n4. Tekan lama widget waktu solat.\n5. Seret ke ruang kosong.\n6. Laraskan saiz jika perlu.\n\nJika tiada dalam senarai:\n• Buka kunci susun atur skrin utama.\n• Guna halaman yang cukup ruang.\n• Tutup senarai widget dan buka semula.\n• Petak kosong atau beku: tekan lama, buang, kemudian tambah widget semula.\n• Pilihan terakhir, restart telefon."))
    .setPositiveButton("OK",null).setNeutralButton(t("Diagnostics","Diagnostik"),(d,n)->widgetReport()));
  }
  void widgetReport(){

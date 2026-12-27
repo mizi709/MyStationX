@@ -220,6 +220,42 @@ public class PrayerClockTest{
    assertEquals("Asar",shown());consistent(at(16,36));Reminders.schedule(c);none();
   }
  }
+ /**
+  * The shared alarm alone drives three days over New Year: every choice of alerts, with and without a widget and exact
+  * alarms, on time or late. The widget's own changes, Syuruk among them, must not lose, repeat, hurry or add an alert.
+  */
+ @Test @Config(sdk={23,35}) public void alarmsDriveEveryAlert()throws Exception{
+  String jan=new String(Files.readAllBytes(Paths.get("../QA/fixtures/KDH04-2027-01.json")),"UTF-8");
+  String both=Times.join(raw,jan,"KDH04",Times.nextMonth(cal(at(12,0)+5*86400000L)));
+  long first=at(0,0)+4*86400000L;AppWidgetManager m=AppWidgetManager.getInstance(c);Random r=new Random(SEED);int total=0,atSyuruk=0;
+  for(int k=0;k<96;k++){
+   int flags=k&7;boolean widget=(k&8)!=0,exact=(k&16)!=0;int late=k/32;String n="flags "+flags+" widget "+widget+" exact "+exact+" late "+late;
+   org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(exact);
+   for(int id:m.getAppWidgetIds(new ComponentName(c,PrayerWidget.class)))Shadows.shadowOf(m).bindAppWidgetId(id,new ComponentName(c,"none"));
+   if(widget){Shadows.shadowOf(m).createWidget(PrayerWidget.class,R.layout.widget_wide);quiet();}
+   Reminders.prefs(c).edit().clear().putBoolean("ms",true).putString("monthKDH04",both).commit();
+   set(first,3600000);Reminders.choose(c,"KDH04",flags);PrayerWidget.draw(c);none();
+   long[] state={0,first};List<String> got=new ArrayList<>(),all=new ArrayList<>();
+   for(int guard=0;Reminders.clock.now()<first+3*86400000L;guard++){
+    assertTrue(n,guard<200);long at=0;
+    for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:Shadows.shadowOf((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).getScheduledAlarms())if(Shadows.shadowOf(x.operation).getRequestCode()==731)at=x.getTriggerAtMs();
+    if(at==0){assertTrue(n+" has no alarm",(flags==0||Device.alerts(c)==0)&&!widget);break;}
+    if(at>=first+3*86400000L)break;
+    long now=Reminders.clock.now();assertTrue(n,at>now);pass(at-now+(late==0?0:r.nextInt(late==1?60000:840000)));now=Reminders.clock.now();
+    long day=first+(now-first)/86400000L*86400000L;String[] t=Times.read(both,"KDH04",cal(now));
+    long[] times={0,WidgetPlan.at(cal(now),t[0]),WidgetPlan.at(cal(now),t[2]),WidgetPlan.at(cal(now),t[3]),WidgetPlan.at(cal(now),t[4]),WidgetPlan.at(cal(now),t[5])};
+    times[0]=times[1]-600000;String want=model(times,new String[]{"Imsak","Subuh","Zohor","Asar","Maghrib","Isyak"},now,state,flags);
+    if(at==WidgetPlan.at(cal(now),t[1])){atSyuruk++;assertNull(n,want);}
+    if(r.nextBoolean())PrayerWidget.draw(c);else Reminders.schedule(c);
+    String is=shown();assertEquals(n+" at "+new Date(now),want,is);if(is!=null)got.add(is);
+    for(int i=0;i<3;i++)PrayerWidget.draw(c);none();
+   }
+   int a=(flags&1)!=0?5:(flags&4)!=0?1:0,b=(flags&2)!=0?1:0;
+   if(late<2)assertEquals(n+" "+got,3*(a+b),got.size());total+=got.size();
+  }
+  org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+  assertTrue(atSyuruk>=48*3/2);System.out.println("shared alarm sdk "+Build.VERSION.SDK_INT+": "+total+" alerts, "+atSyuruk+" silent wake-ups at Syuruk");
+ }
  static int workers(){int n=0;for(Thread t:Thread.getAllStackTraces().keySet())if(t.getName().equals("PrayerAlert"))n++;return n;}
  static final long SEED=20261226L;
  static final int ROUNDS=1000;

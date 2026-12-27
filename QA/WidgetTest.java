@@ -35,6 +35,33 @@ public class WidgetTest{
    boolean refused=false;try{WidgetPlan.of(bad[0],bad[1],at(2026,12,26,12,0));}catch(Exception ok){refused=true;}
    assert refused:"wrong zone, month or empty data must show no times";
   }
+  // One millisecond either side of every change, against a table written here by hand.
+  long[] day=new long[6];int[][] hm={{6,10},{7,23},{13,19},{16,41},{19,13},{20,28}};for(int i=0;i<6;i++)day[i]=at(2026,12,26,hm[i][0],hm[i][1]);
+  long night=at(2026,12,27,0,0),dawnNext=at(2026,12,27,6,10);TreeSet<Long> when=new TreeSet<>(List.of(at(2026,12,26,0,0),at(2026,12,26,6,45),night-1));
+  for(long x:new long[]{day[0],day[1],day[2],day[3],day[4],day[5],at(2026,12,26,6,0),day[0]+600000,day[5]+600000})for(int o=-1;o<2;o++)when.add(x+o);
+  int edges=0;
+  for(long t:when){
+   p=WidgetPlan.of(dec,"KDH04",t);int next=0;while(next<6&&day[next]<=t)next++;boolean tomorrow=next==6;long target=tomorrow?dawnNext:day[next];
+   int entered=-1;for(int i=0;i<6;i++)if(i!=1&&t>=day[i]&&t<day[i]+600000)entered=i;
+   long wake=Math.min(Math.min(t+900000,night),target);if(entered>=0)wake=Math.min(wake,day[entered]+600000);
+   String at="at "+(t-at(2026,12,26,0,0))+" ms";
+   assert p.next==next%6&&p.tomorrow==tomorrow&&p.nextAt==target&&p.turn==Math.min(target,night)&&p.wake==wake&&p.entered==entered:at;
+   assert p.fajr==(t>=day[0]&&t<day[1])&&p.nextTime.equals(new String[]{"06:10","07:23","13:19","16:41","19:13","20:28","06:10"}[next])&&p.times[0].equals("06:10")&&p.times[1].equals("07:23"):at;
+   for(int flags=0;flags<8;flags++){
+    PrayerPlan.Event e=PrayerPlan.next(dec,"KDH04",t,flags);
+    assert e==null||e.at!=day[1]:"Syuruk has no alert";
+    e=PrayerPlan.due(dec,"KDH04",t,t-1,flags);boolean now=(flags&1)!=0&&t!=day[1]&&Arrays.stream(day).anyMatch(x->x==t)||(flags&2)!=0&&t==at(2026,12,26,6,0)||(flags&4)!=0&&t==day[4];
+    assert (e!=null)==now:at+" flags "+flags;
+   }
+   edges++;
+  }
+  for(String bad:new String[]{"06:05:00","13:30:00"}){
+   org.json.JSONObject o=new org.json.JSONObject(dec);
+   for(Object x:o.getJSONArray("prayerTime"))if(((org.json.JSONObject)x).getString("date").startsWith("26-"))((org.json.JSONObject)x).put("syuruk",bad);
+   boolean refused=false;try{WidgetPlan.of(o.toString(),"KDH04",at(2026,12,26,6,45));}catch(Exception ok){refused=true;}
+   assert refused:"times out of order must not be shown";
+  }
+  System.out.println("PASS "+edges+" moments within 1 ms of a change, all alert choices, no Syuruk alert");
   long d6=at(2026,12,26,6,0),d610=at(2026,12,26,6,10);
   assert PrayerPlan.due(dec,"KDH04",d6-1,0,3)==null&&PrayerPlan.due(dec,"KDH04",d6,0,3).id==0&&PrayerPlan.due(dec,"KDH04",d6,d6,3)==null;
   assert PrayerPlan.due(dec,"KDH04",d610+60000,0,3).id==1&&PrayerPlan.due(dec,"KDH04",d610+60000,d610,3)==null;

@@ -14,39 +14,51 @@ import java.util.*;
  */
 final class WidgetSetup{
  enum State{ACTIVE,OFF,NOT_PLACED,ADDING}
- enum Result{NONE,PLACED,CANCELLED,UNSUPPORTED,NOT_REGISTERED,REJECTED,UNCONFIRMED,ERROR}
+ /** KEPT: Android kept a widget from before off, so none was added. */
+ enum Result{NONE,PLACED,KEPT,CANCELLED,UNSUPPORTED,NOT_REGISTERED,REJECTED,UNCONFIRMED,ERROR}
  static final String PINNED="my.sonar.raya.WIDGET_PINNED";
- /** Waits up to WAIT for Android to register the widget, looking every STEP. */
- static final int STEP=300,WAIT=3300;
- /** After the user comes back from the launcher, and for a launcher that never shows anything. */
+ /**
+  * Waits up to WAIT for Android to register the widget, looking every STEP at first and every second later. Android
+  * announces a component change after one second, or ten just after the phone starts.
+  */
+ static final int STEP=300,WAIT=15000;
+ /** GRACE: after the user comes back from the launcher. EXPIRE: a request never lives longer, whatever happens. */
  static final int GRACE=3000,EXPIRE=120000;
- /** How long IDs from before "off" are doubted once the widget is on again. */
- static final int SETTLE=5000;
- private static final Handler main=new Handler(Looper.getMainLooper()),settle=new Handler(Looper.getMainLooper());
- private static Runnable observer;
- private static int session,last,tries,visit;
+ /** How long IDs from before "off" are doubted once the widget is on again: longer than the ten seconds above. */
+ static final int SETTLE=12000;
+ private static final Handler main=new Handler(Looper.getMainLooper());
+ private static Runnable observer,retry,expiry,back;
+ private static int session,last,tries;
  private static boolean asked,away,confirmed;
- private static Set<Integer> before=new HashSet<>();
+ private static Set<Integer> before=new HashSet<>(),kept=new HashSet<>();
  private static final Set<Integer> old=new HashSet<>();
- private static long doubt,until;
+ private static long doubt,until,deadline;
+ private static String token="";
  static Result result=Result.NONE;
  private static String error="";
 
+ /** Goes on while the phone sleeps, which Handler delays do not. */
+ private static long now(){return SystemClock.elapsedRealtime();}
  static State state(Context c){
   if(!PrayerWidget.enabled(c))return State.OFF;
-  return session!=0?State.ADDING:ids(c).isEmpty()?State.NOT_PLACED:State.ACTIVE;
+  return running()?State.ADDING:ids(c).isEmpty()?State.NOT_PLACED:State.ACTIVE;
  }
- static boolean running(){return session!=0;}
- /** Widgets Android has registered. Just after off and on it can still name those it is about to drop. */
+ static boolean running(){return session!=0&&now()<deadline;}
+ /** Widgets Android has registered. After off and on it can still name those it is about to drop. */
  static Set<Integer> ids(Context c){
-  Set<Integer> now=new HashSet<>();for(int id:PrayerWidget.ids(c))now.add(id);
+  Set<Integer> all=new HashSet<>();for(int id:PrayerWidget.ids(c))all.add(id);
   if(PrayerWidget.enabled(c)){
-   if(SystemClock.uptimeMillis()>=doubt)old.clear();
-   old.retainAll(now);now.removeAll(old);
+   old.retainAll(all);
+   if(!old.isEmpty()&&now()>=doubt&&registered(c))old.clear(); // it had time to drop them and did not
+   all.removeAll(old);
   }
-  return now;
+  return all;
  }
- private static boolean placed(Context c){Set<Integer> now=ids(c);now.removeAll(before);return !now.isEmpty();}
+ /** What has appeared since the request began, or null. */
+ private static Result found(Context c){
+  Set<Integer> fresh=ids(c);fresh.removeAll(before);if(fresh.isEmpty())return null;
+  fresh.removeAll(kept);return fresh.isEmpty()?Result.KEPT:Result.PLACED;
+ }
  static boolean registered(Context c){
   try{
    ComponentName me=new ComponentName(c,PrayerWidget.class);
@@ -56,34 +68,44 @@ final class WidgetSetup{
  }
  /** Asks for a widget. False if a request is already running. */
  static boolean start(Context x){
-  if(session!=0)return false;
-  Context c=x.getApplicationContext();enable(c);
-  before=ids(c);session=++last;tries=0;until=SystemClock.uptimeMillis()+WAIT;asked=away=confirmed=false;error="";result=Result.NONE;
+  Context c=x.getApplicationContext();
+  if(session!=0&&!expired(c))return false;
+  enable(c);
+  before=ids(c);kept=new HashSet<>(old);session=++last;tries=0;asked=away=confirmed=false;error=token="";result=Result.NONE;
+  deadline=now()+EXPIRE;until=now()+WAIT;
+  expiry=()->expired(c);main.postDelayed(expiry,EXPIRE);
   log("start "+session);tell();attempt(c,session);return true;
  }
+ /** Ends a request that is past its deadline. Checked at every step, because timers stand still while the phone sleeps. */
+ private static boolean expired(Context c){
+  if(session==0||now()<deadline)return false;
+  finish(c);return true;
+ }
+ private static void finish(Context c){Result r=found(c);end(r==null?Result.UNCONFIRMED:r);}
  private static void attempt(Context c,int s){
-  if(s!=session||asked)return;
+  if(s!=session||asked||expired(c))return;
   if(!PrayerWidget.enabled(c)){end(Result.CANCELLED);return;}
-  if(placed(c)){end(Result.PLACED);return;}
+  Result r=found(c);if(r!=null){end(r);return;}
   if(observer==null)return; // resumed() goes on from here; Android accepts requests only from a visible app
   if(Build.VERSION.SDK_INT<26){end(Result.UNSUPPORTED);return;}
   boolean known=registered(c);
-  if((!known||!old.isEmpty())&&SystemClock.uptimeMillis()<until){tries++;main.postDelayed(()->attempt(c,s),STEP);return;}
-  if(!old.isEmpty()){ // Android kept them through off and on, so they are in use
-   old.clear();if(placed(c)){end(Result.PLACED);return;}
-  }
+  if((!known||!old.isEmpty())&&now()<until){retry=()->attempt(c,s);main.postDelayed(retry,tries++<11?STEP:1000);return;}
   try{
    AppWidgetManager m=AppWidgetManager.getInstance(c);
    if(!m.isRequestPinAppWidgetSupported()){end(Result.UNSUPPORTED);return;}
-   PendingIntent ok=PendingIntent.getBroadcast(c,745,new Intent(c,PrayerWidget.class).setAction(PINNED),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+   // The address makes each request a different PendingIntent. Extras would not.
+   token="mystationx:widget/"+UUID.randomUUID();
+   PendingIntent ok=PendingIntent.getBroadcast(c,745,new Intent(c,PrayerWidget.class).setAction(PINNED).setData(android.net.Uri.parse(token)),PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_IMMUTABLE);
    if(!m.requestPinAppWidget(new ComponentName(c,PrayerWidget.class),null,ok)){end(known?Result.REJECTED:Result.NOT_REGISTERED);return;}
    asked=true;log("accepted "+s);
-   main.postDelayed(()->{if(s==session)end(placed(c)?Result.PLACED:Result.UNCONFIRMED);},EXPIRE);
   }catch(RuntimeException refused){note("pin",refused);end(Result.ERROR);}
  }
  private static void end(Result r){
-  log("end "+session+" "+r);session=0;result=r;main.removeCallbacksAndMessages(null);tell();
+  log("end "+session+" "+r);session=0;result=r;
+  for(Runnable x:new Runnable[]{retry,expiry,back})if(x!=null)main.removeCallbacks(x);
+  retry=expiry=back=null;tell();
  }
+ /** The user cancelled. A launcher that already has the request cannot be called back; its widget still counts. */
  static void cancel(){if(session!=0)end(Result.CANCELLED);}
  /** The user went to another tab. A request the launcher already has stays open, without a dialog. */
  static void leave(){if(!asked)cancel();}
@@ -91,28 +113,32 @@ final class WidgetSetup{
 
  static void resumed(Context x,Runnable screen){
   Context c=x.getApplicationContext();observer=screen;
-  if(session!=0){
-   int s=session;
-   if(placed(c)){end(Result.PLACED);return;}
-   int v=++visit;
-   if(!asked){main.removeCallbacksAndMessages(null);until=SystemClock.uptimeMillis()+WAIT;attempt(c,s);}
-   else if(away)main.postDelayed(()->{if(s==session&&v==visit&&observer!=null)end(placed(c)?Result.PLACED:Result.UNCONFIRMED);},GRACE);
+  if(session!=0&&!expired(c)){
+   int s=session;Result r=found(c);
+   if(r!=null)end(r);
+   else if(!asked){if(retry!=null)main.removeCallbacks(retry);until=now()+WAIT;attempt(c,s);}
+   else if(away){
+    if(back!=null)main.removeCallbacks(back);
+    back=()->{if(s==session)finish(c);};main.postDelayed(back,GRACE);
+   }
   }
   tell();
  }
- static void paused(){observer=null;visit++;if(asked)away=true;}
+ static void paused(){observer=null;if(back!=null)main.removeCallbacks(back);if(asked)away=true;}
  /** Android told the widget something: added, removed, resized or due for an update. */
  static void changed(Context c,Intent i){
   if(PINNED.equals(i.getAction())){
-   if(asked)confirmed=true;log("launcher confirmed"); // only noted: a widget that Android lists is what counts
+   // Only noted: a widget that Android lists is what counts.
+   boolean mine=session!=0&&asked&&token.equals(i.getDataString());if(mine)confirmed=true;log("launcher confirmed, this request: "+mine);
   }
-  if(session!=0&&placed(c))end(Result.PLACED);else tell();
+  if(session!=0&&!expired(c)){Result r=found(c);if(r!=null){end(r);return;}}
+  tell();
  }
 
  static void enable(Context x){
   Context c=x.getApplicationContext();if(PrayerWidget.enabled(c))return;
-  PrayerWidget.enable(c,true);doubt=SystemClock.uptimeMillis()+SETTLE;
-  if(!old.isEmpty())settle.postDelayed(WidgetSetup::tell,SETTLE);
+  PrayerWidget.enable(c,true);doubt=now()+SETTLE;
+  if(!old.isEmpty())main.postDelayed(WidgetSetup::tell,SETTLE);
   log("enabled");tell();
  }
  /** Android drops the widgets a moment later. This is the only way an app can take them away. */
@@ -138,8 +164,8 @@ final class WidgetSetup{
   String version="?";try{version=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;}catch(Exception ignored){}
   return "MyStationX "+version+"\nAndroid "+Build.VERSION.RELEASE+" (API "+Build.VERSION.SDK_INT+")\n"+Build.MANUFACTURER+" "+Build.MODEL
    +"\nLauncher: "+home+"\nLauncher can add widgets: "+(pin?"yes":"no")+"\nWidget switched on: "+(PrayerWidget.enabled(c)?"yes":"no")
-   +"\nRegistered with Android: "+(registered(c)?"yes":"no")+"\nWidgets placed: "+ids(c).size()
-   +"\nLast request: "+(session!=0?asked?"waiting for launcher":"preparing":result)+(tries>0?", "+tries+" waits":"")+(confirmed?", confirmed by launcher":"")
+   +"\nRegistered with Android: "+(registered(c)?"yes":"no")+"\nWidgets listed by Android: "+ids(c).size()+" (an app cannot see if they are drawn)"
+   +"\nLast request: "+(running()?asked?"waiting for launcher":"preparing":result)+(tries>0?", "+tries+" waits":"")+(confirmed?", confirmed by launcher":"")
    +(error.isEmpty()?"":"\nError: "+error);
  }
 }
