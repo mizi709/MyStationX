@@ -4,7 +4,18 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 
 **Not cleared for release.** LRCLIB's terms (lrclib.net/terms, section 3) allow use of its API and leave every right to the lyrics to whoever shows them. `voice.bin` holds the weights of a small network trained on recorded broadcasts; whether that needs permission is also open.
 
-## When lyrics are shown
+## What the listener sees
+
+Lyrics are up as soon as they are found, not only once their time is certain. Four lines are bright: the one that should be sung, one before it and two after it (`LyricSheet`). The time comes from the best of these:
+
+1. a line the listener tapped, or picked with OK on a remote, until the next song;
+2. the singing, once steps 4 to 6 below hold; then the line itself stands out;
+3. the title, when it came while we listened and the station sends titles at a steady time: ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM. This is marked as approximate;
+4. nothing: tuned in halfway, or on Fly FM, Kool 101 and Suria FM. Then all lines are shown, to scroll and to tap.
+
+Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
+
+## When the singing confirms the time
 
 1. The station is one of the ten, and names an artist and a title.
 2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer that names a row twice or has more than 40 rows, more than 20 different timings or 100,000 letters means no lyrics. That is counted before the text is worked on.
@@ -14,9 +25,7 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 
 6. For someone who tuned in halfway: while the part heard would have sounded much the same elsewhere in the same lyrics (`LyricGate.TWIN`), as with a second verse in the rhythm of the first, that place is not believed, and it stays disbelieved for that song.
 
-They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
-
-While none are up, one line under the prayer time says why for 20 seconds: looking for lyrics, none for this song, could not be loaded, still being matched, or not matched after 150 seconds. Each song and station has its own 20 seconds. During talk, and once the playlist says that the next song may have begun, it says nothing. Then Ambient looks as it always does.
+The lyrics go away when the title changes, when the downloaded HLS playlist says that the next song may have begun, and fifteen seconds after their last line. After a break in the sound their place is unknown again. While there are none, one line says why for 20 seconds: looking for lyrics, none for this song, or could not be loaded. Then Ambient looks as it always does.
 
 A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 

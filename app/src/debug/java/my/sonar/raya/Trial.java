@@ -17,35 +17,30 @@ final class Trial {
  static Page page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){return new Page(a,content,info,landscape,low);}
  static final class Page implements Lyrics.Screen {
   final Ambient a;final LinearLayout content,info;final boolean landscape,low;final int cover;
-  final LyricPanel lyrics;final TextView test,diagnosis,preview;Lyrics follow;
+  final LyricSheet lyrics;final TextView test;private String said="";private int how=-1;Lyrics follow;
   Page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){
    this.a=a;this.content=content;this.info=info;this.landscape=landscape;this.low=low;cover=a.art.getLayoutParams().width;
-   lyrics=new LyricPanel(a.a,TypedValue.applyDimension(2,landscape?(low?18:26):20,a.a.getResources().getDisplayMetrics()));lyrics.setVisibility(View.GONE);
+   lyrics=new LyricSheet(a.a,landscape?(low?17:30):22,a.a.dp(low?6:10),a.automatic?null:(l,i)->{Lyrics f=follow;if(f!=null)f.pick(l,i);if(!a.toggle.isInTouchMode())a.toggle.requestFocus();});lyrics.setVisibility(View.GONE);
    test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
-   diagnosis=a.a.txt("",landscape&&!low?13:11,a.a.muted,false);diagnosis.setGravity(Gravity.CENTER);diagnosis.setSingleLine(false);diagnosis.setMaxLines(4);diagnosis.setPadding(0,a.a.dp(low?2:6),0,0);diagnosis.setVisibility(View.GONE);
-   preview=a.a.txt("",landscape?16:13,a.a.white,false);preview.setGravity(Gravity.CENTER);preview.setSingleLine(false);preview.setMaxLines(low?2:4);preview.setPadding(0,a.a.dp(low?2:6),0,0);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);preview.setVisibility(View.GONE);
-   info.addView(test,-1,-2);info.addView(diagnosis,-1,-2);info.addView(preview,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
+   info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
   void start(){
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
-   follow=new Lyrics(s,this);follow.open();
+   lyrics.back=a.toggle;follow=new Lyrics(s,this);follow.open();
   }
   void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
-  public void lyrics(LyricLines l){boolean change=(l!=null)!=(lyrics.lines!=null);if(change)room(l!=null);lyrics.lines(l);if(change)art();}
-  public void line(int i){lyrics.line(i);}
-  public void state(String s){if(s.contentEquals(test.getText()))return;test.setText(s);test.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);}
-  public void telemetry(String text,String words){
-   if(lyrics.lines!=null){int end=text.indexOf('\n');if(end>0)text=text.substring(0,end);} // the lyrics need the room
-   set(diagnosis,text);
-   set(preview,words.isEmpty()?"":t("LYRICS FOUND · NOT SYNCHRONIZED","LIRIK DITEMUI · BELUM SEGERAK")+"\n"+words);
-   art();
+  public void lyrics(LyricLines l){
+   boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
+   lyrics.lines(l);how=-1;if(change)room(l!=null);label();
   }
-  private void set(TextView v,String s){if(!s.contentEquals(v.getText()))v.setText(s);int visibility=s.isEmpty()?View.GONE:View.VISIBLE;if(v.getVisibility()!=visibility)v.setVisibility(visibility);}
- /** The text under the station needs room as well: a smaller cover in portrait, no spectrum on a low screen. Without text all is as it was. */
-  private void art(){
-   boolean up=lyrics.lines!=null,text=diagnosis.getVisibility()==View.VISIBLE;
-   if(low)a.spectrum.setVisibility(up||text?View.GONE:View.VISIBLE);
-   if(!landscape){ViewGroup.LayoutParams p=a.art.getLayoutParams();int to=up||text?cover/2:cover;if(p.width!=to){p.width=p.height=to;content.requestLayout();}}
+  public void line(int i){lyrics.at(i,how);}
+  public void place(int h){if(h==how)return;how=h;if(h==LyricSheet.FREE)lyrics.at(-1,h);label();}
+  public void state(String s){said=s;label();}
+  /** One line above the lyrics says how sure their time is, and what to do about it. */
+  private void label(){
+   String s=lyrics.lines==null?said:how==LyricSheet.ABOUT?(a.automatic?t("Lyrics • approximate time","Lirik • masa anggaran"):a.a.tv?t("Approximate • ▲ and OK on the right line","Anggaran • ▲ dan OK pada baris yang betul"):t("Approximate • tap the right line to correct","Anggaran • tekan baris yang betul jika lari"))
+    :how==LyricSheet.FREE?(a.automatic?t("Full lyrics","Lirik penuh"):a.a.tv?t("▲ and OK on the line being sung","▲ dan OK pada baris yang sedang dinyanyikan"):t("Tap the line being sung","Tekan baris yang sedang dinyanyikan")):"";
+   if(s.contentEquals(test.getText()))return;test.setText(s);test.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);
   }
   /** Lyrics take the place of the spectrum and the prayer line; in portrait the cover makes room too. */
   void room(boolean on){
@@ -53,7 +48,7 @@ final class Trial {
    lyrics.setVisibility(on?View.VISIBLE:View.GONE);
    LinearLayout.LayoutParams box=(LinearLayout.LayoutParams)info.getLayoutParams();
    if(landscape)box.height=on?-1:-2;
-   else{box.height=on?0:-2;box.weight=on?1:0;}
+   else{box.height=on?0:-2;box.weight=on?1:0;ViewGroup.LayoutParams p=a.art.getLayoutParams();p.width=p.height=on?cover/2:cover;}
    content.requestLayout();
   }
  }
@@ -65,8 +60,8 @@ final class Trial {
  static void toggle(Options o){
   if(on(o.a)){o.p.edit().putBoolean("lyrics",false).apply();o.a.render();return;}
   new AlertDialog.Builder(o.a).setTitle(t("Lyrics in Ambient • test","Lirik dalam Ambien • ujian"))
-   .setMessage(t("For testing only, on 10 stations. While Ambient is open the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear only once their timing is clear, often more than a minute into a song, and many songs have none. To be quicker the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics.",
-    "Untuk ujian sahaja, pada 10 stesen. Semasa Ambien dibuka, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik hanya muncul apabila masanya jelas, selalunya lebih seminit selepas lagu bermula, dan banyak lagu tiada lirik. Supaya lebih cepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik."))
+   .setMessage(t("For testing only, on 10 stations. While Ambient is open the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear four lines at a time and their timing is approximate; tap a line to correct it. Many songs have none. To be more exact the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics.",
+    "Untuk ujian sahaja, pada 10 stesen. Semasa Ambien dibuka, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik dipaparkan empat baris pada satu masa dan masanya anggaran; tekan baris yang betul untuk membetulkannya. Banyak lagu tiada lirik. Supaya lebih tepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik."))
    .setPositiveButton(t("Turn on","Aktifkan"),(d,n)->{o.p.edit().putBoolean("lyrics",true).apply();if(o.a.tab==3)o.a.render();}).setNegativeButton(t("Cancel","Batal"),null).show();
  }
 }
