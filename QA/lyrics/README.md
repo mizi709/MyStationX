@@ -23,3 +23,15 @@ The sound alone cannot tell apart two texts with the same rhythm. If LRCLIB has 
     java -cp OUT my.sonar.raya.Replay app/src/debug/assets/voice.bin < jobs.tsv
 
 The true times come from speech recognition matched to the lyrics, not from people. Recordings, lyrics and speech recognition output are copyrighted or bulky and must never be committed.
+
+## Result on songs the model had not heard
+
+Recorded 27 and 28 December 2026 from ten of the eleven stations, with the model, the rules and all limits fixed beforehand. 36 songs whose true times are clear; songs also heard in training are left out.
+
+| | Songs with lyrics shown | Share of the checks | Within 1 s | Median wait |
+|---|---|---|---|---|
+| From the title | 14 of 32 | 23% | all, at most 0.54 s off | 102 s after the song began |
+| Tuned in halfway | 8 of 33 | 12% | all, at most 0.43 s off | 100 s after tuning in |
+| Lyrics of another song on purpose | 3 of 65 | 0.3% | none | |
+
+What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on ZAYAN, Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs (ZAYAN none).
