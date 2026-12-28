@@ -10,8 +10,8 @@ final class LyricCue {
  /** The song's cue time on SystemClock.elapsedRealtime. It goes by the server's clock, so the device's may be wrong. 0: the log does not say. */
  static long began(String mount,String artist,String title,LyricCall c)throws Exception{
   try{
-   HttpURLConnection h=c.get("https://np.tritondigital.com/public/nowplaying?mountName="+mount+"&numberToFetch=3&eventType=track",8000);
-   if(h.getResponseCode()!=200)return 0;
+   int code=c.get("https://np.tritondigital.com/public/nowplaying?mountName="+mount+"&numberToFetch=3&eventType=track",8000);
+   HttpURLConnection h=c.h;if(code!=200)return 0;
    long here=SystemClock.elapsedRealtime(),now=h.getHeaderFieldDate("Date",0),age=Math.max(0,h.getHeaderFieldInt("Age",0))*1000L;
    long ago=now==0?0:read(new String(Library.read(h.getInputStream(),65536),StandardCharsets.UTF_8),artist,title,now+500+age);
    return ago==0?0:here-ago;

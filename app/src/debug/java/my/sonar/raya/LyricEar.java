@@ -6,6 +6,8 @@ final class LyricEar {
  /** at: presentation time of the block's first sample, in microseconds. */
  interface Out {void block(float[] pcm,long at);}
  volatile Out out;
+ /** A fault happened. Nothing listens again until Ambient is opened anew. */
+ volatile boolean broken;
  /** Presentation time at the speaker, in microseconds. Long.MIN_VALUE: not known. */
  volatile long cursor=Long.MIN_VALUE;
  /** Goes up when the sound breaks off: a flush, or a jump of more than a second. Times from before then mean nothing. */
@@ -20,7 +22,7 @@ final class LyricEar {
  /** Never throws: a fault in the lyrics must not reach the sound. After one, it stops listening. */
  void sample(ByteBuffer pcm,long pts){
   Out o=out;if(o==null){fresh=true;return;}
-  try{read(o,pcm,pts);}catch(RuntimeException fault){out=null;fresh=true;}
+  try{read(o,pcm,pts);}catch(RuntimeException fault){broken=true;out=null;fresh=true;}
  }
  private synchronized void read(Out o,ByteBuffer pcm,long pts){
   if(rate<HZ||channels<1||channels>8)return;

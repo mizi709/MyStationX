@@ -69,7 +69,7 @@ final class LyricTracker {
   }
   return same*2>=sung;
  }
- private static String plain(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+","");}
+ static String plain(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+","");}
  /** @param heard  log-likelihoods, 20 a second, the first at presentation time at (ms) */
  /** On 48 recorded songs the right lyrics had .25 to .77 and those of another song mostly less than .29. See QA/lyrics. */
  static final double MATCH=.3;

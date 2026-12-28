@@ -81,18 +81,31 @@ final class LyricTitles implements Player.Listener {
   if(now!=null&&now.at==Long.MIN_VALUE)now.at=clock.heard();
   return now==null||now.at==Long.MIN_VALUE?null:now;
  }
- private static final Pattern NAMED=Pattern.compile("title=\"(.*?)\"(?:,|$)");
+ private static final Pattern NAMED=Pattern.compile("title=\"(.*?)\"(?:,|$)"),BY=Pattern.compile("artist=\"(.*?)\"(?:,|$)");
  /**
-  * Milliseconds from now until the station's title changes, or -1 when nothing downloaded says so. An HLS playlist names
-  * the songs of segments that are not heard yet, which matters where titles come late.
+  * Milliseconds from now until another song by the names in the HLS playlist, 0 when it is on already, or -1 when nothing
+  * downloaded says so. The playlist names segments that are not heard yet, which matters where titles come late.
   */
  static long change(Object manifest,long positionMs,Title t){
   if(!(manifest instanceof HlsManifest)||t==null)return -1;
-  HlsMediaPlaylist p=((HlsManifest)manifest).mediaPlaylist;
-  for(HlsMediaPlaylist.Segment s:p.segments){
-   long in=s.relativeStartTimeUs/1000-positionMs;if(in<=0)continue;
-   Matcher m=NAMED.matcher(s.title);if(m.find()&&!m.group(1).trim().equals(t.title))return in;
+  for(HlsMediaPlaylist.Segment s:((HlsManifest)manifest).mediaPlaylist.segments){
+   long in=s.relativeStartTimeUs/1000-positionMs;if(in+s.durationUs/1000<=0)continue;
+   Matcher m=NAMED.matcher(s.title),b=BY.matcher(s.title);
+   if(m.find()&&!same(m.group(1),t.title)||b.find()&&!same(b.group(1),t.artist))return Math.max(0,in);
   }
   return -1;
  }
+ /**
+  * The playlist and the sound may disagree for a moment while the playlist is renewed, so lyrics only go down at first.
+  * After a second it is certain, and stays so until the station gives a title, however late.
+  */
+ static final class Edge {
+  private long since=-1;private boolean ended;
+  boolean over(long in,long late,long clock){
+   if(ended)return true;
+   if(in<0||in>late){since=-1;return false;}
+   if(since<0)since=clock;ended=clock-since>=1000;return true;
+  }
+ }
+ private static boolean same(String a,String b){return LyricMatch.normalize(a).equals(LyricMatch.normalize(b));}
 }

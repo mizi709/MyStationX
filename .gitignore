@@ -24,4 +24,5 @@ local.properties
 *.rar
 private/
 release/
+!app/src/release/
 !QA/test-only.jks

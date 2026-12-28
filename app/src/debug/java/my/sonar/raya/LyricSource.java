@@ -31,8 +31,7 @@ final class LyricSource {
    Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE))return k.rows;
    if(SystemClock.elapsedRealtime()<blocked)throw new IOException("asked to wait");
    try{
-    HttpURLConnection h=c.get(base+"/api/search?track_name="+URLEncoder.encode(t,"UTF-8")+"&artist_name="+URLEncoder.encode(a,"UTF-8"),15000);
-    int code=h.getResponseCode();
+    int code=c.get(base+"/api/search?track_name="+URLEncoder.encode(t,"UTF-8")+"&artist_name="+URLEncoder.encode(a,"UTF-8"),15000);HttpURLConnection h=c.h;
     if(code==429||code==503)blocked=SystemClock.elapsedRealtime()+pause(h.getHeaderField("Retry-After"),h.getHeaderFieldDate("Retry-After",0),h.getHeaderFieldDate("Date",System.currentTimeMillis()));
     String type=h.getContentType();
     if(code!=200||type==null||!type.toLowerCase(Locale.ROOT).contains("json"))throw new IOException("HTTP "+code+" "+type);
@@ -78,7 +77,8 @@ final class LyricSource {
   List<LyricLines> out=new ArrayList<>();
   next:for(LyricLines l:best){
    for(LyricLines o:out){
-    boolean same=o.size()==l.size();for(int i=0;same&&i<l.size();i++)same=Math.abs(o.time(i)-l.time(i))<400;
+    // Only a true copy goes. Other words at the same times stay, so that LyricTracker sees that they disagree.
+    boolean same=o.size()==l.size();for(int i=0;same&&i<l.size();i++)same=Math.abs(o.time(i)-l.time(i))<400&&LyricTracker.plain(o.text(i)).equals(LyricTracker.plain(l.text(i)));
     if(same)continue next;
    }
    out.add(l);if(out.size()==6)break;
