@@ -164,6 +164,8 @@ public class LyricsTest{
  @Test public void otherWordsAtTheSameTimesAreNotACopy(){
   LyricLines a=ten("satu dua tiga empat lima enam refrain refrain refrain refrain",0),b=ten("merah hijau biru putih hitam jingga refrain refrain refrain refrain",0);
   assertEquals(Arrays.asList(a,b),LyricSource.agreed(Arrays.asList(a,b)));assertEquals(Arrays.asList(b,a),LyricSource.agreed(Arrays.asList(b,a)));
+  List<LyricLines> many=new ArrayList<>();for(int i=0;i<9;i++)many.add(ten("satu dua tiga empat lima enam refrain refrain refrain refrain",2*i));assertEquals(6,LyricSource.agreed(many).size());
+  many.add(b);assertTrue("a rival is never cut off",LyricSource.agreed(many).contains(b));
   assertEquals("a true copy",1,LyricSource.agreed(Arrays.asList(a,ten("SATU, dua tiga empat lima enam refrain refrain refrain refrain",0))).size());
   assertEquals("two seconds apart",2,LyricSource.agreed(Arrays.asList(a,ten("satu dua tiga empat lima enam refrain refrain refrain refrain",2))).size());
  }
@@ -249,8 +251,8 @@ public class LyricsTest{
  }
  @Test public void onceTheNextSongIsOnTheOldOneStaysOver(){
   LyricTitles.Edge e=new LyricTitles.Edge();
-  assertFalse(e.over(-1,6500,0));assertFalse(e.over(7000,6500,100));assertTrue(e.over(6400,6500,200));assertFalse("a moment only",e.over(-1,6500,700));
-  assertTrue(e.over(6000,6500,1000));assertTrue(e.over(5000,6500,2000));assertTrue("however late the title",e.over(-1,6500,3000));assertTrue(e.over(20000,6500,90000));
+  assertFalse(e.over(-1,6500,0));assertFalse(e.over(7000,6500,100));assertTrue(e.over(6400,6500,200));assertFalse("a moment only",e.over(-1,6500,700));assertTrue(e.over(6400,6500,1300));assertFalse("another moment",e.over(-1,6500,1400));
+  assertTrue(e.over(6000,6500,1500));assertTrue(e.over(5000,6500,2500));assertTrue("however late the title",e.over(-1,6500,3000));assertTrue(e.over(20000,6500,90000));
  }
  @Test public void knowsHowEachKindOfStationNamesSongs()throws Exception{
   LyricTitles.Timing era=LyricTitles.timing("https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"),hot=LyricTitles.timing("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8"),suria=LyricTitles.timing("https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3");
@@ -344,6 +346,15 @@ public class LyricsTest{
    Socket next=new Socket("127.0.0.1",w.s.getLocalPort());int port=w.s.getLocalPort();InetAddress at=InetAddress.getByName("127.0.0.1");
    for(java.util.concurrent.Callable<Socket> x:Arrays.<java.util.concurrent.Callable<Socket>>asList(()->f.createSocket(),()->f.createSocket(next,"127.0.0.1",port,true),()->f.createSocket("127.0.0.1",port),()->f.createSocket("127.0.0.1",port,at,0),()->f.createSocket(at,port),()->f.createSocket(at,port,at,0)))try{x.call();fail();}catch(IOException expected){}
    next.close();
+   // Called off while a socket is being made: it is closed and not handed out.
+   LyricCall d=yes();Socket made=new Socket("127.0.0.1",port);
+   javax.net.ssl.SSLSocketFactory slow=new javax.net.ssl.SSLSocketFactory(){
+    public String[] getDefaultCipherSuites(){return null;} public String[] getSupportedCipherSuites(){return null;}
+    @Override public Socket createSocket(){d.cancel();return made;}
+    public Socket createSocket(Socket a,String b,int c,boolean e){return null;} public Socket createSocket(String a,int b){return null;} public Socket createSocket(String a,int b,InetAddress c,int e){return null;}
+    public Socket createSocket(InetAddress a,int b){return null;} public Socket createSocket(InetAddress a,int b,InetAddress c,int e){return null;}
+   };
+   try{((javax.net.ssl.SSLSocketFactory)make.newInstance(d,slow)).createSocket();fail();}catch(IOException expected){}assertTrue(made.isClosed());
   }
  }
  @Test public void takesNothingButGoodAnswers()throws Exception{

@@ -24,7 +24,7 @@ final class LyricSource {
  /** Without "(feat. X)" and the like, but a version such as "(Live)" stays. */
  static String plain(String title){return title.replaceAll("(?i)\\s*[\\(\\[（](?:feat|ft)\\b[^\\)\\]）]*[\\)\\]）]","").replaceAll("\\s*[（(][^）)]*[《》][^）)]*[）)]","").trim();}
 
- /** Not on the main thread. At most six timings of the one text most rows agree on. Empty when there are none; an exception when it is worth asking again. */
+ /** Not on the main thread. A few timings of the text most rows agree on. Empty when there are none; an exception when it is worth asking again. */
  static List<LyricLines> find(String artist,String title,LyricCall c)throws Exception{
   String a=first(artist),t=plain(title),key=a+"|"+t;
   synchronized(ONE){ // one request at a time, so nothing is asked twice
@@ -76,12 +76,15 @@ final class LyricSource {
   if(best.size()==rival)return new ArrayList<>();
   List<LyricLines> out=new ArrayList<>();
   next:for(LyricLines l:best){
+   boolean other=false;
    for(LyricLines o:out){
-    // Only a true copy goes. Other words at the same times stay, so that LyricTracker sees that they disagree.
-    boolean same=o.size()==l.size();for(int i=0;same&&i<l.size();i++)same=Math.abs(o.time(i)-l.time(i))<400&&LyricTracker.plain(o.text(i)).equals(LyricTracker.plain(l.text(i)));
-    if(same)continue next;
+    boolean times=o.size()==l.size(),words=times;
+    for(int i=0;times&&i<l.size();i++){times=Math.abs(o.time(i)-l.time(i))<400;words&=LyricTracker.plain(o.text(i)).equals(LyricTracker.plain(l.text(i)));}
+    if(times&&words)continue next;                // only a true copy goes
+    other|=times;
    }
-   out.add(l);if(out.size()==6)break;
+   // Six timings are enough, but other words at the same times always stay, so that LyricTracker sees them disagree.
+   if(out.size()<6||other&&out.size()<12)out.add(l);
   }
   return out;
  }
