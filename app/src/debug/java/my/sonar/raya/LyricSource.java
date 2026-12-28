@@ -20,13 +20,23 @@ final class LyricSource {
   protected boolean removeEldestEntry(Map.Entry<String,Kept> e){return size()>12;}
  };
  /** Stations write "A / B" or "A, B"; the first name finds the song. */
- static String first(String artist){return artist.split("\\s*(?:/|,|;|&|\\(| [Ff](?:ea)?[Tt]\\.? | [Xx] )\\s*",2)[0].trim();}
+ static String first(String artist){return artist.split(SPLIT,2)[0].trim();}
+ /** False when both name someone beside the first artist and nobody is in both: another recording. Stations often leave guests out. */
+ static boolean partners(String a,String b){
+  List<String> x=guests(a),y=guests(b);if(x.isEmpty()||y.isEmpty())return true;
+  for(String p:x)for(String q:y)if(p.startsWith(q)||q.startsWith(p))return true;return false;
+ }
+ private static List<String> guests(String artist){
+  List<String> out=new ArrayList<>();String[] all=artist.split(SPLIT);
+  for(int i=1;i<all.length;i++){String s=LyricMatch.normalize(all[i]);if(!s.isEmpty())out.add(s);}return out;
+ }
+ private static final String SPLIT="\\s*(?:/|,|;|&|\\(| [Ff](?:ea)?[Tt]\\.? | [Xx] )\\s*";
  /** Without "(feat. X)" and the like, but a version such as "(Live)" stays. */
  static String plain(String title){return title.replaceAll("(?i)\\s*[\\(\\[（](?:feat|ft)\\b[^\\)\\]）]*[\\)\\]）]","").replaceAll("\\s*[（(][^）)]*[《》][^）)]*[）)]","").trim();}
 
  /** Not on the main thread. A few timings of the text most rows agree on. Empty when there are none; an exception when it is worth asking again. */
  static List<LyricLines> find(String artist,String title,LyricCall c)throws Exception{
-  String a=first(artist),t=plain(title),key=a+"|"+t;
+  String a=first(artist),t=plain(title),key=artist+"|"+title;
   synchronized(ONE){ // one request at a time, so nothing is asked twice
    Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE))return k.rows;
    if(SystemClock.elapsedRealtime()<blocked)throw new IOException("asked to wait");
@@ -35,7 +45,7 @@ final class LyricSource {
     if(code==429||code==503)blocked=SystemClock.elapsedRealtime()+pause(h.getHeaderField("Retry-After"),h.getHeaderFieldDate("Retry-After",0),h.getHeaderFieldDate("Date",System.currentTimeMillis()));
     String type=h.getContentType();
     if(code!=200||type==null||!type.toLowerCase(Locale.ROOT).contains("json"))throw new IOException("HTTP "+code+" "+type);
-    List<LyricLines> out=read(new String(Library.read(h.getInputStream(),MAX),StandardCharsets.UTF_8),a,t);
+    List<LyricLines> out=read(new String(Library.read(h.getInputStream(),MAX),StandardCharsets.UTF_8),artist,t);
     cache.put(key,new Kept(out,SystemClock.elapsedRealtime()));return out;
    }finally{c.done();}
   }
@@ -51,41 +61,39 @@ final class LyricSource {
   for(int i=0;i<rows.length()&&i<40;i++){
    JSONObject x=rows.optJSONObject(i);if(x==null||x.optBoolean("instrumental")||x.isNull("syncedLyrics"))continue;
    LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
-   if(!LyricMatch.same(artist,title,s)||!ids.add(s.id))continue;
+   if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName"))||!ids.add(s.id))continue;
    try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000)out.add(l);}catch(IllegalArgumentException unusable){}
   }
   return agreed(out);
  }
+ /** Letters in threes; the second time the same three come they count as another. */
  private static Set<String> pairs(LyricLines l){
   StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(l.text(i).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+",""));
-  Set<String> s=new HashSet<>();for(int i=0;i+3<=b.length();i++)s.add(b.substring(i,i+3));return s;
+  Set<String> s=new HashSet<>();for(int i=0;i+3<=b.length();i++){String x=b.substring(i,i+3);for(int n=2;!s.add(x);n++)x=b.substring(i,i+3)+n;}return s;
  }
- /** Anyone can add rows, and some hold the words of another song. Rows with the same words back each other up; with a tie there is no telling. */
+ /**
+  * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of
+  * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of all rows must have
+  * the same words, each with each; else there is no telling. The order of the rows makes no difference.
+  */
  static List<LyricLines> agreed(List<LyricLines> all){
-  List<Set<String>> p=new ArrayList<>();for(LyricLines l:all)p.add(pairs(l));
-  List<LyricLines> best=new ArrayList<>();int rival=0;boolean[] used=new boolean[all.size()];
-  for(int i=0;i<all.size();i++){
-   if(used[i])continue;
-   List<LyricLines> group=new ArrayList<>();
-   for(int k=i;k<all.size();k++){
-    Set<String> both=new HashSet<>(p.get(i));both.retainAll(p.get(k));
-    if(k==i||both.size()*4>=Math.min(p.get(i).size(),p.get(k).size())&&!both.isEmpty()){used[k]=true;group.add(all.get(k));}
-   }
-   if(group.size()>best.size()){rival=best.size();best=group;}else rival=Math.max(rival,group.size());
-  }
-  if(best.size()==rival)return new ArrayList<>();
+  int n=all.size();List<Set<String>> p=new ArrayList<>();for(LyricLines l:all)p.add(pairs(l));
+  List<Integer> best=new ArrayList<>();
+  for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||alike(p.get(i),p.get(k)))g.add(k);if(g.size()>best.size())best=g;}
+  if(best.size()*2<=n)return new ArrayList<>();
+  for(int i:best)for(int k:best)if(i!=k&&!alike(p.get(i),p.get(k)))return new ArrayList<>();
   List<LyricLines> out=new ArrayList<>();
-  next:for(LyricLines l:best){
-   boolean other=false;
+  next:for(int i:best){
+   LyricLines l=all.get(i);
    for(LyricLines o:out){
-    boolean times=o.size()==l.size(),words=times;
-    for(int i=0;times&&i<l.size();i++){times=Math.abs(o.time(i)-l.time(i))<400;words&=LyricTracker.plain(o.text(i)).equals(LyricTracker.plain(l.text(i)));}
-    if(times&&words)continue next;                // only a true copy goes
-    other|=times;
+    boolean copy=o.size()==l.size();for(int k=0;copy&&k<l.size();k++)copy=Math.abs(o.time(k)-l.time(k))<400&&LyricTracker.plain(o.text(k)).equals(LyricTracker.plain(l.text(k)));
+    if(copy)continue next;
    }
-   // Six timings are enough, but other words at the same times always stay, so that LyricTracker sees them disagree.
-   if(out.size()<6||other&&out.size()<12)out.add(l);
+   out.add(l);                                    // none is left out for want of room: it might be the one that disagrees
   }
   return out;
+ }
+ private static boolean alike(Set<String> a,Set<String> b){
+  Set<String> both=new HashSet<>(a);both.retainAll(b);return !both.isEmpty()&&both.size()*5>=Math.min(a.size(),b.size())*4;
  }
 }

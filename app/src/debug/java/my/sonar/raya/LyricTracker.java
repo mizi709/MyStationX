@@ -59,15 +59,38 @@ final class LyricTracker {
   float[] r=new float[n];for(int i=0;i<n;i++){int a=Math.max(0,i-NEAR),b=Math.min(n,i+NEAR+1);r[i]=x[i]-(float)((c[b]-c[a])/(b-a));}
   return r;
  }
- /** Whether two timings, each with its own start, put the same words on screen within a second. */
- static boolean agree(LyricLines a,long startA,LyricLines b,long startB){
-  int same=0,sung=0;
+ /**
+  * Whether two timings, each with its own start, show the same words within a second all the way through. Spelling and
+  * where a line is broken may differ. One line with other words is enough to say no.
+  */
+ static boolean agree(LyricLines a,long startA,LyricLines b,long startB){return covers(a,startA-startB,b)&&covers(b,startB-startA,a);}
+ private static boolean covers(LyricLines a,long shift,LyricLines b){
+  int all=0,lost=0;
   for(int i=0;i<a.size();i++){
-   String x=plain(a.text(i));if(x.isEmpty())continue;
-   sung++;
-   for(int k=0;k<b.size();k++)if(Math.abs(startA+a.time(i)-startB-b.time(k))<=1000&&plain(b.text(k)).equals(x)){same++;break;}
+   List<String> x=tokens(a.text(i));if(x.isEmpty())continue;
+   long t=a.time(i)+shift;boolean found=false,other=false;all+=x.size();
+   for(int k=Math.max(0,b.indexAt(t-1000));k<b.size()&&b.time(k)<=t+1000&&!found;k++){
+    if(b.time(k)<t-1000){                         // a longer line that is still up: this may be its second half
+     String y=plain(b.text(k)),z=plain(a.text(i));found=y.length()>z.length()&&y.contains(z);continue;
+    }
+    List<String> y=tokens(b.text(k)),left=new ArrayList<>(y);if(y.isEmpty())continue;
+    int same=0;for(String w:x)if(left.remove(w))same++;
+    int least=Math.min(x.size(),y.size());found=same*5>=least*3;other|=!found&&least>=3;
+   }
+   if(!found){if(other)return false;lost+=x.size();}
   }
-  return same*2>=sung;
+  return lost*7<=all;
+ }
+ private static List<String> tokens(String s){
+  List<String> out=new ArrayList<>();StringBuilder b=new StringBuilder();s=s.toLowerCase(Locale.ROOT);
+  for(int i=0,c;i<=s.length();i+=Character.charCount(c)){
+   c=i<s.length()?s.codePointAt(i):' ';if(c=='\''||c=='’')continue;
+   boolean one=ideograph(c),part=!one&&(Character.isLetterOrDigit(c)||Character.getType(c)==Character.NON_SPACING_MARK||Character.getType(c)==Character.COMBINING_SPACING_MARK);
+   if(part){b.appendCodePoint(c);continue;}
+   if(b.length()>0){out.add(b.toString());b.setLength(0);}
+   if(one)out.add(new String(Character.toChars(c)));
+  }
+  return out;
  }
  static String plain(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+","");}
  /** @param heard  log-likelihoods, 20 a second, the first at presentation time at (ms) */

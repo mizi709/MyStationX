@@ -7,11 +7,13 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 ## When lyrics are shown
 
 1. The station is one of the ten, and names an artist and a title.
-2. LRCLIB has rows for that artist, title and kind of version, and most rows agree on the words.
+2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row that disagrees on a line is left out for want of room.
 3. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`Lyrics.SHOW`).
-4. Two such fits in a row would show the same words at the same time (`LyricGate`). While lyrics are up, a fit that would move them takes them down instead.
+4. Two such fits in a row would show the same words at the same time (`LyricGate`). That place is the anchor. A fit that strays from it by more than half a second, or shows other words in even one line, takes the lyrics down.
 
 They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
+
+A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
 The sound alone cannot tell apart two texts with the same rhythm. If LRCLIB has both, neither is shown, unless most rows agree on one. If it has only the wrong one, it will be shown.
 
@@ -34,8 +36,16 @@ Recorded 27 and 28 December 2026 from the ten stations, with the model, the rule
 | Tuned in halfway | 8 of 33 | 12% | all, at most 0.43 s off | 100 s after tuning in |
 | Lyrics of another song on purpose | 3 of 65 | 0.3% | none | |
 
-The rules were tightened after this (see the audit of c086315). The same recordings then gave the same figures, but they are no longer unheard.
+The rules were tightened after this (see the audits of c086315 and e62b2a4), so the recordings are no longer unheard. With the present rules, which accept rows for one song more: 14 of 33 from the title (at most 0.54 s off), 9 of 34 halfway (at most 0.56 s off), and 1 of 67 with the lyrics of another song.
 
-**It does not always hold.** Cross-validation on 48 songs from earlier recordings, with models trained on fewer songs: from the title 25 of 40 shown and 97% of the checks within 1 s (worst 4 s off); tuned in halfway 17 of 45 shown and 93% within 1 s. Two of those 17 were placed on a repeat of the wrong part, 32 s and 85 s off.
+Cross-validation on 48 songs from earlier recordings, with models trained on fewer songs:
+
+| | Rules of e62b2a4 | Present rules |
+|---|---|---|
+| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 21 of 40, worst 0.6 s off |
+| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 13 of 45, all within 1 s, worst 0.8 s off |
+| Lyrics of another song on purpose | not noted | 3 of 85 |
+
+The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. Single fits still pointed 32 s off for one of them; only the need for two that agree kept it hidden. A song placed on a repeat of the wrong part remains the likeliest mistake.
 
 What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs.

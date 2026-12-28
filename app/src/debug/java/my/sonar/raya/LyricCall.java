@@ -4,9 +4,9 @@ import java.net.*;
 import java.util.*;
 import javax.net.ssl.*;
 /**
- * One look-up that can be called off. HttpURLConnection connects again by itself after disconnect(), so that alone stops
- * nothing. Here every secure socket is made through this class: once called off, the ones there are get closed and no
- * new one is made, so no request can leave any more.
+ * One look-up that can be called off. The secure connection is laid over a plain socket that this class holds, and cancel()
+ * closes that socket before it returns. So whatever the other thread is about to do, not one more byte can be written,
+ * and HttpURLConnection's own second try gets no socket. Only what had left before cancel() may still be answered.
  */
 final class LyricCall {
  interface Allowed {boolean yes();}
@@ -19,27 +19,31 @@ final class LyricCall {
   c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(read);c.setRequestProperty("Connection","close");
   c.setRequestProperty("User-Agent","MyStationX (https://github.com/mizi709/MyStationX)");
   if(c instanceof HttpsURLConnection)((HttpsURLConnection)c).setSSLSocketFactory(new Sockets(((HttpsURLConnection)c).getSSLSocketFactory()));
-  c.connect();check();return c.getResponseCode();
+  try{c.connect();check();return c.getResponseCode();}
+  catch(RuntimeException e){throw new IOException(e);} // HttpURLConnection stumbles when it is cut in the middle
  }
  synchronized void check()throws IOException{if(off||!allowed.yes())throw new IOException("called off");}
  void done(){HttpURLConnection c=h;h=null;if(c!=null)c.disconnect();}
- /** Any thread, and it never waits. Closing a socket counts as network use, which Android forbids on the main thread. */
+ /**
+  * Any thread. Closing a plain socket neither waits nor counts as network use on Android; closing the secure one over it
+  * does, so tidying up is left to the thread that asked, or to a short one for a connection without a socket of ours.
+  */
  synchronized void cancel(){
-  if(off)return;off=true;HttpURLConnection c=h;List<Socket> all=new ArrayList<>(sockets);
-  if(c!=null)new Thread(()->{for(Socket s:all)try{s.close();}catch(IOException gone){}c.disconnect();},"lyrics-stop").start();
+  if(off)return;off=true;for(Socket s:sockets)try{s.close();}catch(IOException gone){}
+  HttpURLConnection c=h;if(c!=null&&sockets.isEmpty())new Thread(c::disconnect,"lyrics-stop").start();
  }
- private synchronized Socket keep(Socket s)throws IOException{
-  if(off){s.close();throw new IOException("called off");}sockets.add(s);return s;
+ private synchronized void keep(Socket s)throws IOException{
+  if(off||!allowed.yes()||off){s.close();throw new IOException("called off");}sockets.add(s);
  }
+ /** Only over a plain socket: createSocket() without one says so, and HttpsURLConnection then brings its own. */
  private final class Sockets extends SSLSocketFactory {
   private final SSLSocketFactory real;Sockets(SSLSocketFactory f){real=f;}
   @Override public String[] getDefaultCipherSuites(){return real.getDefaultCipherSuites();}
   @Override public String[] getSupportedCipherSuites(){return real.getSupportedCipherSuites();}
-  @Override public Socket createSocket()throws IOException{check();return keep(real.createSocket());}
-  @Override public Socket createSocket(Socket s,String host,int port,boolean close)throws IOException{check();keep(s);return keep(real.createSocket(s,host,port,close));}
-  @Override public Socket createSocket(String host,int port)throws IOException{check();return keep(real.createSocket(host,port));}
-  @Override public Socket createSocket(String host,int port,InetAddress from,int local)throws IOException{check();return keep(real.createSocket(host,port,from,local));}
-  @Override public Socket createSocket(InetAddress host,int port)throws IOException{check();return keep(real.createSocket(host,port));}
-  @Override public Socket createSocket(InetAddress host,int port,InetAddress from,int local)throws IOException{check();return keep(real.createSocket(host,port,from,local));}
+  @Override public Socket createSocket(Socket s,String host,int port,boolean close)throws IOException{keep(s);return real.createSocket(s,host,port,true);}
+  @Override public Socket createSocket(String host,int port)throws IOException{throw new SocketException("not used");}
+  @Override public Socket createSocket(String host,int port,InetAddress from,int local)throws IOException{throw new SocketException("not used");}
+  @Override public Socket createSocket(InetAddress host,int port)throws IOException{throw new SocketException("not used");}
+  @Override public Socket createSocket(InetAddress host,int port,InetAddress from,int local)throws IOException{throw new SocketException("not used");}
  }
 }

@@ -96,13 +96,48 @@ public class LyricsTest{
   LyricLines l=song(1,20),other=song(2,20);
   for(double sure:new double[]{.61,.99}){
    LyricGate g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));assertTrue("a small drift",g.pass(sure,l,5300));
-   assertFalse("49 s away",g.pass(sure,l,54000));assertEquals("the new place needs two",sure>=.9,g.pass(sure,l,54000));
+   assertFalse("49 s away",g.pass(sure,l,54000));assertEquals("the new place needs two sure ones",sure>=.9,g.pass(sure,l,54000));
    g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));assertFalse("other words",g.pass(sure,other,5000));
+   // Small steps do not add up.
+   g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));int up=0;for(int i=1;i<=20;i++)if(sure<.9&&g.pass(sure,l,5000+i*500L))up++;assertEquals(sure<.9?1:0,up);
   }
   // Another row of the same words that starts two seconds later shows the same thing at the same time.
   StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++){long t=l.time(i)+2000;b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",t/60000,t/1000%60,t%1000,l.text(i)));}
   LyricLines late=LyricLines.parse(b.toString());LyricGate g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,late,3000));assertTrue(g.pass(.7,l,5000));assertFalse(g.pass(.99,late,5000));
  }
+ /** The same times, and the same words but for the lines from a to b. */
+ static LyricLines changed(LyricLines l,int a,int b){
+  StringBuilder o=new StringBuilder();for(int i=0;i<l.size();i++)o.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000,i>=a&&i<b?l.text(i).replaceAll("\\w","z"):l.text(i)));return LyricLines.parse(o.toString());
+ }
+ /** Half the song right and half wrong is wrong, for the gate, the tracker and the source, in either order. */
+ @Test public void aTextThatIsOnlyPartlyTheSameIsARival(){
+  for(int seed=0;seed<20;seed++){
+   LyricLines right=song(seed,40);
+   for(int[] at:new int[][]{{20,40},{0,20},{33,34}}){
+    LyricLines wrong=changed(right,at[0],at[1]);assertFalse(LyricTracker.agree(right,0,wrong,0));assertFalse(LyricTracker.agree(wrong,0,right,0));
+    LyricGate g=new LyricGate();g.pass(.99,right,5000);assertTrue(g.pass(.99,right,5000));assertFalse(g.pass(.7,wrong,5000));
+    for(List<LyricLines> l:Arrays.asList(Arrays.asList(wrong,right),Arrays.asList(right,wrong))){
+     LyricTracker.Fit f=LyricTracker.fit(heard(right,0,130,seed),50000,Arrays.asList(LyricTracker.sung(l.get(0),1200),LyricTracker.sung(l.get(1),1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
+     assertTrue(seed+" "+f.sure(),f.sure()<LyricGate.KEEP);
+    }
+    if(at[1]-at[0]==20)assertEquals("half shared, one against one",0,LyricSource.agreed(Arrays.asList(wrong,right)).size());
+   }
+  }
+ }
+ @Test public void spellingAndLineBreaksDoNotMakeARival(){
+  LyricLines a=LyricLines.parse("[00:10]I'm gonna take you home tonight\n[00:14]and never let you go, my love\n[00:20]Señorita sayang ku");
+  assertTrue(LyricTracker.agree(a,0,LyricLines.parse("[00:10.5]Im going to take you home tonight\n[00:14]And never let you go (my love)\n[00:20.9]señorita sayangku ku"),0));
+  assertTrue("two lines for one",LyricTracker.agree(a,0,LyricLines.parse("[00:10]I'm gonna take you\n[00:12]home tonight\n[00:14]and never let you go, my love\n[00:20]Señorita sayang ku"),0));
+  assertTrue("another start",LyricTracker.agree(a,5000,LyricLines.parse("[00:15]I'm gonna take you home tonight\n[00:19]and never let you go, my love\n[00:25]Señorita sayang ku"),0));
+  LyricLines whole=LyricLines.parse("[00:10]satu dua tiga empat\n[00:14]lima enam tujuh lapan\n[00:18]merah hijau biru putih"),halves=LyricLines.parse("[00:10]satu dua\n[00:12]tiga empat\n[00:14]lima enam\n[00:16]tujuh lapan\n[00:18]merah hijau\n[00:20]biru putih");
+  assertTrue("every line in two",LyricTracker.agree(whole,0,halves,0));assertTrue(LyricTracker.agree(halves,0,whole,0));
+  LyricLines part=LyricLines.parse("[00:10]satu dua tiga empat\n[00:14]lima enam tujuh lapan");
+  assertFalse("a verse more",LyricTracker.agree(part,0,whole,0));assertFalse(LyricTracker.agree(whole,0,part,0));
+  LyricLines one=LyricLines.parse("[00:10]satu kuning ungu kelabu\n[00:14]lima perang emas perak\n[00:18]merah nila jingga hitam");
+  assertFalse("one word in four",LyricTracker.agree(whole,0,one,0));
+  assertFalse("two seconds late",LyricTracker.agree(a,2000,a,0));assertTrue(LyricTracker.agree(LyricLines.parse("[00:10]想太多 想太多"),0,LyricLines.parse("[00:10]想太多想太多"),0));
+ }
+
 
  @Test public void lyricsAreUpOnlyDuringTheSong(){
   LyricLines l=LyricLines.parse("[00:10]a\n[00:20]b\n[00:40]");
@@ -161,24 +196,36 @@ public class LyricsTest{
  }
  private static LyricLines ten(String text,int plus){StringBuilder b=new StringBuilder();int i=0;for(String x:text.split(" ")){int t=plus+5*i++;b.append(String.format(Locale.ROOT,"[%02d:%02d]%s baris\n",t/60,t%60,x));}return LyricLines.parse(b.toString());}
  /** Two texts that share a refrain and all their times: both must reach the tracker, whichever comes first. */
- @Test public void otherWordsAtTheSameTimesAreNotACopy(){
-  LyricLines a=ten("satu dua tiga empat lima enam refrain refrain refrain refrain",0),b=ten("merah hijau biru putih hitam jingga refrain refrain refrain refrain",0);
+ @Test public void noRivalIsEverDropped(){
+  String base="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh sebelas belas puluh ratus ribu juta";
+  LyricLines a=ten(base,0),b=ten(base.replace("satu","merah"),0);
   assertEquals(Arrays.asList(a,b),LyricSource.agreed(Arrays.asList(a,b)));assertEquals(Arrays.asList(b,a),LyricSource.agreed(Arrays.asList(b,a)));
-  List<LyricLines> many=new ArrayList<>();for(int i=0;i<9;i++)many.add(ten("satu dua tiga empat lima enam refrain refrain refrain refrain",2*i));assertEquals(6,LyricSource.agreed(many).size());
-  many.add(b);assertTrue("a rival is never cut off",LyricSource.agreed(many).contains(b));
-  assertEquals("a true copy",1,LyricSource.agreed(Arrays.asList(a,ten("SATU, dua tiga empat lima enam refrain refrain refrain refrain",0))).size());
-  assertEquals("two seconds apart",2,LyricSource.agreed(Arrays.asList(a,ten("satu dua tiga empat lima enam refrain refrain refrain refrain",2))).size());
+  assertEquals("a true copy",1,LyricSource.agreed(Arrays.asList(a,ten(base.replace("satu","SATU,"),0))).size());assertEquals("two seconds apart",2,LyricSource.agreed(Arrays.asList(a,ten(base,2))).size());
+  for(int at=0;at<9;at++){
+   List<LyricLines> many=new ArrayList<>();for(int i=0;i<9;i++)many.add(ten(base,2*i));LyricLines rival=ten(base.replace("satu","merah"),2*at);
+   many.add(rival);assertEquals(10,LyricSource.agreed(many).size());Collections.reverse(many);assertTrue(LyricSource.agreed(many).contains(rival));
+  }
+  // Six against six, with a refrain in common: no telling, whichever comes first.
+  String[] x={"satu dua tiga empat lima enam refrain refrain refrain refrain","merah hijau biru putih hitam jingga refrain refrain refrain refrain"};
+  for(int first=0;first<2;first++){List<LyricLines> l=new ArrayList<>();for(int g=0;g<2;g++)for(int i=0;i<6;i++)l.add(ten(x[(g+first)%2],3*i+g));assertEquals(0,LyricSource.agreed(l).size());}
+  List<LyricLines> all=new ArrayList<>();for(int i=0;i<13;i++)all.add(ten(x[0].replace("satu dua tiga empat lima enam",new String(new char[6]).replace("\0",(char)('a'+i)+""+(char)('b'+i)+(char)('c'+i)+" ").trim()),0));assertEquals(0,LyricSource.agreed(all).size());
  }
+
  @Test public void refusesTextThatGrowsTooLarge(){
   StringBuilder b=new StringBuilder();for(int i=0;i<100;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/60,i%60));b.append(new String(new char[4000]).replace('\0','x'));
   try{LyricLines.parse(b.toString());fail();}catch(IllegalArgumentException expected){}
  }
- /** Rows count as the same words when they share a quarter of their letters in threes. */
+ /** Rows have the same words when they share four fifths of their letters in threes. */
  @Test public void howMuchTwoTextsMustShare(){
-  LyricLines a=words("abcdefghijklmnopqrstuvwxyz0123456789"),most=words("abcdefghijklmnopqr"+"9z8y7x6w5v4u3t2s1r"),little=words("abcdefgh"+"9z8y7x6w5v4u3t2s1r0q9p8o7n6m");
-  assertEquals("half: both stay, as rivals",2,LyricSource.agreed(Arrays.asList(a,most)).size());assertEquals("a fifth",0,LyricSource.agreed(Arrays.asList(a,little)).size());
-  LyricLines third=words("abcdefghijklm"+"9z8y7x6w5v4u3t2s1r0q9p8");assertEquals("a third",2,LyricSource.agreed(Arrays.asList(a,third)).size());
+  String abc="abcdefghijklmnopqrstuvwxyz0123456789",z="9z8y7x6w5v4u3t2s1r0q";
+  LyricLines a=words(abc),most=words(abc.substring(0,31)+z.substring(0,5)),less=words(abc.substring(0,28)+z.substring(0,8)),half=words(abc.substring(0,18)+z.substring(0,18));
+  assertEquals("29 of 34",2,LyricSource.agreed(Arrays.asList(a,most)).size());assertEquals("26 of 34",0,LyricSource.agreed(Arrays.asList(a,less)).size());assertEquals(0,LyricSource.agreed(Arrays.asList(half,a)).size());
+  LyricLines left=words(z.substring(0,5)+abc.substring(5)),right=words(abc.substring(0,31)+"ZYXWV");
+  assertEquals("both like the first, but not each other",0,LyricSource.agreed(Arrays.asList(a,left,right)).size());assertEquals(2,LyricSource.agreed(Arrays.asList(a,left)).size());assertEquals(2,LyricSource.agreed(Arrays.asList(a,right)).size());
+  LyricLines other=words("zyxwvutsrqponmlkjihgfedcba");
+  assertEquals("two of three",Arrays.asList(a,most),LyricSource.agreed(Arrays.asList(a,other,most)));assertEquals("two of four are not most",0,LyricSource.agreed(Arrays.asList(a,other,most,words("nothing at all like the others"))).size());
  }
+
  static LyricLines words(String s){return LyricLines.parse("[00:01]"+s);}
  @Test public void aFaultInTheLyricsNeverReachesTheSound()throws Exception{
   LyricEar e=new LyricEar();e.configure(16000,1);int[] calls={0};e.out=(p,t)->{calls[0]++;throw new IllegalStateException("fault");};
@@ -298,6 +345,9 @@ public class LyricsTest{
   for(double d:new double[]{0,1,20,1000,Double.MAX_VALUE})assertEquals(""+d,0,LyricSource.read("["+row(1,"Ana","Lagu","",a).replace("\"duration\":200","\"duration\":"+d)+"]","Ana","Lagu").size());
   assertEquals(1,LyricSource.read("["+row(1,"Ana","Señorita","",a)+"]","Ana","SENORITA").size());assertEquals(0,LyricSource.read("["+row(1,"","Lagu","",a)+"]","","Lagu").size());
   assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu (Cover)","",a)+"]","Ana","Lagu").size());
+  // Guests may be left out, but two different ones are two recordings.
+  assertEquals(1,LyricSource.read("["+row(1,"Ana feat. Budi","Lagu","",a)+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","Ana / Budi","Lagu").size());
+  assertEquals(1,LyricSource.read("["+row(1,"Ana & Cici, Budi Bin X","Lagu","",a)+"]","Ana / BUDI B","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Cici","Lagu","",a)+"]","Ana / Budi","Lagu").size());
   assertEquals("AMAN RA",LyricSource.first("AMAN RA / AMIR MASDI"));assertEquals("Ana",LyricSource.first("Ana ft. Ani"));assertEquals("Lagu (Live)",LyricSource.plain("Lagu (feat. Ani) (Live)"));
  }
 /** A small web server for one answer; it counts what it is asked. */
@@ -336,27 +386,9 @@ public class LyricsTest{
    for(int i=0;i<10;i++){int[] n={0};LyricCall[] c={null};c[0]=new LyricCall(()->{if(++n[0]==2)c[0].cancel();return n[0]<2;});try{c[0].get(LyricSource.base+"/",2000);fail();}catch(IOException expected){}assertEquals("asked again after connecting",2,n[0]);}
    Thread.sleep(200);assertEquals("",w.seen.get());
   }
-  // Over https every socket goes through the call, so even the connection's own second try gets none.
-  Class<?> k=Class.forName("my.sonar.raya.LyricCall$Sockets");java.lang.reflect.Constructor<?> make=k.getDeclaredConstructors()[0];make.setAccessible(true);
-  LyricCall c=yes();javax.net.ssl.SSLSocketFactory f=(javax.net.ssl.SSLSocketFactory)make.newInstance(c,javax.net.ssl.SSLSocketFactory.getDefault());
-  try(Web w=new Web("200 OK",new byte[0])){
-   Socket plain=new Socket("127.0.0.1",w.s.getLocalPort()),tls=f.createSocket(plain,"127.0.0.1",w.s.getLocalPort(),true),open=f.createSocket();
-   c.h=(HttpURLConnection)new URL(LyricSource.base).openConnection();c.cancel();for(int i=0;i<100&&!(plain.isClosed()&&open.isClosed());i++)Thread.sleep(10);
-   assertTrue(plain.isClosed());assertTrue(tls.isClosed());assertTrue(open.isClosed());
-   Socket next=new Socket("127.0.0.1",w.s.getLocalPort());int port=w.s.getLocalPort();InetAddress at=InetAddress.getByName("127.0.0.1");
-   for(java.util.concurrent.Callable<Socket> x:Arrays.<java.util.concurrent.Callable<Socket>>asList(()->f.createSocket(),()->f.createSocket(next,"127.0.0.1",port,true),()->f.createSocket("127.0.0.1",port),()->f.createSocket("127.0.0.1",port,at,0),()->f.createSocket(at,port),()->f.createSocket(at,port,at,0)))try{x.call();fail();}catch(IOException expected){}
-   next.close();
-   // Called off while a socket is being made: it is closed and not handed out.
-   LyricCall d=yes();Socket made=new Socket("127.0.0.1",port);
-   javax.net.ssl.SSLSocketFactory slow=new javax.net.ssl.SSLSocketFactory(){
-    public String[] getDefaultCipherSuites(){return null;} public String[] getSupportedCipherSuites(){return null;}
-    @Override public Socket createSocket(){d.cancel();return made;}
-    public Socket createSocket(Socket a,String b,int c,boolean e){return null;} public Socket createSocket(String a,int b){return null;} public Socket createSocket(String a,int b,InetAddress c,int e){return null;}
-    public Socket createSocket(InetAddress a,int b){return null;} public Socket createSocket(InetAddress a,int b,InetAddress c,int e){return null;}
-   };
-   try{((javax.net.ssl.SSLSocketFactory)make.newInstance(d,slow)).createSocket();fail();}catch(IOException expected){}assertTrue(made.isClosed());
-  }
  }
+
+
  @Test public void takesNothingButGoodAnswers()throws Exception{
   byte[] body=("["+row(1,"Ana","Lagu P","",lrc(1))+"]").getBytes("UTF-8");
   for(String head:new String[]{"200 OK\r\nContent-Type: text/html","200 OK","302 Found\r\nLocation: http://127.0.0.1:1/\r\nContent-Type: application/json","500 No\r\nContent-Type: application/json"})

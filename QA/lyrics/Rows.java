@@ -5,7 +5,7 @@ public class Rows {
  public static void main(String[] a)throws Exception{
   BufferedReader in=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.UTF_8));PrintStream o=new PrintStream(System.out,true,"UTF-8");
   for(String l;(l=in.readLine())!=null;){
-   String[] j=l.split("\t");List<LyricLines> r=LyricSource.read(new String(Files.readAllBytes(Paths.get(j[4])),StandardCharsets.UTF_8),LyricSource.first(j[1]),LyricSource.plain(j[2]));
+   String[] j=l.split("\t");List<LyricLines> r=LyricSource.read(new String(Files.readAllBytes(Paths.get(j[4])),StandardCharsets.UTF_8),j[1],LyricSource.plain(j[2]));
    for(int i=0;i<r.size();i++){
     StringBuilder b=new StringBuilder();LyricLines x=r.get(i);
     for(int k=0;k<x.size();k++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",x.time(k)/60000,x.time(k)/1000%60,x.time(k)%1000,x.text(k).replace("\n"," / ")));
