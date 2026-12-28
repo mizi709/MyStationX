@@ -13,6 +13,8 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 
 They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
 
+While none are up, one line under the prayer time says why for 20 seconds: looking for lyrics, none for this song, could not be loaded, still being matched, or not matched after 150 seconds. During talk it says nothing. Then Ambient looks as it always does.
+
 A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
 The sound alone cannot tell apart two texts with the same rhythm. If LRCLIB has both, neither is shown, unless most rows agree on one. If it has only the wrong one, it will be shown.

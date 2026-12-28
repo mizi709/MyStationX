@@ -28,9 +28,8 @@ final class Lyrics {
  private LyricLines shown;private long start;
  private LyricGate gate=new LyricGate();
  private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over; // the next song may have begun
- // For testers: what it is doing, and what it costs.
- private int answer;private double sure;private long heardFor;private volatile long cost;
- private static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
+ private int answer;private long heardFor;private volatile long cost;
+ static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
 
  Lyrics(Audio service,Screen s){a=service;screen=s;}
  private static ExecutorService thread(String name){return Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,name);t.setPriority(Thread.MIN_PRIORITY);return t;});}
@@ -73,7 +72,7 @@ final class Lyrics {
   LyricTitles.Title t=g==null?null:titles.current();
   if(t!=song){
    if(call!=null)call.cancel();call=null;
-   song=t;found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;sure=0;heardFor=0;hide();
+   song=t;found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;heardFor=0;hide();
    if(t!=null&&t.song())ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
@@ -87,7 +86,7 @@ final class Lyrics {
     long then=shown.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));
    }
   }
-  screen.state(state(g));h.postDelayed(tick,wait);
+  say(message(g!=null,a.trial.ear.broken,song!=null&&song.song(),answer,shown!=null,heardFor));h.postDelayed(tick,wait);
  }
  /** True from shortly before the song until eight seconds into its last line. */
  static boolean during(LyricLines l,long now){
@@ -117,7 +116,7 @@ final class Lyrics {
     busy=false;next=SystemClock.elapsedRealtime()+Math.max(EVERY,20*cost);
     if(!open||!Trial.on(a)||song!=t||songs!=sung||breaks!=a.trial.ear.breaks||over)return;
     heardFor=seconds;if(fit==null){hide();return;}
-    sure=fit.sure();LyricLines l=lines.get(fit.lyrics);long at=a.trial.ear.heard();
+    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");LyricLines l=lines.get(fit.lyrics);long at=a.trial.ear.heard();
     if(!gate.pass(sure,l,fit.start))show(null);
     else if(at==Long.MIN_VALUE||!during(l,at-fit.start))hide();
     else{start=fit.start;show(l);tick();}
@@ -141,12 +140,24 @@ final class Lyrics {
    });
   });
  }
- private String state(LyricTitles.Timing g){
+ /** What to tell the listener while no lyrics are up; empty when there is nothing to tell. */
+ static String message(boolean station,boolean broken,boolean song,int answer,boolean up,long heard){
   boolean ms=Library.ms;
-  if(g==null)return ms?"Lirik: stesen ini tidak termasuk":"Lyrics: not for this station";
-  if(a.trial.ear.broken)return ms?"Lirik: ralat, buka semula Ambien":"Lyrics: fault, open Ambient again";
-  if(song==null||!song.song())return ms?"Lirik: menunggu tajuk lagu":"Lyrics: waiting for a song title";
-  if(answer!=FOUND)return answer==ASKING?(ms?"Lirik: mencari":"Lyrics: searching"):answer==NONE?(ms?"Lirik: tiada untuk lagu ini":"Lyrics: none for this song"):(ms?"Lirik: carian gagal":"Lyrics: search failed");
-  return (ms?"Lirik: dengar ":"Lyrics: heard ")+heardFor+" s • "+(ms?"yakin ":"sure ")+Math.round(100*sure)+"% • "+cost+" ms";
+  if(up)return "";
+  if(!station)return ms?"Lirik belum tersedia untuk stesen ini":"Lyrics are not available for this station yet";
+  if(broken)return ms?"Lirik terganggu. Buka semula Ambien untuk cuba lagi":"Lyrics stopped working. Open Ambient again to retry";
+  if(!song)return "";                             // talk, news or advertisements
+  if(answer==ASKING)return ms?"Mencari lirik…":"Looking for lyrics…";
+  if(answer==NONE)return ms?"Maaf, kami belum ada lirik untuk lagu ini":"Sorry, we don't have lyrics for this song yet";
+  if(answer==FAILED)return ms?"Maaf, lirik tidak dapat dimuatkan sekarang":"Sorry, lyrics can't be loaded right now";
+  if(heard<LATE)return ms?"Menyelaraskan lirik dengan lagu…":"Matching the lyrics to the song…";
+  return ms?"Maaf, lirik lagu ini belum dapat diselaraskan":"Sorry, we couldn't match the lyrics to this song";
  }
+ /** Says it for a while, once; after that Ambient looks as it always does. */
+ private void say(String s){
+  long now=SystemClock.elapsedRealtime();if(!s.equals(said)){said=s;saidAt=now;}
+  screen.state(now-saidAt<SAY?s:"");
+ }
+ static final int SAY=20000,LATE=150;             // milliseconds; seconds of the song
+ private String said="";private long saidAt;
 }

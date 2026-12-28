@@ -21,17 +21,17 @@ final class Trial {
   Page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){
    this.a=a;this.content=content;this.info=info;this.landscape=landscape;cover=a.art.getLayoutParams().width;
    lyrics=new LyricPanel(a.a,TypedValue.applyDimension(2,landscape?(low?18:26):20,a.a.getResources().getDisplayMetrics()));lyrics.setVisibility(View.GONE);
-   test=a.a.txt("",12,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setVisibility(View.GONE);
+   test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
    info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
   void start(){
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
-   test.setVisibility(View.VISIBLE);follow=new Lyrics(s,this);follow.open();
+   follow=new Lyrics(s,this);follow.open();
   }
-  void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();test.setVisibility(View.GONE);}
+  void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
   public void lyrics(LyricLines l){if((l!=null)!=(lyrics.lines!=null))room(l!=null);lyrics.lines(l);}
   public void line(int i){lyrics.line(i);}
-  public void state(String s){if(!s.contentEquals(test.getText()))test.setText(s);}
+  public void state(String s){if(s.contentEquals(test.getText()))return;test.setText(s);test.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);}
   /** Lyrics take the place of the spectrum and the prayer line; in portrait the cover makes room too. */
   void room(boolean on){
    for(View v:new View[]{a.spectrum,a.next})v.setVisibility(on?View.GONE:View.VISIBLE);

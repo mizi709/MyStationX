@@ -507,7 +507,10 @@ public class LyricsTest{
    Ambient.open(m);Ambient v=m.ambient;v.trial.lyrics(song(2,40));v.trial.line(12);View root=v.getWindow().getDecorView();
    int w=m.getResources().getDisplayMetrics().widthPixels,h=m.getResources().getDisplayMetrics().heightPixels;
    root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
-   String name=q+" "+type;int[] p=new int[2];v.toggle.getLocationInWindow(p);assertTrue(name+" button",p[1]+v.toggle.getHeight()<=h);
+   String name=q+" "+type;int[] p=new int[2];
+   v.trial.lyrics(null);v.trial.state(Lyrics.message(true,false,true,Lyrics.NONE,false,0));root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+   v.trial.test.getLocationInWindow(p);assertTrue(name+" message",v.trial.test.getHeight()>=v.trial.test.getLayout().getHeight()&&p[1]>=0&&p[1]+v.trial.test.getHeight()<=h);v.toggle.getLocationInWindow(p);assertTrue(name+" button under message",p[1]+v.toggle.getHeight()<=h);
+   v.trial.state("");v.trial.lyrics(song(2,40));v.trial.line(12);root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);v.toggle.getLocationInWindow(p);assertTrue(name+" button",p[1]+v.toggle.getHeight()<=h);
    v.trial.lyrics.getLocationInWindow(p);assertTrue(name+" panel "+v.trial.lyrics.getHeight(),v.trial.lyrics.getHeight()>=v.trial.lyrics.paint.getTextSize()&&p[1]+v.trial.lyrics.getHeight()<=h);
    int size=v.art.getLayoutParams().width;v.trial.lyrics(null);assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertTrue(name,v.art.getLayoutParams().width>=size);
    v.dismiss();a.onDestroy();m.finish();
@@ -528,7 +531,7 @@ public class LyricsTest{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){
    a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
    Ambient.open(m);assertNotNull(m.ambient);Ambient v=m.ambient;assertNotNull(v.trial.follow);
-   assertEquals(View.VISIBLE,v.trial.test.getVisibility());assertTrue(v.trial.test.getText().toString(),v.trial.test.getText().toString().contains("title")||v.trial.test.getText().toString().contains("tajuk"));
+   assertEquals("nothing to say before a song",View.GONE,v.trial.test.getVisibility());
    long zero=1_000_000_000_000L;a.trial.ear.cursor=zero;a.trial.titles.put("X","before");
    a.trial.ear.configure(16000,1);float[] sung=LyricTracker.sung(l,1200);
    Random r=new Random(5);boolean seen=false;double ph=0;
@@ -544,7 +547,7 @@ public class LyricsTest{
     b.flip();a.trial.ear.sample(b,at);
     if(k%100==99){SystemClockStep.settle(v);seen=v.trial.lyrics.getVisibility()==View.VISIBLE;}
    }
-   assertTrue("lyrics never came",seen);assertEquals(View.GONE,v.spectrum.getVisibility());assertTrue(v.trial.test.getText().toString(),v.trial.test.getText().toString().contains("%"));
+   assertTrue("lyrics never came",seen);assertEquals(View.GONE,v.spectrum.getVisibility());assertEquals("the lyrics speak for themselves",View.GONE,v.trial.test.getVisibility());
    long now=(a.trial.ear.cursor-zero)/1000-8000;int line=l.indexAt(now);
    assertTrue("line "+v.trial.lyrics.last+" for "+line,Math.abs(v.trial.lyrics.last-line)<=1);
    LyricEar e=a.trial.ear;
@@ -598,6 +601,35 @@ public class LyricsTest{
    if(off)c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();else l.close();
    turn.countDown();Thread.sleep(300);assertEquals(0,w.asked.get());l.close();assertTrue(net.awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS));a.onDestroy();
   }
+ }
+ /** A song without lyrics gets a kind word for twenty seconds, and then Ambient as it always was. The next song gets its own. */
+ @Test @Config(sdk={23,35}) public void saysSoWhenThereAreNoLyrics()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Main m=Robolectric.buildActivity(Main.class).setup().get();
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
+   Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Ambient.open(m);Ambient v=m.ambient;String none=Lyrics.message(true,false,true,Lyrics.NONE,false,0);
+   a.trial.ear.cursor=1000000;
+   for(String song:new String[]{"Tiada Satu","Tiada Dua"}){
+    a.trial.titles.put("Ana",song);SystemClockStep.settle(v);
+    assertEquals(song,none,v.trial.test.getText().toString());assertEquals(View.VISIBLE,v.trial.test.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());
+    shadowOf(Lyrics.SAY);assertEquals(View.GONE,v.trial.test.getVisibility());shadowOf(60000);assertEquals(View.GONE,v.trial.test.getVisibility());
+   }
+   a.trial.titles.put("","ERA");SystemClockStep.settle(v);assertEquals("talk",View.GONE,v.trial.test.getVisibility());
+   a.stream="https://stream.example/lain";shadowOf(600);assertEquals(Lyrics.message(false,false,false,0,false,0),v.trial.test.getText().toString());
+   v.dismiss();a.onDestroy();
+  }
+ }
+ @Test public void everyMessageIsItsOwnInBothLanguages(){
+  boolean was=Library.ms;try{
+   Set<String> all=new HashSet<>();
+   for(boolean ms:new boolean[]{true,false}){
+    Library.ms=ms;assertEquals("",Lyrics.message(true,false,true,Lyrics.FOUND,true,60));assertEquals("",Lyrics.message(true,false,false,0,false,0));
+    all.add(Lyrics.message(false,false,false,0,false,0));all.add(Lyrics.message(true,true,true,Lyrics.FOUND,false,0));
+    for(int k:new int[]{Lyrics.ASKING,Lyrics.NONE,Lyrics.FAILED,Lyrics.FOUND})all.add(Lyrics.message(true,false,true,k,false,0));
+    all.add(Lyrics.message(true,false,true,Lyrics.FOUND,false,Lyrics.LATE));
+   }
+   assertEquals(14,all.size());assertFalse(all.contains(""));
+  }finally{Library.ms=was;}
  }
  static final class SystemClockStep{
   static void settle(Ambient v)throws Exception{for(int i=0;i<12;i++){shadowOf(600);Thread.sleep(25);}}
