@@ -619,8 +619,8 @@ public class LyricsTest{
  /** Twenty seconds that match are not enough when the half minute before them does not. */
  @Test public void whatWasHeardBeforeMustAgreeToo()throws Exception{
   LyricMemory m=new LyricMemory(folder());m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
-  v=play(seeds(0,31,32,33,5,6),10,60,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());
-  v=play(seeds(0,2,3,4,5,6),10,60,0,.5);m.restart();m.hear(v,0,v.size(),until(110));assertTrue(m.known());
+  v=play(seeds(0,31,32,33,5,6,7),10,62,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());
+  v=play(seeds(0,2,3,4,5,6,7),10,62,0,.5);m.restart();m.hear(v,0,v.size(),until(110));assertTrue(m.known());
  }
  @Test public void aPrintIsFoundInOnePlaceOrNone(){
   Random r=new Random(8);int[] up=new int[900],known=new int[900];for(int i=0;i<900;i++){up[i]=r.nextInt(1<<24);known[i]=0xFFFFFF;}
