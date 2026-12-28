@@ -1,8 +1,8 @@
 {
   "applicationId": "my.sonar.raya.direct.test",
-  "versionCode": 27,
-  "versionName": "0.8.9",
-  "bytes": 8948809,
-  "sha256": "c8e495fe49308026b40b5efb50d0dab93b5331860a78260d378ff158a0d65063",
-  "sourceCommit": "0d8820833172f305c40d7815a390a730511d99bb"
+  "versionCode": 28,
+  "versionName": "0.9.0",
+  "bytes": 8998023,
+  "sha256": "aa763affa712b17b162ef6d2bf8b403c436cc621c7e6f1332354256da87809df",
+  "sourceCommit": "f26309d8e22b7119526dd4655f53fc9b794461b0"
 }
