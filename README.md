@@ -2,7 +2,7 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.0 updates 0.8.9 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.1 updates 0.9.0 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
@@ -10,9 +10,14 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## 0.9.1 • Lyrics on by default
+
+- **No setup:** Lyrics in Ambient is on from the start, also after an update. Who turned it off keeps it off.
+- **Told once:** the first Ambient says that song titles go to lrclib.net. Settings → Lyrics in Ambient explains the rest and turns it off or on.
+
 ## 0.9.0 • Lyrics in Ambient mode
 
-- **Turn it on:** Settings → Lyrics in Ambient. It is off until you agree, because the app then sends the artist and title to lrclib.net.
+- **Where:** Settings → Lyrics in Ambient. In 0.9.0 it was off until turned on there. While on, the app sends the artist and title to lrclib.net.
 - **Four lines at a time:** on ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM a song that begins while you listen moves along by itself. The time is approximate.
 - **Tuned in halfway, or on Fly FM, Kool 101 and Suria FM:** all lines are shown. Tap the one being sung, or use up and OK on a remote, and it goes on from there. Tapping also corrects a time that is off.
 - **No lyrics:** many songs are not in the database. The app says so and Ambient stays as it was.
