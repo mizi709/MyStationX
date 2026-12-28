@@ -63,7 +63,7 @@ final class Prayer implements LocationListener{
    for(int j=i;j<i+width;j++){
     if(j>i)a.space(row,6);
     LinearLayout box=a.line(true);box.setBackground(a.shape(a.card,13));box.setGravity(17);
-    box.addView(a.txt(names[j],13,a.muted,false));values[j]=a.txt("–",16,a.white,true);if(Build.VERSION.SDK_INT>=26)values[j].setAutoSizeTextTypeUniformWithConfiguration(10,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);values[j].setGravity(17);box.addView(values[j],-1,a.dp(35));
+    TextView name=a.txt(names[j],13,a.muted,false);name.setGravity(17);box.addView(name,-1,-2);values[j]=a.txt("–",16,a.white,true);if(Build.VERSION.SDK_INT>=26)values[j].setAutoSizeTextTypeUniformWithConfiguration(10,17,1,android.util.TypedValue.COMPLEX_UNIT_SP);values[j].setGravity(17);box.addView(values[j],-1,a.dp(35));
     row.addView(box,a.weight(a.dp(78)));
    }
    a.body.addView(row,-1,-2);a.space(a.body,7);
