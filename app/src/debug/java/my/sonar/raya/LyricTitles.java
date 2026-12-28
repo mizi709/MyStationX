@@ -64,14 +64,28 @@ final class LyricTitles implements Player.Listener {
    Metadata.Entry e=m.get(i);
    if(e instanceof IcyInfo){
     String s=((IcyInfo)e).title;if(s==null)continue;
-    int k=s.indexOf(" - ");artist=k<0?"":s.substring(0,k);title=k<0?"":s.substring(k+3);
+    String[] pair=control(s)?null:Smart.song("",s);
+    // ICY is a complete update, including talk/ad metadata that must clear the old track.
+    artist=pair==null?"":pair[0];title=pair==null?"":pair[1];
    }else if(e instanceof TextInformationFrame){
     TextInformationFrame f=(TextInformationFrame)e;String s=f.values.isEmpty()?"":f.values.get(0);
     if(f.id.equals("TIT2"))title=s;else if(f.id.equals("TPE1"))artist=s;
    }
   }
-  if(title!=null||artist!=null)put(artist==null?"":artist.trim(),title==null?"":title.trim());
+  // Separate ID3 frames can arrive independently. The merged MediaMetadata event below
+  // is the same source used by the main UI; never erase its complete pair on a partial frame.
+  if(title==null||artist==null)return;
+  // Written the same way as the merged pair, or one song would count as two and the second as just begun.
+  String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);if(pair==null)put(artist.trim(),title.trim());else put(pair[0],pair[1]);
  }
+ @Override public void onMediaMetadataChanged(MediaMetadata m){
+  String artist=m.artist==null?"":m.artist.toString(),title=m.title==null?"":m.title.toString();
+  String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);
+  if(pair!=null)put(pair[0],pair[1]);
+  else if(!title.isEmpty()&&title.toLowerCase(Locale.ROOT).startsWith("adbreak"))put("","");
+  else if(artist.isEmpty()&&!title.isEmpty()&&!title.equals(now==null?"":now.title))put("","");
+ }
+ private static boolean control(String s){for(int i=0;i<s.length();i++)if(Character.isISOControl(s.charAt(i)))return true;return false;}
  void put(String artist,String title){
   if(now!=null&&now.artist.equals(artist)&&now.title.equals(title))return;
   now=new Title(artist,title,clock.heard(),now!=null);
@@ -91,7 +105,7 @@ final class LyricTitles implements Player.Listener {
   for(HlsMediaPlaylist.Segment s:((HlsManifest)manifest).mediaPlaylist.segments){
    long in=s.relativeStartTimeUs/1000-positionMs;if(in+s.durationUs/1000<=0)continue;
    Matcher m=NAMED.matcher(s.title),b=BY.matcher(s.title);
-   if(m.find()&&!same(m.group(1),t.title)||b.find()&&!same(b.group(1),t.artist))return Math.max(0,in);
+   if(m.find()&&!same(m.group(1),t.title)||b.find()&&!LyricMatch.artistKey(b.group(1)).equals(LyricMatch.artistKey(t.artist)))return Math.max(0,in);
   }
   return -1;
  }

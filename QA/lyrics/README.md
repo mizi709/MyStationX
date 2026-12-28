@@ -12,6 +12,8 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 4. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`LyricGate.SHOW`). Rivals count against each other with the root of the odds the singing gives: 100 to 1 counts as 10 to 1.
 5. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when they have the same lines with the same words, one for one, each within a second (`LyricWords`); only capitals and punctuation are passed over. Cues without words are left out of the comparison and never shown; instead no line stays bright for more than ten seconds, in every row alike. The lines before and after it stay on screen, dim, also in a pause. That place is the anchor. A fit that strays from it by more than half a second, or a second when it is of another row, or shows other words in even one line, takes the lyrics down.
 
+6. For someone who tuned in halfway: while the part heard would have sounded much the same elsewhere in the same lyrics (`LyricGate.TWIN`), as with a second verse in the rhythm of the first, that place is not believed, and it stays disbelieved for that song.
+
 They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
 
 While none are up, one line under the prayer time says why for 20 seconds: looking for lyrics, none for this song, could not be loaded, still being matched, or not matched after 150 seconds. Each song and station has its own 20 seconds. During talk, and once the playlist says that the next song may have begun, it says nothing. Then Ambient looks as it always does.
@@ -20,14 +22,37 @@ A look-up that is called off, for example by switching lyrics off, writes nothin
 
 The sound alone cannot tell apart two texts with the same rhythm. So if LRCLIB has both, the lines on which they differ are not shown, or none at all when they differ in more than a quarter. Rows outside the majority of step 2 have no say in this. If it has only the wrong one, it will be shown.
 
+## Songs heard before
+
+Stations play the same recordings again and again. When a song was heard from its first second to the next title, `LyricMemory` keeps a print of it (`LyricPrint`, after Dot's AnchorMatch: ten times a second, which of 24 bands get louder and which softer) and how likely singing was: 20 kB for four minutes, at most 200 files, on the device only, no sound and no lyrics. The next time two windows of ten seconds must be found at the same place, and what was heard before must agree with it. Then the singing of the whole song counts as heard, also when we tuned in halfway. All rules above still apply; the print never chooses words or says when a line comes. No reference recordings from elsewhere are used.
+
+Twice in a row ten seconds that differ from what is remembered for their place, and the song is not that recording after all. Half a song is never used: its second refrain would be taken for the first. With that allowed, lyrics were in the wrong place in 13 of 185 tries.
+
 ## How it was measured
 
-`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/debug`, `android.jar`, `org.json` and a stub of `Library.read`.
+`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricPrint`, `LyricMemory`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/debug`, `android.jar`, `org.json` and a stub of `Library.read`.
 
     java -cp OUT my.sonar.raya.Replay features FILE.pcm 44100 0 300 OUT.f
     java -cp OUT my.sonar.raya.Replay app/src/debug/assets/voice.bin < jobs.tsv
+    java -cp OUT my.sonar.raya.Replay again app/src/debug/assets/voice.bin EMPTY_FOLDER < pairs.tsv
 
 The true times come from speech recognition matched to the lyrics, not from people. Recordings, lyrics and speech recognition output are copyrighted or bulky and must never be committed.
+
+## Result of the present rules
+
+Recorded broadcasts replayed on a PC, 28 December 2026: 47 songs with usable lyrics and clear true times, from two sets that were both used while the rules were made. So these are not blind results.
+
+| | Lyrics shown | More than 1 s off | Median wait |
+|---|---|---|---|
+| First time, from the title | 24 of 42 songs | 0, worst 0.54 s | 107 and 117 s after the song began |
+| First time, tuned in at every 15 s of each song | 127 of 556 tries, 24 songs | 0 | 105 and 115 s after tuning in |
+| Heard before, tuned in halfway | 24 of 47 songs | 0, worst 0.52 s | 25 and 35 s after tuning in |
+| Heard before on another station | 4 of 4 pairs | 0, worst 0.27 s | 25 s |
+| Lyrics of another song on purpose, first time and again | 0 of 135 | | |
+
+"Heard before" is mostly the same broadcast made worse on purpose (other tone, compression, 48 kbit/s AAC), because few songs were recorded twice; only the four pairs are separate broadcasts. Without rule 6, three of the 556 tries were 73 s off, all in one song whose lyrics lack their last minute.
+
+The tables below are of earlier rules.
 
 ## Result on songs the model had not heard
 

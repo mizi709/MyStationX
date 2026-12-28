@@ -21,6 +21,8 @@ final class LyricMatch {
         String words=all.replaceAll("[^\\p{L}\\p{M}\\p{N}]+"," ").trim();
         return words.isEmpty()?all:words;
     }
+    /** Audited explicit alias; a name match is still not a recording/version match. */
+    static String artistKey(String s){String n=normalize(s);return n.equals("uk s")||n.equals("u k s")||n.equals("uks")?"ukays":n;}
     private static final Set<String> VERSIONS=new HashSet<>(Arrays.asList("live","concert","konsert","unplugged","acoustic","akustik",
         "remix","cover","reprise","karaoke","instrumental","demo","nightcore","slowed","sped"));
     /** What kind of version the title and album name together. Rows often say "live" in the album only. */
@@ -31,6 +33,6 @@ final class LyricMatch {
     static boolean same(String artist,String title,Summary x){
         String t=normalize(title);
         if(x.id<=0||x.instrumental||!x.synced||x.durationMs<30000||x.durationMs>MAX)return false;
-        return !t.isEmpty()&&!normalize(artist).isEmpty()&&t.equals(normalize(x.title))&&normalize(artist).equals(normalize(x.artist))&&version(title,"").equals(version(x.title,x.album));
+        return !t.isEmpty()&&!normalize(artist).isEmpty()&&t.equals(normalize(x.title))&&artistKey(artist).equals(artistKey(x.artist))&&version(title,"").equals(version(x.title,x.album));
     }
 }

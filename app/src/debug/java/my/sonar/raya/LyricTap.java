@@ -7,7 +7,7 @@ final class LyricTap extends ForwardingAudioSink {
  private final LyricEar ear;private ByteBuffer pending;
  LyricTap(AudioSink s,LyricEar e){super(s);ear=e;}
  @Override public void configure(Format f,int size,int[] map)throws ConfigurationException{
-  super.configure(f,size,map);pending=null;ear.configure(f.pcmEncoding==C.ENCODING_PCM_16BIT?f.sampleRate:0,f.channelCount);
+  super.configure(f,size,map);pending=null;ear.configure(f.sampleRate,f.channelCount,f.pcmEncoding==C.ENCODING_PCM_16BIT?2:f.pcmEncoding==C.ENCODING_PCM_FLOAT?4:0);
  }
  @Override public boolean handleBuffer(ByteBuffer data,long pts,int units)throws InitializationException,WriteException{
   if(pending!=data){pending=data;ear.sample(data,pts);}

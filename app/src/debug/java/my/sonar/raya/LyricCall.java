@@ -13,6 +13,7 @@ final class LyricCall {
  interface Allowed {boolean yes();}
  private final Allowed allowed;private final List<Socket> sockets=new ArrayList<>();private boolean off;
  volatile HttpURLConnection h;
+ volatile String detail="Connecting";
  LyricCall(Allowed a){allowed=a;}
  /** Asks, and gives the status code. The rest of the answer is in h. */
  int get(String url,int read)throws IOException{

@@ -15,7 +15,7 @@ final class LyricSource {
  static volatile long blocked;                    // on SystemClock.elapsedRealtime
  private static final long NONE=600000;          // ask again for a song without lyrics after ten minutes
  private static final Object ONE=new Object();
- private static final class Kept {final List<LyricLines> rows;final long at;Kept(List<LyricLines> r,long t){rows=r;at=t;}}
+ private static final class Kept {final List<LyricLines> rows;final long at;final String detail;Kept(List<LyricLines> r,long t,String d){rows=r;at=t;detail=d;}}
  private static final Map<String,Kept> cache=new LinkedHashMap<String,Kept>(){
   protected boolean removeEldestEntry(Map.Entry<String,Kept> e){return size()>12;}
  };
@@ -37,31 +37,47 @@ final class LyricSource {
  /** Not on the main thread. A few timings of the text most rows agree on. Empty when there are none; an exception when it is worth asking again. */
  static List<LyricLines> find(String artist,String title,LyricCall c)throws Exception{
   String a=first(artist),t=plain(title),key=artist+"|"+title;
-  synchronized(ONE){ // one request at a time, so nothing is asked twice
-   Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE))return k.rows;
-   if(SystemClock.elapsedRealtime()<blocked)throw new IOException("asked to wait");
-   try{
-    int code=c.get(base+"/api/search?track_name="+URLEncoder.encode(t,"UTF-8")+"&artist_name="+URLEncoder.encode(a,"UTF-8"),15000);HttpURLConnection h=c.h;
-    if(code==429||code==503)blocked=SystemClock.elapsedRealtime()+pause(h.getHeaderField("Retry-After"),h.getHeaderFieldDate("Retry-After",0),h.getHeaderFieldDate("Date",System.currentTimeMillis()));
-    String type=h.getContentType();
-    if(code!=200||type==null||!type.toLowerCase(Locale.ROOT).contains("json"))throw new IOException("HTTP "+code+" "+type);
-    List<LyricLines> out=read(new String(Library.read(h.getInputStream(),MAX),StandardCharsets.UTF_8),artist,t);
-    cache.put(key,new Kept(out,SystemClock.elapsedRealtime()));return out;
-   }finally{c.done();}
+  synchronized(ONE){
+   Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE)){c.detail="Cache · "+k.detail;return k.rows;}
+   if(SystemClock.elapsedRealtime()<blocked){c.detail="Rate limited";throw new IOException("asked to wait");}
+   Stats stats=new Stats();
+   List<LyricLines> out=query(a,t,artist,t,c,stats);
+   // Punctuation/typography in broadcast metadata can cause a zero-result search.
+   // Only retry the query, never relax exact artist/title or consensus validation.
+   String na=LyricMatch.artistKey(a),nt=LyricMatch.normalize(t);
+   if(out.isEmpty()&&stats.eligible==0&&stats.validResponse&&(!na.equals(a.toLowerCase(Locale.ROOT).trim())||!nt.equals(t.toLowerCase(Locale.ROOT).trim()))&&!na.isEmpty()&&!nt.isEmpty()){
+    c.check();stats=new Stats();out=query(na,nt,artist,t,c,stats);c.detail="Normalized · "+c.detail;
+   }
+   cache.put(key,new Kept(out,SystemClock.elapsedRealtime(),c.detail));return out;
   }
  }
+ private static List<LyricLines> query(String a,String t,String artist,String title,LyricCall c,Stats stats)throws Exception{
+  try{
+   int code=c.get(base+"/api/search?track_name="+URLEncoder.encode(t,"UTF-8")+"&artist_name="+URLEncoder.encode(a,"UTF-8"),15000);HttpURLConnection h=c.h;
+   c.detail="HTTP "+code;
+   if(code==429||code==503)blocked=SystemClock.elapsedRealtime()+pause(h.getHeaderField("Retry-After"),h.getHeaderFieldDate("Retry-After",0),h.getHeaderFieldDate("Date",System.currentTimeMillis()));
+   String type=h.getContentType();
+   if(code!=200||type==null||!type.toLowerCase(Locale.ROOT).contains("json"))throw new IOException("HTTP "+code+" "+type);
+   List<LyricLines> out=read(new String(Library.read(h.getInputStream(),MAX),StandardCharsets.UTF_8),artist,title,stats);
+   c.detail="API "+stats.raw+" · matched "+stats.eligible+" · majority "+stats.majority+" · usable "+out.size()+(stats.reason.isEmpty()?"":" · "+stats.reason);
+   return out;
+  }finally{c.done();}
+ }
+ static final class Stats {int raw,eligible,majority;boolean validResponse;String reason="";}
  /** Milliseconds to stay away: never less than asked, and up to 30% more so that devices do not all come back at once. */
  static long pause(String after,long until,long now){
   long ms=60000;
   if(after!=null&&after.trim().matches("\\d{1,9}"))ms=Long.parseLong(after.trim())*1000;else if(until>now)ms=until-now;
   return (long)(Math.max(1000,ms)*(1+.3*Math.random()));
  }
- static List<LyricLines> read(String json,String artist,String title)throws JSONException{
+ static List<LyricLines> read(String json,String artist,String title)throws JSONException{return read(json,artist,title,new Stats());}
+ static List<LyricLines> read(String json,String artist,String title,Stats stats)throws JSONException{
   List<LyricLines> out=new ArrayList<>();Set<Long> ids=new HashSet<>();JSONArray rows=new JSONArray(json);
   int left=LETTERS;
-  if(rows.length()>ROWS)return out;               // LRCLIB gives 20. Never a part of an answer
+  stats.raw=rows.length();
+  if(rows.length()>ROWS){stats.reason="row limit";return out;}               // LRCLIB gives 20. Never a part of an answer
   for(int i=0;i<rows.length();i++){               // an answer that names a row twice contradicts itself, or may
-   JSONObject x=rows.optJSONObject(i);long id=x==null?0:x.optLong("id");if(id>0&&!ids.add(id))return out;
+   JSONObject x=rows.optJSONObject(i);long id=x==null?0:x.optLong("id");if(id>0&&!ids.add(id)){stats.reason="duplicate ID";return out;}
   }
   for(int i=0;i<rows.length();i++){
    JSONObject x=rows.optJSONObject(i);if(x==null||x.optBoolean("instrumental")||x.isNull("syncedLyrics"))continue;
@@ -69,9 +85,15 @@ final class LyricSource {
    if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)continue;
    LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
    if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName")))continue;
-   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0)return new ArrayList<>();out.add(l);}}catch(IllegalArgumentException unusable){}
+   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return new ArrayList<>();}out.add(l);}}catch(IllegalArgumentException unusable){}
   }
-  return agreed(out);
+  stats.validResponse=true;stats.eligible=out.size();
+  List<LyricLines> majority=most(out);stats.majority=majority.size();
+  List<LyricLines> result=LyricWords.settle(majority);
+  if(out.isEmpty())stats.reason="no eligible rows";
+  else if(majority.isEmpty())stats.reason="majority rejected";
+  else if(result.isEmpty())stats.reason="text disagreement";
+  return result;
  }
  /**
   * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of

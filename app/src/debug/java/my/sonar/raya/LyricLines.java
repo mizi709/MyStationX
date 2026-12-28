@@ -24,6 +24,8 @@ final class LyricLines {
         this.times = times; this.lines = lines; this.doubt = doubt;
     }
     LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
+    /** For rows settled together: when each line comes that all of them have, and whether this row may show it. */
+    long[] places; BitSet showing;
     /** What may be on screen for this cue. */
     String shown(int i) {return doubt.get(i) ? "" : lines[i];}
     public static LyricLines parse(String lrc) {

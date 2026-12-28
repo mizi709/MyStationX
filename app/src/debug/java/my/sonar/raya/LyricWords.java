@@ -38,8 +38,15 @@ final class LyricWords {
  }
  /** When the last line begins; before everything when there is none. */
  long last(){return time.length==0?Long.MIN_VALUE/2:time[time.length-1];}
- /** Whether two rows, each with its own start, show the same lines, every one within a second. */
+ /**
+  * Whether two rows, each with its own start, do not contradict each other: every line that either may show, the other has
+  * within a second. Rows settled together have the same words there; which of them are hidden for their time may differ.
+  */
  static boolean agree(LyricLines a,long startA,LyricLines b,long startB){
+  if(a.places!=null&&b.places!=null&&a.places.length==b.places.length){
+   int n=0;for(int k=0;k<a.places.length;k++)if(a.showing.get(k)||b.showing.get(k)){n++;if(Math.abs(startA+a.places[k]-startB-b.places[k])>1000)return false;}
+   return n>0;
+  }
   LyricWords x=of(a),y=of(b);if(x.lines.length==0||!Arrays.equals(x.lines,y.lines))return false;
   for(int i=0;i<x.time.length;i++)if(Math.abs(startA+x.time[i]-startB-y.time[i])>1000)return false;
   return true;
@@ -78,10 +85,10 @@ final class LyricWords {
   int[][] cue=new int[rows.size()][all.length];long[] apart=spread(rows,all,cue);
   List<LyricLines> out=new ArrayList<>();
   for(int r=0;r<cue.length;r++){
-   LyricWords w=of(rows.get(r));BitSet doubt=new BitSet();for(int c:w.cue)doubt.set(c);
-   for(int k=0;k<all.length;k++)if(apart[k]<=APART&&place[k]<=PLACE)doubt.clear(cue[r][k]);
+   LyricWords w=of(rows.get(r));BitSet doubt=new BitSet(),show=new BitSet();for(int c:w.cue)doubt.set(c);
+   for(int k=0;k<all.length;k++)if(apart[k]<=APART&&place[k]<=PLACE){doubt.clear(cue[r][k]);show.set(k);}
    if(doubt.cardinality()*4>w.cue.length)return null;
-   out.add(doubt.isEmpty()?rows.get(r):rows.get(r).doubting(doubt));
+   LyricLines l=rows.get(r).doubting(doubt);l.showing=show;l.places=new long[all.length];for(int k=0;k<all.length;k++)l.places[k]=l.time(cue[r][k]);out.add(l);
   }
   return out;
  }

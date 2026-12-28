@@ -15,7 +15,12 @@ final class LyricTracker {
   final double match;
   /** What counts: sure of the place, and only when the lyrics fit the singing at all. */
   double sure(){return match>=MATCH?sure:0;}
-  Fit(int l,long s,double p,double m){lyrics=l;start=s;sure=p;match=m;}
+  /**
+   * How alike what we heard should have sounded elsewhere in the same lyrics, 0 to 1: a second verse often has the rhythm of
+   * the first. Below 0 when the place is known from more than the singing.
+   */
+  final double twin;
+  Fit(int l,long s,double p,double m,double t){lyrics=l;start=s;sure=p;match=m;twin=t;}
  }
  /** Where the song may have begun, in presentation milliseconds: most likely between a and b, give or take spread; possibly from lo to hi. */
  static final class Range {
@@ -79,15 +84,25 @@ final class LyricTracker {
   for(int v=0;v<q.length;v++){for(int i=0;i<steps;i++)all[v]+=q[v][i]=Math.exp(q[v][i]-top);if(all[v]>all[bv])bv=v;}
   double best=-1,near=0;for(int s=-5;s<steps;s++){if(s+5<steps)near+=q[bv][s+5];if(s-6>=0)near-=q[bv][s-6];if(s>=0&&near>best){best=near;bs=s;}}
   double w=0,c=0;for(int s=Math.max(0,bs-5);s<=Math.min(steps-1,bs+5);s++){w+=q[bv][s];c+=q[bv][s]*s;}
-  long start=r.lo+Math.round(c/w*STEP);double rest=all[bv];
-  // Lyrics that would show something else count against these; the same words at the same time do not. The rhythm of a line
-  // or two is little to choose between texts by, so odds of 100 to 1 for the singing count as 10 to 1.
-  for(int v=0;v<q.length;v++)if(v!=bv&&all[v]>1e-6*all[bv]){
+  long start=r.lo+Math.round(c/w*STEP);double with=0,against=0;
+  // Rows that agree with the best one speak for it, those that would show something at another time against it. Rhythm is
+  // little to choose by, so odds of 100 to 1 for the singing count as 10 to 1.
+  for(int v=0;v<q.length;v++){
    int k=0;for(int s=0;s<steps;s++)if(q[v][s]>q[v][k])k=s;
-   if(!LyricWords.agree(lines.get(bv),start,lines.get(v),r.lo+k*(long)STEP))rest+=Math.sqrt(all[v]*all[bv]);
+   if(v==bv||LyricWords.agree(lines.get(bv),start,lines.get(v),r.lo+k*(long)STEP))with+=all[v];else against+=all[v];
   }
   float[] m=songs.get(bv);int o=(int)Math.round((at-start)/(double)STEP);double em=0,ee=1e-9,mm=1e-9;
   for(int i=Math.max(0,-o),z=Math.min(n,m.length-o);i<z;i++){em+=e[i]*m[o+i];ee+=e[i]*e[i];mm+=m[o+i]*m[o+i];}
-  return new Fit(bv,start,best/rest,em/Math.sqrt(ee*mm));
+  // Only for someone who tuned in halfway: with a title or a recognised recording the place is known well enough.
+  double twin=-1;
+  if(r.spread<=0){
+   twin=0;
+   for(int s=0;s<steps;s++)if(Math.abs(s-bs)>20){
+    int p=o+bs-s;double ab=0,bb=1e-9;
+    for(int i=Math.max(0,-p),z=Math.min(n,m.length-p);i<z;i++){float y=m[p+i];bb+=y*y;if(o+i>=0&&o+i<m.length)ab+=y*m[o+i];}
+    twin=Math.max(twin,ab/Math.sqrt(mm*bb));
+   }
+  }
+  return new Fit(bv,start,best/all[bv]*with/(with+Math.sqrt(with*against)),em/Math.sqrt(ee*mm),twin);
  }
 }

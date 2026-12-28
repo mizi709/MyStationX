@@ -19,10 +19,10 @@ final class LyricCue {
  }
  /** Milliseconds since the cue; 0 when the log has no such song still on, or has it at two times. */
  static long read(String xml,String artist,String title,long now){
-  long found=0;String a=LyricMatch.normalize(artist),t=LyricMatch.normalize(title);
+  long found=0;String a=LyricMatch.artistKey(artist),t=LyricMatch.normalize(title);
   for(String x:xml.split("<nowplaying-info ")){
    Map<String,String> f=new HashMap<>();Matcher m=FIELD.matcher(x);while(m.find())f.put(m.group(1),m.group(2).trim());
-   if(!x.contains("type=\"track\"")||t.isEmpty()||!t.equals(LyricMatch.normalize(f.get("cue_title")))||!a.equals(LyricMatch.normalize(f.get("track_artist_name"))))continue;
+   if(!x.contains("type=\"track\"")||t.isEmpty()||!t.equals(LyricMatch.normalize(f.get("cue_title")))||!a.equals(LyricMatch.artistKey(f.get("track_artist_name"))))continue;
    long at,length;
    try{at=now-Long.parseLong(f.get("cue_time_start"));length=Math.round(1000*Double.parseDouble(f.get("cue_time_duration")));}catch(RuntimeException e){continue;}
    if(length<30000||length>1200000||at<-30000||at>length+30000)continue;
