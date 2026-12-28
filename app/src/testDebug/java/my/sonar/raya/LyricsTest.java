@@ -227,10 +227,10 @@ public class LyricsTest{
   assertNull(LyricTitles.timing(null));
   // The second address the app falls back to is the same station.
   assertNotNull(LyricTitles.timing("https://stream.rcs.revma.com/gs7xxfmbv4uvv"));assertEquals("SURIA_FM",LyricTitles.timing("https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac").triton);
-  for(String u:new String[]{"","https://stream.rcs.revma.com/other/hls.m3u8","https://stream.rcs.revma.com.evil.example/gs7xxfmbv4uvv","https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMX.mp3"})assertNull(u,LyricTitles.timing(u));
-  // Exactly the eleven stations the owner chose, by the addresses in the app's own list.
+  for(String u:new String[]{"","https://stream.rcs.revma.com/7ww2a4tbv4uvv/hls.m3u8","https://stream.rcs.revma.com/other/hls.m3u8","https://stream.rcs.revma.com.evil.example/gs7xxfmbv4uvv","https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMX.mp3"})assertNull(u,LyricTitles.timing(u));
+  // Exactly the ten stations the owner chose, by the addresses in the app's own list.
   Set<String> on=new TreeSet<>();for(Library.Item x:Library.seed(RuntimeEnvironment.getApplication()))if(x.k==0&&LyricTitles.timing(x.u)!=null)on.add(x.t);
-  assertEquals(new TreeSet<>(Arrays.asList("Suria FM","SINAR","ERA","Hot FM","Kool 101","GEGAR","ZAYAN","MIX","HITZ","LITE","Fly FM")),on);
+  assertEquals(new TreeSet<>(Arrays.asList("Suria FM","SINAR","ERA","Hot FM","Kool 101","GEGAR","MIX","HITZ","LITE","Fly FM")),on);
   LyricTitles.Title t=new LyricTitles.Title("a","b",500000,true);LyricTracker.Range r=Lyrics.range(t,era,Long.MIN_VALUE,200000);
   assertTrue(r.a<500000&&r.b>=500000&&r.lo<r.a&&r.hi>r.b);
   r=Lyrics.range(new LyricTitles.Title("a","b",500000,false),era,Long.MIN_VALUE,200000);assertEquals(300000,r.lo);
@@ -389,7 +389,7 @@ public class LyricsTest{
   Audio a=Robolectric.buildService(Audio.class).create().get();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url));a.stream=url;a.desired=true;return a;
  }
  static Lyrics.Screen blind(){return new Lyrics.Screen(){public void lyrics(LyricLines l){}public void line(int i){}public void state(String s){}};}
- @Test @Config(sdk={21,23,35}) public void listensOnlyToTheElevenAndStopsWithTheService()throws Exception{
+ @Test @Config(sdk={21,23,35}) public void listensOnlyToTheTenAndStopsWithTheService()throws Exception{
   RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
   Audio a=radio("Lain","https://stream.example/lain");Lyrics l=new Lyrics(a,blind());l.open();assertNull(a.trial.ear.out);
   a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.trial.ear.out);

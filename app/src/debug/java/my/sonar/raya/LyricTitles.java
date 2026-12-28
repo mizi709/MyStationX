@@ -29,7 +29,7 @@ final class LyricTitles implements Player.Listener {
   Timing(long e,long l,double s,String t){early=e;late=l;spread=s;triton=t;}
  }
  private static final Pattern STATION=Pattern.compile("https://(?:stream\\.rcs\\.revma\\.com/([a-z0-9]+)(/hls\\.m3u8)?|playerservices\\.streamtheworld\\.com/api/livestream-redirect/SURIA_FM(?:AAC)?\\.\\w+)");
- /** Null for a station without lyrics. The owner chose these eleven, and only they have been measured. */
+ /** Null for a station without lyrics. The owner chose these ten, and only they have been measured. */
  static Timing timing(String url){
   Matcher m=STATION.matcher(url==null?"":url);
   if(!m.matches())return null;
@@ -39,7 +39,6 @@ final class LyricTitles implements Player.Listener {
    case "gs7xxfmbv4uvv": // ERA
    case "azatk0tbv4uvv": // SINAR
    case "5k0z5ssbv4uvv": // GEGAR
-   case "7ww2a4tbv4uvv": // ZAYAN
    case "v5pq3htbv4uvv": // MIX
    case "488kt4sbv4uvv": // HITZ
    case "bn4ex8sbv4uvv":early=0;late=0;break; // LITE
