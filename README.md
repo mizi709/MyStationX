@@ -16,7 +16,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Four lines at a time:** on ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM a song that begins while you listen moves along by itself. The time is approximate.
 - **Tuned in halfway, or on Fly FM, Kool 101 and Suria FM:** all lines are shown. Tap the one being sung, or use up and OK on a remote, and it goes on from there. Tapping also corrects a time that is off.
 - **No lyrics:** many songs are not in the database. The app says so and Ambient stays as it was.
-- **Privacy:** no microphone, and no sound leaves the device. Notes about songs heard, 4 MB at most and without sound or lyrics, stay on the device and go when you turn this off.
+- **Privacy:** no microphone, and no sound leaves the device. Notes about songs heard, 4 MB at most, without sound or lyrics, stay on the device and go when you turn this off.
 - **Limits:** see [QA/lyrics](QA/lyrics/README.md). Lyrics belong to their owners.
 
 ## 0.8.9 • Syuruk in the widget

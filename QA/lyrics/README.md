@@ -25,7 +25,7 @@ Which words may be shown is decided by steps 1 to 3 below in every case. With th
 
 6. For someone who tuned in halfway: while the part heard would have sounded much the same elsewhere in the same lyrics (`LyricGate.TWIN`), as with a second verse in the rhythm of the first, that place is not believed, and it stays disbelieved for that song.
 
-The lyrics go away when the title changes, when the downloaded HLS playlist says that the next song may have begun, and fifteen seconds after their last line. After a break in the sound their place is unknown again. While there are none, one line says why for 20 seconds: looking for lyrics, none for this song, or could not be loaded. Then Ambient looks as it always does.
+The lyrics go away when the title changes, when the downloaded HLS playlist says that the next song may have begun, and fifteen seconds after their last line. A station may stop sending titles; then they go when the song must be over by the clock, ten minutes at most, in every case. After a break in the sound their place is unknown again. While there are none, one line says why for 20 seconds: looking for lyrics, none for this song, or could not be loaded. Then Ambient looks as it always does.
 
 A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
@@ -33,7 +33,7 @@ The sound alone cannot tell apart two texts with the same rhythm. So if LRCLIB h
 
 ## Songs heard before
 
-Stations play the same recordings again and again. When a song was heard from its first second to the next title, `LyricMemory` keeps a print of it (`LyricPrint`, after Dot's AnchorMatch: ten times a second, which of 24 bands get louder and which softer) and how likely singing was: 20 kB for four minutes, at most 200 files, on the device only, no sound and no lyrics. The next time two windows of ten seconds must be found at the same place, and what was heard before must agree with it. Then the singing of the whole song counts as heard, also when we tuned in halfway. All rules above still apply; the print never chooses words or says when a line comes. No reference recordings from elsewhere are used.
+Stations play the same recordings again and again. When a song was heard from its first second to the next title, `LyricMemory` keeps a print of it (`LyricPrint`, after Dot's AnchorMatch: ten times a second, which of 24 bands get louder and which softer) and how likely singing was: 20 kB for four minutes, at most 200 files and 4 MB, on the device only and gone when lyrics are turned off, no sound and no lyrics. The next time two windows of ten seconds must be found at the same place, and what was heard before must agree with it. Then the singing of the whole song counts as heard, also when we tuned in halfway. All rules above still apply; the print never chooses words or says when a line comes. No reference recordings from elsewhere are used.
 
 Twice in a row ten seconds that differ from what is remembered for their place, and the song is not that recording after all. Half a song is never used: its second refrain would be taken for the first. With that allowed, lyrics were in the wrong place in 13 of 185 tries.
 

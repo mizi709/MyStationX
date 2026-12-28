@@ -14,7 +14,10 @@ final class LyricTitles implements Player.Listener {
   long at;
   /** False for the first title after tuning in: that song was already on. */
   final boolean began;
-  Title(String a,String t,long at,boolean b){artist=a;title=t;this.at=at;began=b;}
+  /** When this title was first seen, by the device's own clock. */
+  final long seen;
+  Title(String a,String t,long at,boolean b){this(a,t,at,b,android.os.SystemClock.elapsedRealtime());}
+  Title(String a,String t,long at,boolean b,long s){artist=a;title=t;this.at=at;began=b;seen=s;}
   /** Adverts, talk and jingles mostly come without an artist or a title. */
   boolean song(){return usable(artist)&&usable(title);}
   private static boolean usable(String s){
@@ -55,7 +58,7 @@ final class LyricTitles implements Player.Listener {
  LyricTitles(Clock c){clock=c;}
  void clear(){now=null;}
  /** The same song, but its place in the sound must be found again. */
- void restart(){if(now!=null)now=new Title(now.artist,now.title,Long.MIN_VALUE,false);}
+ void restart(){if(now!=null)now=new Title(now.artist,now.title,Long.MIN_VALUE,false,now.seen);}
  @Override public void onMediaItemTransition(MediaItem item,int why){clear();}
  @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_IDLE)clear();}
  @Override public void onMetadata(Metadata m){

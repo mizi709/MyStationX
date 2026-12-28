@@ -33,7 +33,7 @@ final class Lyrics {
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
  private LyricGate gate=new LyricGate();
- private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over; // the next song may have begun
+ private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over,stale; // the next song may have begun; the title is too old
  private int answer;private volatile long cost;
  static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
 
@@ -90,12 +90,13 @@ final class Lyrics {
   LyricTitles.Title t=g==null?null:titles.current();
   if(t!=song){
    if(call!=null)call.cancel();call=null;
-   long end=broke||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
+   long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
    song=t;found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
-   if(t!=null&&t.song())ask(t,g.triton,0);
+   if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
-  over=g!=null&&edge.over(LyricTitles.change(a.p.getCurrentManifest(),a.p.getCurrentPosition(),song),g.late,SystemClock.elapsedRealtime());
+  stale=song!=null&&stale(song,found);
+  over=g!=null&&edge.over(LyricTitles.change(a.p.getCurrentManifest(),a.p.getCurrentPosition(),song),g.late,SystemClock.elapsedRealtime())||stale;
   LyricLines l=null;int how=LyricSheet.FREE;long from=0;
   if(at==Long.MIN_VALUE||g==null||over||ear.broken)doubt();
   if(g!=null&&!over&&song!=null&&!found.isEmpty()){
@@ -114,6 +115,14 @@ final class Lyrics {
   }
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
+ }
+ /**
+  * A title that stays on after the song must have ended: the station stopped sending titles, so nobody knows what is on. The
+  * time runs from when the title came, also through pauses, breaks and closing Ambient.
+  */
+ static boolean stale(LyricTitles.Title t,List<LyricLines> found){
+  long last=0;for(LyricLines l:found)last=Math.max(last,LyricWords.of(l).last());
+  return SystemClock.elapsedRealtime()-t.seen>(found.isEmpty()?LONGEST:Math.min(LONGEST,last+END+30000));
  }
  /** Whether the title came with the start of the song, give or take five seconds. Not so on Fly FM, Kool 101 and Suria FM. */
  static boolean known(LyricTitles.Title t,LyricTitles.Timing g){return t.began&&g.late-g.early<=10000;}
@@ -199,6 +208,6 @@ final class Lyrics {
   screen.state(now-saidAt<SAY?s:"");
  }
  /** Milliseconds: a message stays up; a finger comes after the ear; lyrics stay after their last line. */
- static final int SAY=20000,LATER=800,END=15000;
+ static final int SAY=20000,LATER=800,END=15000,LONGEST=600000;
  private String said="",saidOf="";private long saidAt;
 }

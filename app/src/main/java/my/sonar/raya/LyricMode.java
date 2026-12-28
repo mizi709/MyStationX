@@ -21,7 +21,7 @@ final class LyricMode {
   Page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){
    this.a=a;this.content=content;this.info=info;this.landscape=landscape;this.low=low;cover=a.art.getLayoutParams().width;
    lyrics=new LyricSheet(a.a,landscape?(low?17:30):22,a.a.dp(low?6:10),a.automatic?null:(l,i)->{Lyrics f=follow;if(f!=null)f.pick(l,i);if(!a.toggle.isInTouchMode())a.toggle.requestFocus();});lyrics.setVisibility(View.GONE);
-   test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
+   test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setSingleLine(false);test.setMaxLines(2);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
    info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
   void start(){

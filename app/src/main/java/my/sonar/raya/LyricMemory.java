@@ -11,7 +11,7 @@ import java.util.*;
  * Kept are prints and how likely singing was, 20 kB for a song; no sound and no lyrics. Worker thread only.
  */
 final class LyricMemory {
- private static final int MAGIC=0x4C4D3031,KINDS=3,FILES=200,LONGEST=LyricVoice.RATE*480,SHORTEST=LyricVoice.RATE*100,STEP=50,STRIDE=LyricPrint.WINDOW*LyricPrint.ROWS;
+ private static final int MAGIC=0x4C4D3031,KINDS=3,FILES=200,BYTES=4000000,LONGEST=LyricVoice.RATE*480,SHORTEST=LyricVoice.RATE*100,STEP=50,STRIDE=LyricPrint.WINDOW*LyricPrint.ROWS;
  /** Below this, ten seconds are not the ones remembered for that place; twice in a row, and it is another version after all. */
  private static final double OTHER=.6;private static final int MISSES=2;
  static final class Song {
@@ -22,9 +22,11 @@ final class LyricMemory {
  final File dir;private String key;private final List<Song> songs=new ArrayList<>();
  private Song on;private long zero;               // the song recognised, and when its first row was or will be heard
  private Song maybe;private long maybeZero,next=Long.MIN_VALUE;private int misses;
- LyricMemory(File d){dir=d;}
+ LyricMemory(File d){dir=d;synchronized(LyricMemory.class){since=erased;}}
  static String key(String artist,String title){return LyricMatch.artistKey(LyricSource.first(artist))+"\n"+LyricMatch.normalize(LyricSource.plain(title));}
- static void erase(File dir){File[] all=dir.listFiles();if(all!=null)for(File f:all)f.delete();dir.delete();}
+ /** Raised by every erase. A memory from before it may still have songs waiting to be written, and writes none of them. */
+ private static int erased;private final int since;
+ static synchronized void erase(File dir){erased++;File[] all=dir.listFiles();if(all!=null)for(File f:all)f.delete();dir.delete();}
  boolean known(){return on!=null;}
  int kinds(){return songs.size();}
  LyricTracker.Range began(){return on==null?null:shift(on.began,zero);}
@@ -82,7 +84,7 @@ final class LyricMemory {
    Song s=new Song();s.print=LyricPrint.of(v,from,to);s.voice=v.sung(from,from+s.print.size()*LyricPrint.ROWS);s.began=shift(began,-v.time(from)/1000);
    if(songs.size()<KINDS){s.file=file(key,songs.size());songs.add(s);}
    else{Song old=songs.get(0);for(Song x:songs)if(x.file.lastModified()<old.file.lastModified())old=x;s.file=old.file;songs.set(songs.indexOf(old),s);}
-   write(s);tidy();
+   synchronized(LyricMemory.class){if(since!=erased)return;write(s);tidy();}
   }catch(IOException|RuntimeException full){}
  }
  private File file(String k,int i){
@@ -110,8 +112,8 @@ final class LyricMemory {
   }
  }
  private void tidy(){
-  File[] all=dir.listFiles();if(all==null||all.length<=FILES)return;
+  File[] all=dir.listFiles();if(all==null)return;long size=0;for(File f:all)size+=f.length();if(all.length<=FILES&&size<=BYTES)return;
   final Map<File,Long> age=new HashMap<>();for(File f:all)age.put(f,f.lastModified());
-  Arrays.sort(all,(x,y)->Long.compare(age.get(x),age.get(y)));for(int i=0;i<all.length-FILES;i++)all[i].delete();
+  Arrays.sort(all,(x,y)->Long.compare(age.get(x),age.get(y)));for(int i=0;i<all.length&&(all.length-i>FILES||size>BYTES);i++){size-=all[i].length();all[i].delete();}
  }
 }
