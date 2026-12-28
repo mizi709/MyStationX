@@ -13,6 +13,7 @@ final class Ambient extends Dialog {
  final RadioWave spectrum;
  final ImageView art;
  final TextView station,track,time,next,toggle;
+ final LyricMode.Page lyricMode;
  final HandlerClock clock=new HandlerClock();
  Bitmap previous;
  long minute=-1;
@@ -49,6 +50,7 @@ final class Ambient extends Dialog {
   info.addView(spectrum,a.dp(132),a.dp(h<390?38:64));
   info.addView(next,-1,-2);
   content.addView(info,landscape?a.weight(-2):a.lp(-1,-2));
+  lyricMode=LyricMode.page(this,content,info,landscape,h<390);
   panel.addView(content,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout buttons=a.line(false);buttons.setGravity(Gravity.CENTER);
   toggle=a.chip("",true,()->{Audio s=Audio.live;if(s!=null&&s.item!=null)s.toggle();});
@@ -88,9 +90,9 @@ final class Ambient extends Dialog {
   a.resetIdle();a.ambient=new Ambient(a,auto);a.ambient.show();
  }
  protected void onStart(){
-  super.onStart();getWindow().setLayout(-1,-1);running=true;if(!automatic)toggle.requestFocus();clock.run();
+  super.onStart();getWindow().setLayout(-1,-1);running=true;if(!automatic)toggle.requestFocus();clock.run();if(running)lyricMode.start();
  }
- protected void onStop(){running=false;a.meterClock.removeCallbacks(clock);art.setImageDrawable(null);previous=null;super.onStop();}
+ protected void onStop(){running=false;lyricMode.stop();a.meterClock.removeCallbacks(clock);art.setImageDrawable(null);previous=null;super.onStop();}
  void update(){
   Audio s=Audio.live;
   if(!running)return;

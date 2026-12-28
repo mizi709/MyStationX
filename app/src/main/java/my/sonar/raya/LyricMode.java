@@ -1,0 +1,68 @@
+package my.sonar.raya;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.util.TypedValue;
+import android.view.*;
+import android.widget.*;
+import androidx.media3.exoplayer.audio.AudioSink;
+/** Lyrics in Ambient mode: where they meet the player, the Ambient screen and Settings. Off until the listener turns them on. */
+final class LyricMode {
+ final LyricEar ear=new LyricEar();
+ LyricTitles titles;
+ static AudioSink sink(Context c,AudioSink s){return c instanceof Audio?new LyricTap(s,((Audio)c).lyricMode.ear):s;}
+ void start(Audio a){titles=new LyricTitles(ear::heard);a.p.addListener(titles);}
+ private static String t(String en,String bm){return Library.ms?bm:en;}
+ static boolean on(Context c){return c.getSharedPreferences("sona",0).getBoolean("lyrics",false);}
+
+ static Page page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){return new Page(a,content,info,landscape,low);}
+ static final class Page implements Lyrics.Screen {
+  final Ambient a;final LinearLayout content,info;final boolean landscape,low;final int cover;
+  final LyricSheet lyrics;final TextView test;private String said="";private int how=-1;Lyrics follow;
+  Page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){
+   this.a=a;this.content=content;this.info=info;this.landscape=landscape;this.low=low;cover=a.art.getLayoutParams().width;
+   lyrics=new LyricSheet(a.a,landscape?(low?17:30):22,a.a.dp(low?6:10),a.automatic?null:(l,i)->{Lyrics f=follow;if(f!=null)f.pick(l,i);if(!a.toggle.isInTouchMode())a.toggle.requestFocus();});lyrics.setVisibility(View.GONE);
+   test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setSingleLine(false);test.setMaxLines(2);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
+   info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
+  }
+  void start(){
+   Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
+   lyrics.back=a.toggle;follow=new Lyrics(s,this);follow.open();
+  }
+  void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
+  public void lyrics(LyricLines l){
+   boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
+   lyrics.lines(l);how=-1;if(change)room(l!=null);label();
+  }
+  public void line(int i){lyrics.at(i,how);}
+  public void place(int h){if(h==how)return;how=h;if(h==LyricSheet.FREE)lyrics.at(-1,h);label();}
+  public void state(String s){said=s;label();}
+  /** One line above the lyrics says how sure their time is, and what to do about it. */
+  private void label(){
+   String s=lyrics.lines==null?said:how==LyricSheet.ABOUT?(a.automatic?t("Lyrics • approximate time","Lirik • masa anggaran"):a.a.tv?t("Approximate • ▲ and OK on the right line","Anggaran • ▲ dan OK pada baris yang betul"):t("Approximate • tap the right line to correct","Anggaran • tekan baris yang betul jika lari"))
+    :how==LyricSheet.FREE?(a.automatic?t("Full lyrics","Lirik penuh"):a.a.tv?t("▲ and OK on the line being sung","▲ dan OK pada baris yang sedang dinyanyikan"):t("Tap the line being sung","Tekan baris yang sedang dinyanyikan")):"";
+   if(s.contentEquals(test.getText()))return;test.setText(s);test.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);
+  }
+  /** Lyrics take the place of the spectrum and the prayer line; in portrait the cover makes room too. */
+  void room(boolean on){
+   for(View v:new View[]{a.spectrum,a.next})v.setVisibility(on?View.GONE:View.VISIBLE);
+   lyrics.setVisibility(on?View.VISIBLE:View.GONE);
+   LinearLayout.LayoutParams box=(LinearLayout.LayoutParams)info.getLayoutParams();
+   if(landscape)box.height=on?-1:-2;
+   else{box.height=on?0:-2;box.weight=on?1:0;ViewGroup.LayoutParams p=a.art.getLayoutParams();p.width=p.height=on?cover/2:cover;}
+   content.requestLayout();
+  }
+ }
+
+ static void options(Options o){
+  boolean on=on(o.a);
+  o.a.body.addView(o.a.chip(t("Lyrics in Ambient","Lirik dalam Ambien")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")),on,()->toggle(o)),-1,o.a.dp(45));o.a.space(o.a.body,8);
+ }
+ static java.io.File folder(Context c){return new java.io.File(c.getNoBackupFilesDir(),"songs");}
+ static void toggle(Options o){
+  if(on(o.a)){o.p.edit().putBoolean("lyrics",false).apply();LyricMemory.erase(folder(o.a));o.a.render();return;}
+  new AlertDialog.Builder(o.a).setTitle(t("Lyrics in Ambient","Lirik dalam Ambien"))
+   .setMessage(t("On 10 stations: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 and Suria FM. While Ambient is open the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear four lines at a time and their timing is approximate; tap a line to correct it. Many songs have none. To be more exact the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics, and turning this off deletes them.",
+    "Pada 10 stesen: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 dan Suria FM. Semasa Ambien dibuka, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik dipaparkan empat baris pada satu masa dan masanya anggaran; tekan baris yang betul untuk membetulkannya. Banyak lagu tiada lirik. Supaya lebih tepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik, dan dipadam apabila fungsi ini dimatikan."))
+   .setPositiveButton(t("Turn on","Aktifkan"),(d,n)->{o.p.edit().putBoolean("lyrics",true).apply();if(o.a.tab==3)o.a.render();}).setNegativeButton(t("Cancel","Batal"),null).show();
+ }
+}

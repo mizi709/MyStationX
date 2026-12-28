@@ -1,0 +1,213 @@
+package my.sonar.raya;
+import android.os.*;
+import java.util.*;
+import java.util.concurrent.*;
+/**
+ * Lyrics with the radio, for Ambient mode only. They are up as soon as they are found, four lines at a time. The title says
+ * which song and roughly when it began, or the listener points at the line that is sung; how well the lyric lines fit the
+ * singing may later say exactly when. Not knowing the time, it shows all lines and lets the listener scroll.
+ * It listens to the audio on its way to the speaker, never the microphone, and leaves the player alone.
+ */
+final class Lyrics {
+ interface Screen {void lyrics(LyricLines l);void line(int i);void state(String s);/** How well the time of the line is known, see LyricSheet. */default void place(int how){}}
+ static volatile byte[] model;
+ static final int EVERY=5000,LEAST=20,BLOCKS=200,TURN=40; // 200 blocks are ten seconds and 1.3 MB
+ private static final class Block {final float[] pcm;final long at;final int generation;Block(float[] p,long t,int g){pcm=p;at=t;generation=g;}}
+ final Audio a;final Screen screen;
+ private final Handler h=new Handler(Looper.getMainLooper());
+ private final Runnable tick=this::tick;
+ private final ExecutorService worker=thread("lyrics"),net=thread("lyrics-net");
+ final ArrayDeque<Block> queue=new ArrayDeque<>();private boolean draining; // both under the queue's lock
+ private final LyricEar.Out tap=this::hear;
+ private volatile boolean open;
+ private int voiceGeneration=Integer.MIN_VALUE;private LyricVoice voice;                       // worker thread only
+ /** What is being heard, for the memory: worker thread only. */
+ private static final class Note {final String key;final long from;final LyricTracker.Range began;Note(String k,long f,LyricTracker.Range b){key=k;from=f;began=b;}}
+ private final LyricMemory memory;private Note note;
+ private boolean busy;private long next,fittedAt;
+ private int breaks;
+ private LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
+ private LyricCall call;
+ private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
+ private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
+ private LyricLines placed;private long best;    // the last such place, or the listener's
+ private boolean picked;private LyricLines up;
+ private LyricGate gate=new LyricGate();
+ private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over,stale; // the next song may have begun; the title is too old
+ private int answer;private volatile long cost;
+ static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
+
+ Lyrics(Audio service,Screen s){a=service;screen=s;memory=new LyricMemory(LyricMode.folder(a));}
+ private static ExecutorService thread(String name){return Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,name);t.setPriority(Thread.MIN_PRIORITY);return t;});}
+
+ void open(){
+  if(open||!LyricMode.on(a))return;open=true;breaks=a.lyricMode.ear.breaks;a.lyricMode.ear.broken=false;
+  worker.execute(()->{try{if(model==null)model=Library.read(a.getAssets().open("voice.bin"),65536);voice=new LyricVoice(model);}catch(Exception e){voice=null;}});
+  tick();
+ }
+ void close(){
+  if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
+  if(call!=null)call.cancel();net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
+ }
+ private void put(LyricLines l){if(up!=l){up=l;screen.lyrics(l);}}
+ /** Two new fits must agree before the singing has a say again. */
+ private void doubt(){shown=null;gate.down();}
+ /** The listener says that this line has just begun. That goes before everything else until the next song. */
+ void pick(LyricLines l,int i){
+  long at=a.lyricMode.ear.heard();if(!open||l!=up||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
+ }
+
+ /** On the player's thread: only puts the block in a queue of fixed length. When this device cannot keep up, the oldest go. */
+ private void hear(float[] pcm,long at){
+  synchronized(queue){if(!open)return;if(queue.size()>=BLOCKS){queue.poll();}queue.add(new Block(pcm,at,a.lyricMode.ear.breaks));if(draining)return;draining=true;}
+  try{worker.execute(this::drain);}catch(RejectedExecutionException closed){}
+ }
+ /** The song is over, and the next one began no earlier than end (ms); or MIN_VALUE when it broke off, and then it is not noted. */
+ private void store(long end){
+  Note n=note;note=null;if(n!=null&&n.began!=null&&voice!=null&&end!=Long.MIN_VALUE)try{memory.keep(voice,voice.at(n.from),voice.at(end*1000),n.began);}catch(RuntimeException fault){}
+  memory.restart();
+ }
+ /** Two seconds of sound at a time, so that a fit gets its turn even when this device can hardly keep up. */
+ private void drain(){
+  for(int i=0;i<TURN&&open;i++){
+   Block b;synchronized(queue){b=queue.poll();if(b==null){draining=false;return;}}
+   try{if(voice!=null&&b.generation==a.lyricMode.ear.breaks){if(voiceGeneration!=b.generation){store(Long.MIN_VALUE);voice.clear();voiceGeneration=b.generation;}voice.add(b.pcm,b.at);}}catch(RuntimeException fault){voice=null;a.lyricMode.ear.broken=true;}
+  }
+  try{worker.execute(this::drain);}catch(RejectedExecutionException closed){}
+ }
+
+ private void tick(){
+  h.removeCallbacks(tick);if(!open)return;
+  if(Audio.live!=a||!LyricMode.on(a)){close();return;} // the player's service is gone, or it was switched off
+  LyricTitles titles=a.lyricMode.titles;LyricEar ear=a.lyricMode.ear;
+  LyricTitles.Timing g=a.item==null||a.item.k!=0?null:LyricTitles.timing(a.stream);
+  LyricEar.Out want=g==null||ear.broken?null:tap;if(ear.out!=want)ear.out=want;
+  // After a break in the sound nothing known about times holds any more.
+  boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;titles.restart();}
+  // Raw ICY/ID3 is not always delivered as a complete pair. Reuse the same merged
+  // player metadata that drives the track and album cover on the ordinary UI.
+  if(g!=null&&titles.now==null)titles.onMediaMetadataChanged(a.p.getMediaMetadata());
+  LyricTitles.Title t=g==null?null:titles.current();
+  if(t!=song){
+   if(call!=null)call.cancel();call=null;
+   long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
+   song=t;found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
+   if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
+  }
+  long wait=500,at=ear.heard();
+  stale=song!=null&&stale(song,found);
+  over=g!=null&&edge.over(LyricTitles.change(a.p.getCurrentManifest(),a.p.getCurrentPosition(),song),g.late,SystemClock.elapsedRealtime())||stale;
+  LyricLines l=null;int how=LyricSheet.FREE;long from=0;
+  if(at==Long.MIN_VALUE||g==null||over||ear.broken)doubt();
+  if(g!=null&&!over&&song!=null&&!found.isEmpty()){
+   if(at!=Long.MIN_VALUE&&!ear.broken&&!busy&&SystemClock.elapsedRealtime()>=next&&at!=fittedAt){fittedAt=at;fit(g);} // nothing new is heard while paused
+   l=found.get(0);
+   if(at==Long.MIN_VALUE);
+   else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
+   else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
+   else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
+   else if(known(song,g)){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
+   if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
+  }
+  put(l);
+  if(l!=null){
+   screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
+  }
+  say(message(g!=null,song!=null&&song.song()&&!over,answer));
+  h.postDelayed(tick,wait);
+ }
+ /**
+  * A title that stays on after the song must have ended: the station stopped sending titles, so nobody knows what is on. The
+  * time runs from when the title came, also through pauses, breaks and closing Ambient.
+  */
+ static boolean stale(LyricTitles.Title t,List<LyricLines> found){
+  long last=0;for(LyricLines l:found)last=Math.max(last,LyricWords.of(l).last());
+  return SystemClock.elapsedRealtime()-t.seen>(found.isEmpty()?LONGEST:Math.min(LONGEST,last+END+30000));
+ }
+ /** Whether the title came with the start of the song, give or take five seconds. Not so on Fly FM, Kool 101 and Suria FM. */
+ static boolean known(LyricTitles.Title t,LyricTitles.Timing g){return t.began&&g.late-g.early<=10000;}
+ /** True from shortly before the song until eight seconds into its last line. */
+ static boolean during(LyricLines l,long now){
+  return now>=-3000&&now<=LyricWords.of(l).last()+8000;
+ }
+ /** Where the song may have begun, in presentation milliseconds. */
+ static LyricTracker.Range range(LyricTitles.Title t,LyricTitles.Timing g,long cue,long length){
+  if(cue!=Long.MIN_VALUE)return new LyricTracker.Range(cue-45000,cue+30000,cue-17000,cue+3000,2000);
+  if(!t.began)return LyricTracker.Range.flat(t.at-length,t.at+10000);
+  return new LyricTracker.Range(t.at-g.late-25000,t.at-g.early+25000,t.at-g.late,t.at-g.early,g.spread);
+ }
+ private void fit(LyricTitles.Timing g){
+  LyricTitles.Title t=song;List<LyricLines> lines=found;List<float[]> songs=sung;long longest=0;
+  for(LyricLines l:lines)longest=Math.max(longest,l.time(l.size()-1)+30000);
+  LyricTracker.Range r=range(t,g,cue,longest);final int generation=breaks;busy=true;
+  String key=LyricMemory.key(t.artist,t.title);
+  worker.execute(()->{
+   LyricTracker.Fit f=null;long began=SystemClock.elapsedRealtime(),listened=0;
+   try{
+    // Leave out the song before. A song that was on when we tuned in has none.
+    int b=voice==null||voiceGeneration!=generation?0:voice.size(),from=b==0?0:voice.at((t.began||r.spread>0?Math.max(r.lo,r.a):t.at)*1000);
+    listened=(b-from)/LyricVoice.RATE;
+    if(b>from){
+     note=new Note(key,voice.time(from),r.spread>0&&voice.time(0)/1000<=Math.max(r.lo,r.a)?r:null);memory.open(key);boolean moved=memory.hear(voice,from,b,lines);
+     float[] now=voice.sung(from,b);
+     LyricMemory.Heard all=memory.with(now,voice.time(from)/1000);
+     if(!moved&&all.voice.length>=LEAST*LyricVoice.RATE)f=LyricTracker.fit(all.voice,all.at,songs,lines,r.spread<=0&&memory.known()?memory.began():r);
+    }
+   }catch(RuntimeException ignored){}
+   LyricTracker.Fit fit=f;long seconds=listened;cost=SystemClock.elapsedRealtime()-began;
+   h.post(()->{
+    // At most a twentieth of one core, however slow the device.
+    busy=false;next=SystemClock.elapsedRealtime()+Math.max(EVERY,20*cost);
+    if(!open||!LyricMode.on(a)||song!=t||songs!=sung||generation!=a.lyricMode.ear.breaks||over)return;
+    if(fit==null){doubt();return;}
+    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");LyricLines l=lines.get(fit.lyrics);long at=a.lyricMode.ear.heard();
+    if(!gate.pass(fit,l))shown=null;
+    else if(at==Long.MIN_VALUE||!during(l,at-fit.start))doubt();
+    else{start=fit.start;shown=l;if(!picked){placed=l;best=start;}}
+    tick();
+   });
+  });
+ }
+ private void ask(LyricTitles.Title t,String mount,int attempt){
+  LyricCall c=call=new LyricCall(()->open&&LyricMode.on(a));
+  net.execute(()->{
+   List<LyricLines> l=Collections.emptyList();boolean error=false;long began=0;
+   try{l=LyricSource.find(t.artist,t.title,c);}catch(Exception e){error=true;c.detail=c.detail+" · "+e.getClass().getSimpleName();}
+   if(!l.isEmpty()&&mount!=null)try{began=LyricCue.began(mount,t.artist,t.title,c);}catch(Exception none){}
+   List<float[]> m=new ArrayList<>();for(LyricLines x:l)m.add(LyricTracker.sung(x,1200));
+   List<LyricLines> got=l;boolean failed=error;long since=began;
+   h.post(()->{
+    if(!open||call!=c)return;
+    if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
+    cue=cue(since,a.lyricMode.ear.heard(),a.p.getCurrentLiveOffset(),a.p.getTotalBufferedDuration(),SystemClock.elapsedRealtime());
+    answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
+   });
+  });
+ }
+ /**
+  * The log's time as a place in the sound. HLS says how far behind the present we are. A plain stream, such as Suria FM's,
+  * is sent as it happens, so there the end of the buffer is about the present. The range around it is wide, and the singing must confirm it.
+  */
+ static long cue(long since,long speaker,long behind,long buffered,long now){
+  if(behind==androidx.media3.common.C.TIME_UNSET)behind=buffered;long ago=now-since;
+  return since==0||speaker==Long.MIN_VALUE||behind<0||behind>900000||ago<-30000||ago>1200000?Long.MIN_VALUE:speaker+behind-ago;
+ }
+ /** What to tell the listener while there are no lyrics; empty when there is nothing to tell. */
+ static String message(boolean station,boolean song,int answer){
+  boolean ms=Library.ms;
+  if(!station)return ms?"Lirik belum tersedia untuk stesen ini":"Lyrics are not available for this station yet";
+  if(!song||answer==FOUND)return "";              // talk, news or advertisements; or they are up
+  if(answer==ASKING)return ms?"Mencari lirik…":"Looking for lyrics…";
+  if(answer==NONE)return ms?"Maaf, kami belum ada lirik untuk lagu ini":"Sorry, we don't have lyrics for this song yet";
+  return ms?"Maaf, lirik tidak dapat dimuatkan sekarang":"Sorry, lyrics can't be loaded right now";
+ }
+ /** Says it for a while, once for each song and station; after that Ambient looks as it always does. */
+ private void say(String s){
+  long now=SystemClock.elapsedRealtime();String of=(a.item==null?"":a.item.u)+"\n"+(song==null?"":song.artist+"\n"+song.title);
+  if(!s.equals(said)||!of.equals(saidOf)){said=s;saidOf=of;saidAt=now;}
+  screen.state(now-saidAt<SAY?s:"");
+ }
+ /** Milliseconds: a message stays up; a finger comes after the ear; lyrics stay after their last line. */
+ static final int SAY=20000,LATER=800,END=15000,LONGEST=600000;
+ private String said="",saidOf="";private long saidAt;
+}

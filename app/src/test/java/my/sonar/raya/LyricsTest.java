@@ -1,0 +1,1030 @@
+package my.sonar.raya;
+import static org.junit.Assert.*;
+import android.app.Application;
+import android.content.Context;
+import android.os.Looper;
+import android.view.*;
+import androidx.media3.common.*;
+import androidx.media3.extractor.metadata.icy.IcyInfo;
+import androidx.media3.extractor.metadata.id3.TextInformationFrame;
+import com.google.common.collect.ImmutableList;
+import java.io.*;
+import java.net.*;
+import java.nio.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.atomic.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+/** Lyrics in Ambient mode. All lyrics here are made up; real broadcasts are replayed by QA/lyrics outside the repository. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=35,qualifiers="w960dp-h540dp-land-xhdpi",application=Application.class)
+public class LyricsTest{
+ // ---- what is said and when
+ static LyricLines song(int seed,int n){
+  Random r=new Random(seed);StringBuilder b=new StringBuilder();double t=12+r.nextInt(8);
+  for(int i=0;i<n;i++){
+   int c=(int)(t*100);b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]",c/6000,c/100%60,c%100));int w=3+r.nextInt(6);
+   for(int k=0;k<w;k++)b.append((char)('a'+r.nextInt(26))).append((char)('a'+r.nextInt(26))).append("a ");
+   b.append('\n');t+=w*.35+.3+r.nextInt(5)+(i%8==7?9:0);
+  }
+  return LyricLines.parse(b.toString());
+ }
+ /** What a fair voice detector gives for this song: right on average, but noisy. */
+ static float[] heard(LyricLines l,double from,double seconds,int seed){
+  float[] m=LyricTracker.sung(l,3000),r=new float[(int)(seconds*20)];Random n=new Random(seed);double drift=0;
+  for(int i=0;i<r.length;i++){int k=(int)Math.floor((from+i/20.)*10);drift=.9*drift+.35*n.nextGaussian();r[i]=(float)(((k<0||k>=m.length||m[k]<=.2?0:1)-.5)*1.6+drift);}
+  return r;
+ }
+ @Test public void findsTheStartOfASongFromItsTitle(){
+  int shown=0;
+  for(int seed=0;seed<20;seed++){
+   LyricLines l=song(seed,40);long start=5_000_000+seed*137;
+   float[] h=heard(l,0,130,seed);
+   LyricTracker.Range r=new LyricTracker.Range(start-40000,start+40000,start-4000,start+5000,1000);
+   LyricTracker.Fit f=LyricTracker.fit(h,start,Collections.singletonList(LyricTracker.sung(l,1200)),Collections.singletonList(l),r);
+   if(f.sure()>=LyricGate.SHOW){shown++;assertEquals("seed "+seed,start,f.start,400);}
+  }
+  assertTrue(shown+" of 20",shown>=18);
+ }
+ @Test public void findsTheStartAfterTuningInHalfway(){
+  int shown=0;
+  for(int seed=0;seed<20;seed++){
+   LyricLines l=song(seed,40);long start=9_000_000;double in=70+seed*2;
+   LyricTracker.Fit f=LyricTracker.fit(heard(l,in,140,seed),start+(long)(in*1000),Collections.singletonList(LyricTracker.sung(l,1200)),Collections.singletonList(l),LyricTracker.Range.flat(start+(long)(in*1000)-300000,start+(long)(in*1000)+10000));
+   if(f.sure()>=LyricGate.SHOW){shown++;assertEquals("seed "+seed,start,f.start,400);}
+  }
+  assertTrue(shown+" of 20",shown>=15);
+ }
+ @Test public void noiseAndTheWordsOfAnotherSongStayHidden(){
+  int shown=0;
+  for(int seed=0;seed<60;seed++){
+   LyricLines l=song(seed,40);float[] h=seed%2==0?heard(song(seed+500,40),0,130,seed):heard(LyricLines.parse("[00:00]"),0,130,seed);
+   LyricTracker.Fit f=LyricTracker.fit(h,100000,Collections.singletonList(LyricTracker.sung(l,1200)),Collections.singletonList(l),new LyricTracker.Range(60000,140000,96000,105000,1000));
+   if(f.sure()>=LyricGate.SHOW)shown++;
+  }
+  assertTrue(shown+" of 60",shown<=1);
+ }
+ @Test public void picksTheTimingThatFits(){
+  LyricLines right=song(3,40),wrong=song(4,40);
+  LyricTracker.Fit f=LyricTracker.fit(heard(right,0,130,1),50000,Arrays.asList(LyricTracker.sung(wrong,1200),LyricTracker.sung(right,1200)),Arrays.asList(wrong,right),new LyricTracker.Range(10000,90000,46000,55000,1000));
+  assertEquals(1,f.lyrics);assertEquals(50000,f.start,400);
+ }
+ /** Same rhythm, other words: the sound cannot tell them apart, so neither may be shown. */
+ @Test public void twoTextsWithTheSameTimingCancelOut(){
+  for(int seed=0;seed<20;seed++){
+   LyricLines right=song(seed,40);StringBuilder b=new StringBuilder();
+   for(int i=0;i<right.size();i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]%s\n",right.time(i)/60000,right.time(i)/1000%60,right.time(i)%1000/10,right.text(i).replaceAll("\\w","z")));
+   LyricLines wrong=LyricLines.parse(b.toString());List<LyricLines> l=Arrays.asList(wrong,right);
+   LyricTracker.Fit f=LyricTracker.fit(heard(right,0,130,seed),50000,Arrays.asList(LyricTracker.sung(wrong,1200),LyricTracker.sung(right,1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
+   assertTrue(seed+" "+f.sure(),f.sure()<LyricGate.KEEP);
+   f=LyricTracker.fit(heard(right,0,130,seed),50000,Arrays.asList(LyricTracker.sung(right,1200),LyricTracker.sung(right,1200)),Arrays.asList(right,right),new LyricTracker.Range(10000,90000,46000,55000,1000));
+   assertTrue("the same words do not",f.sure>=LyricGate.KEEP);
+  }
+ }
+ @Test public void aPoorFitIsNoAnswerHoweverPreciseItsPlace(){
+  assertEquals(0,new LyricTracker.Fit(0,0,.99,LyricTracker.MATCH-.01,-1).sure(),0);assertEquals(.99,new LyricTracker.Fit(0,0,.99,LyricTracker.MATCH,-1).sure(),0);
+ }
+ @Test public void twoFitsMustAgreeBeforeLyricsComeUp(){
+  LyricGate g=new LyricGate();LyricLines l=song(1,20);
+  assertFalse("one is not enough",g.pass(.99,l,5000));assertFalse("another place",g.pass(.99,l,9000));assertTrue(g.pass(.95,l,9400));
+  assertTrue(g.pass(.7,l,9400));assertFalse(g.pass(.5,l,9400));assertFalse("start over",g.pass(.99,l,9400));assertFalse(g.pass(.89,l,9400));assertFalse(g.pass(.99,l,9400));assertTrue(g.pass(.99,l,8900));
+ }
+ @Test public void lyricsThatAreUpDoNotJump(){
+  LyricLines l=song(1,20),other=song(2,20);
+  for(double sure:new double[]{.61,.99}){
+   LyricGate g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));assertTrue("a small drift",g.pass(sure,l,5300));
+   assertFalse("49 s away",g.pass(sure,l,54000));assertEquals("the new place needs two sure ones",sure>=.9,g.pass(sure,l,54000));
+   g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));assertFalse("other words",g.pass(sure,other,5000));
+   // Small steps do not add up.
+   g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,l,5000));int up=0;for(int i=1;i<=20;i++)if(sure<.9&&g.pass(sure,l,5000+i*500L))up++;assertEquals(sure<.9?1:0,up);
+  }
+  // Another row of the same words that starts two seconds later shows the same thing at the same time.
+  StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++){long t=l.time(i)+2000;b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",t/60000,t/1000%60,t%1000,l.text(i)));}
+  LyricLines late=LyricLines.parse(b.toString());LyricGate g=new LyricGate();g.pass(.99,l,5000);assertTrue(g.pass(.99,late,3000));assertTrue(g.pass(.7,l,5000));assertFalse(g.pass(.99,late,5000));
+ }
+ /** The same times, and the same words but for the lines from a to b. */
+ static LyricLines changed(LyricLines l,int a,int b){
+  StringBuilder o=new StringBuilder();for(int i=0;i<l.size();i++)o.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000,i>=a&&i<b?l.text(i).replaceAll("\\w","z"):l.text(i)));return LyricLines.parse(o.toString());
+ }
+ /** Half the song right and half wrong is wrong, for the gate, the tracker and the source, in either order. */
+ @Test public void aTextThatIsOnlyPartlyTheSameIsARival(){
+  for(int seed=0;seed<20;seed++){
+   LyricLines right=song(seed,40);
+   for(int[] at:new int[][]{{20,40},{0,20},{33,34}}){
+    LyricLines wrong=changed(right,at[0],at[1]);assertFalse(LyricWords.agree(right,0,wrong,0));assertFalse(LyricWords.agree(wrong,0,right,0));
+    LyricGate g=new LyricGate();g.pass(.99,right,5000);assertTrue(g.pass(.99,right,5000));assertFalse(g.pass(.7,wrong,5000));
+    for(List<LyricLines> l:Arrays.asList(Arrays.asList(wrong,right),Arrays.asList(right,wrong))){
+     LyricTracker.Fit f=LyricTracker.fit(heard(right,0,130,seed),50000,Arrays.asList(LyricTracker.sung(l.get(0),1200),LyricTracker.sung(l.get(1),1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
+     assertTrue(seed+" "+f.sure(),f.sure()<LyricGate.KEEP);
+    }
+    if(at[1]-at[0]==20)assertEquals("half shared, one against one",0,LyricSource.agreed(Arrays.asList(wrong,right)).size());
+   }
+  }
+ }
+ private static LyricLines at(String... cues){return LyricLines.parse(String.join("\n",cues));}
+ private static void both(boolean same,LyricLines a,LyricLines b){assertEquals(same,LyricWords.agree(a,0,b,0));assertEquals(same,LyricWords.agree(b,0,a,0));}
+ @Test public void onlyCapitalsAndPunctuationArePassedOver(){
+  LyricLines a=at("[00:10]Goin' to take you home tonight","[00:14]and never let you go, my love","[00:20]Señorita sayang ku");
+  both(true,a,at("[00:10.5]GOIN’ TO TAKE YOU HOME TONIGHT!","[00:14]And never let you go (my love)","[00:20.9]\"Señorita\" - sayang ku"));
+  assertTrue("another start",LyricWords.agree(a,5000,at("[00:15]Goin to take you home tonight","[00:19]and never let you go, my love","[00:25]Señorita sayang ku"),0));
+  both(true,at("[00:10]caf\u00e9 d\u00e9j\u00e0 vu"),at("[00:10]cafe\u0301 de\u0301ja\u0300 vu"));
+  both(true,at("[00:10]I’ll go"),at("[00:10]I'll go"));
+  String[][] other={{"now here","nowhere"},{"x²","x2"},{"a part now","apart now"},{"say yeah now","say oh now"},{"woo her now","her now"},{"si","sí"},{"I'll go","ill go"},{"май","маи"},{"かき","がき"},{"想太多","想太少"},{"angin asin","anging asing"},{"satu dua tiga","satu dua"}};
+  for(String[] o:other){
+   both(false,at("[00:10]"+o[0]),at("[00:10]"+o[1]));
+   LyricLines x=ten("satu dua tiga empat lima enam tujuh lapan sembilan sepuluh",0);StringBuilder p=new StringBuilder(),q=new StringBuilder();
+   for(int i=0;i<x.size();i++){String t=String.format(Locale.ROOT,"[%02d:%02d]",x.time(i)/60000,x.time(i)/1000%60);p.append(t).append(i==3?o[0]:x.text(i)).append('\n');q.append(t).append(i==3?o[1]:x.text(i)).append('\n');}
+   LyricLines l=LyricLines.parse(p.toString()),r=LyricLines.parse(q.toString());
+   for(List<LyricLines> w:Arrays.asList(Arrays.asList(l,r),Arrays.asList(r,l)))assertEquals(o[0],2,LyricSource.agreed(w).size());
+  }
+  both(false,at("[00:10]oh"),at("[00:10]yeah"));both(false,at("[00:10]..."),at("[00:10]..."));
+  both(false,at("[00:10]satu dua tiga empat"),at("[00:10]satu dua","[00:12]tiga empat"));
+ }
+ /** Pauses are written in some rows only. They are not shown, so rows that differ in them look the same all the time. */
+ @Test public void whatIsComparedIsWhatIsShown(){
+  LyricLines a=at("[00:10]one two three four","[00:30]five six"),b=at("[00:05]♪","[00:10]one two three four","[00:11]","[00:25]- ♪ -","[00:30]five six","[00:33]"),oh=at("[00:10]one two three four","[00:11]oh","[00:30]five six");
+  both(true,a,b);both(false,a,oh);both(false,b,oh);
+  for(long t=-1000;t<60000;t+=250){int x=LyricWords.of(a).at(t),y=LyricWords.of(b).at(t);assertEquals("at "+t,x<0?"":a.text(x),y<0?"":b.text(y));}
+  assertEquals(-1,LyricWords.of(a).at(9999));assertEquals(0,LyricWords.of(a).at(10000));assertEquals("ten seconds",0,LyricWords.of(a).at(19999));assertEquals(-1,LyricWords.of(a).at(20000));assertEquals(1,LyricWords.of(a).at(30000));assertEquals("the cue, not the count",4,LyricWords.of(b).at(30000));
+  assertEquals("",b.text(3));assertFalse("nothing to show",Lyrics.during(at("[00:10]♪"),10000));assertTrue(Lyrics.during(b,37999));assertFalse(Lyrics.during(b,38001));
+ }
+
+ /** One short line, one word or the order of the words is enough, wherever it is. */
+ @Test public void anyOtherWordMakesARival(){
+  String[][] pairs={{"go now","stay here"},{"never unlock the door","always unlock the door"},{"never unlock the door","door the unlock never"},{"I can stay","I can't stay"},{"go now",""}};
+  for(String[] p:pairs)for(int line:new int[]{0,5,39})for(int seed=0;seed<4;seed++){
+   LyricLines base=song(seed,40);LyricLines[] v=new LyricLines[2];
+   for(int k=0;k<2;k++){StringBuilder b=new StringBuilder();for(int i=0;i<40;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",base.time(i)/60000,base.time(i)/1000%60,base.time(i)%1000,i==line?p[k]:base.text(i)));v[k]=LyricLines.parse(b.toString());}
+   both(false,v[0],v[1]);LyricGate g=new LyricGate();g.pass(.99,v[0],0);assertTrue(g.pass(.99,v[0],0));assertFalse(g.pass(.7,v[1],0));
+   float[] m=LyricTracker.sung(v[0],1200),h=heard(v[0],0,130,seed);
+   for(List<LyricLines> l:Arrays.asList(Arrays.asList(v[0],v[1]),Arrays.asList(v[1],v[0])))assertTrue(LyricTracker.fit(h,50000,Arrays.asList(m,m),l,new LyricTracker.Range(10000,90000,46000,55000,1000)).sure()<LyricGate.KEEP);
+  }
+ }
+ /** The same chorus over and over: line one is line one, and not the next that says the same. */
+ @Test public void aRepeatDoesNotStandInForAnother(){
+  for(int gap:new int[]{5,32}){
+   String[] a=new String[20],late=new String[20];for(int i=0;i<20;i++){int t=10+i*gap;a[i]=String.format(Locale.ROOT,"[%02d:%02d]sing it once again",t/60,t%60);t+=2;late[i]=String.format(Locale.ROOT,"[%02d:%02d]sing it once again",t/60,t%60);}
+   LyricLines x=at(a),y=at(a),z=at(late);
+   assertFalse(LyricWords.agree(x,0,y,gap*1000L));assertFalse(LyricWords.agree(y,gap*1000L,x,0));assertTrue(LyricWords.agree(x,0,y,900));assertTrue("written two seconds later",LyricWords.agree(x,2000,z,0));
+   LyricGate g=new LyricGate();g.pass(.99,x,0);assertTrue(g.pass(.99,x,0));assertTrue(g.pass(.7,z,-2000));assertFalse(g.pass(.7,y,gap*1000L));
+   both(false,x,at(Arrays.copyOf(a,19)));both(false,x,at(Arrays.copyOfRange(a,1,20)));
+  }
+ }
+ /** What a server sends is counted before anything is done with it. In 64 MB and with the letter that grows eighteenfold. */
+ @Test(timeout=20000)public void hostileRowsStayCheap()throws Exception{
+  StringBuilder b=new StringBuilder();for(int i=0;i<60;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5));
+  for(String letter:new String[]{"a","\ufdfa","İ"}){
+   String lrc=b+new String(new char[4000]).replace("\0",letter);List<String> rows=new ArrayList<>();for(int i=0;i<40;i++)rows.add(row(i+1,"Ana","Lagu","",lrc));
+   assertEquals(0,LyricSource.read("["+String.join(",",rows)+"]","Ana","Lagu").size());assertEquals(0,LyricSource.agreed(Arrays.asList(LyricLines.parse(lrc))).size());
+   String name=new String(new char[200000]).replace("\0",letter);assertEquals(0,LyricSource.read("["+row(1,name,"Lagu","",lrc)+","+row(2,"Ana",name,"",lrc)+","+row(3,"Ana","Lagu",name,lrc)+"]","Ana","Lagu").size());
+  }
+  StringBuilder ok=new StringBuilder();LyricLines x=ten("satu dua tiga empat lima enam tujuh",0);for(int k=0;k<x.size();k++)ok.append(String.format(Locale.ROOT,"[00:%02d]%s\n",x.time(k)/1000,x.text(k)));
+  assertEquals(1,LyricSource.read("["+row(1,"Ana / Budi","Lagu","",ok.toString())+"]","Ana","Lagu").size());
+  assertEquals("such a name is not worked on",0,LyricSource.read("["+row(1,"Ana / "+new String(new char[300]).replace('\0','b'),"Lagu","",ok.toString())+"]","Ana","Lagu").size());
+  for(int over=0;over<2;over++){ // exactly as many letters as allowed, and one more
+   StringBuilder c=new StringBuilder();int each=LyricSource.LETTERS/50;for(int i=0;i<50;i++)c.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5)).append(new String(new char[each+(i==0?over:0)]).replace('\0','a')).append('\n');
+   assertEquals(1-over,LyricSource.agreed(Arrays.asList(LyricLines.parse(c.toString()))).size());
+  }
+ }
+ /** Two texts at one time are kept as two lines, so a text can look like the next cue. It is not. */
+ @Test public void onlyTrueCopiesAreDropped()throws Exception{
+  String rest="[00:30]satu dua\n[00:40]tiga empat\n[00:50]lima enam\n[01:00]tujuh lapan\n[01:10]sembilan sepuluh\n[01:20]sebelas dua belas tiga belas empat belas\n";
+  String a="[00:10]alpha\n[00:10]20000 beta\n"+rest,b="[00:10]alpha\n[00:20]beta\n"+rest;LyricLines x=LyricLines.parse(a),y=LyricLines.parse(b);
+  both(false,x,y);assertTrue(LyricSource.compare(x,y)!=0);assertEquals(0,LyricSource.compare(x,LyricLines.parse(a)));
+  assertTrue(LyricSource.compare(x,y)<0!=LyricSource.compare(y,x)<0);
+  List<LyricLines> one=LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","",b)+"]","Ana","Lagu"),two=LyricSource.read("["+row(1,"Ana","Lagu","",b)+","+row(2,"Ana","Lagu","",a)+"]","Ana","Lagu");
+  assertEquals(2,one.size());assertEquals(2,two.size());for(int i=0;i<2;i++)assertEquals(0,LyricSource.compare(one.get(i),two.get(i)));
+  for(int seed=0;seed<20;seed++){ // a line moved into the one before it, with its own time as text
+   LyricLines base=song(seed,40);StringBuilder p=new StringBuilder(),q=new StringBuilder();
+   for(int i=0;i<40;i++){String t=stamp(base.time(i)),w=base.text(i)+"\n";q.append(t).append(w);p.append(i==6?stamp(base.time(5))+base.time(6)+" ":t).append(w);}
+   List<LyricLines> l=LyricSource.read(("["+row(1,"Ana","Lagu","",p.toString())+","+row(2,"Ana","Lagu","",q.toString())+"]").replace("\"duration\":200","\"duration\":900"),"Ana","Lagu");assertEquals(2,l.size());
+   for(LyricLines z:l)for(int i=0;i<z.size();i++)if(!z.shown(i).isEmpty()){int k=0;while(k<40&&base.time(k)!=z.time(i))k++;assertTrue("nothing wrong may be shown",k<40&&base.text(k).equals(z.shown(i)));}
+   // Were they rivals, the wrong one must not win.
+   l=Arrays.asList(LyricLines.parse(p.toString()),LyricLines.parse(q.toString()));
+   LyricTracker.Fit f=LyricTracker.fit(heard(base,0,130,seed),50000,Arrays.asList(LyricTracker.sung(l.get(0),1200),LyricTracker.sung(l.get(1),1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
+   assertTrue("the wrong one is not sure",f.sure()<LyricGate.SHOW||f.lyrics==1);
+  }
+ }
+ private static String stamp(long t){return String.format(Locale.ROOT,"[%02d:%02d.%03d]",t/60000,t/1000%60,t%1000);}
+ /** An answer that names a row twice is refused, whatever the order and however the row reads. */
+ @Test public void aRowNamedTwiceSpoilsTheAnswer()throws Exception{
+  StringBuilder g=new StringBuilder(),o=new StringBuilder();LyricLines l=ten("satu dua tiga empat lima enam tujuh",0);for(int i=0;i<l.size();i++){g.append(stamp(l.time(i))).append(l.text(i)).append('\n');o.append(stamp(l.time(i)+500)).append(l.text(i)).append('\n');}
+  String good=row(1,"Ana","Lagu","",g.toString());assertEquals(1,LyricSource.read("["+good+"]","Ana","Lagu").size());
+  for(String bad:new String[]{row(1,"Ana","Lagu","",o.toString()),row(1,"Ana","Lagu","","[00:60]rosak"),row(1,"Lain","Lagu","",g.toString()),good})for(String two:new String[]{good+","+bad,bad+","+good})assertEquals(0,LyricSource.read("["+two+"]","Ana","Lagu").size());
+ }
+ /** Work grows with the length of a text, not with its square. Ten times what it takes here is still far below the square. */
+ @Test(timeout=20000)public void longRunsOfMarksAreShortWork(){
+  for(String fill:new String[]{"'","’"," ","-","\u0301"}){
+   StringBuilder b=new StringBuilder();for(int i=0;i<25;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5));b.append('a').append(new String(new char[3998]).replace("\0",fill)).append('b');
+   LyricLines l=LyricLines.parse(b.toString());long t=System.nanoTime();assertEquals(1,LyricSource.agreed(Arrays.asList(l)).size());assertTrue(fill,System.nanoTime()-t<1500000000L);
+  }
+  StringBuilder x=new StringBuilder("<nowplaying-info type=\"track\">");while(x.length()<65000)x.append("name=\"a\"><![CDATA[");
+  long t=System.nanoTime();assertEquals(0,LyricCue.read(x.toString(),"Ana","Lagu",1));assertTrue(System.nanoTime()-t<1500000000L);
+  both(true,at("[00:10]' - satu -"),at("[00:10]satu"));both(true,at("[00:10]rock 'n' roll's ''end''"),at("[00:10]rock n roll’s end"));both(false,at("[00:10]we're"),at("[00:10]were"));both(false,at("[00:10]we're"),at("[00:10]we re"));
+ }
+ private static String[] tenLines(int moved,long by,int changed,String to){
+  String[] r=new String[10];for(int i=0;i<10;i++)r[i]=stamp(10000+i*6000+(i==moved?by:0))+(i==changed?to:"baris nombor "+(char)('a'+i)+" di sini");return r;
+ }
+ private static boolean same(LyricLines a,LyricLines b){return LyricSource.compare(a,b)==0&&hidden(a).equals(hidden(b));}
+ private static void same(List<LyricLines> a,List<LyricLines> b){assertEquals(a.size(),b.size());for(int i=0;i<a.size();i++)assertTrue("row "+i,same(a.get(i),b.get(i)));}
+ private static boolean has(List<LyricLines> l,LyricLines x){for(LyricLines y:l)if(LyricSource.compare(x,y)==0)return true;return false;}
+ private static BitSet hidden(LyricLines l){BitSet b=new BitSet();for(int i=0;i<l.size();i++)if(l.shown(i).isEmpty()&&!l.text(i).isEmpty())b.set(i);return b;}
+ /** A line that rows disagree on is hidden in all of them; the rest may be shown. */
+ @Test public void onlyTheLinesInDispute(){
+  LyricLines a=at(tenLines(-1,0,-1,""));
+  for(LyricLines b:new LyricLines[]{at(tenLines(-1,0,4,"baris nombor lain di sini")),at(tenLines(4,701,-1,"")),at(tenLines(4,-701,-1,""))}){
+   List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertEquals(2,l.size());
+   for(LyricLines x:l){assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));assertEquals(3,LyricWords.of(x).at(33200));assertEquals(-1,LyricWords.of(x).at(35000));assertEquals("the hidden line is never the current one",-1,LyricWords.of(x).at(38500));assertEquals(5,LyricWords.of(x).at(40500));}
+   assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
+  }
+  for(long by:new long[]{700,-700})for(LyricLines x:LyricWords.settle(Arrays.asList(a,at(tenLines(4,by,-1,"")))))assertTrue(hidden(x).isEmpty());
+  // One start for all lines is not a difference: each row's start is found on its own.
+  String[] later=new String[10];for(int i=0;i<10;i++)later[i]=stamp(15000+i*6000)+(i==4?"baris lain":a.text(i));
+  for(LyricLines x:LyricWords.settle(Arrays.asList(a,at(later))))assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));
+  // A line that only one has, and one line split in two.
+  String[] more=new String[11],t=tenLines(-1,0,-1,"");System.arraycopy(t,0,more,0,5);more[5]=stamp(37000)+"tambahan";System.arraycopy(t,5,more,6,5);
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,at(more)));assertTrue(hidden(l.get(0)).isEmpty());assertEquals(BitSet.valueOf(new long[]{1<<5}),hidden(l.get(1)));assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
+ }
+ /** Rhythm never chooses between texts: when rows disagree on the words of more than a quarter of the lines, there are no lyrics. */
+ @Test public void rowsWithOtherWordsMeanNoLyrics()throws Exception{
+  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);t[0]=stamp(10000)+"lain sama sekali p";t[1]=stamp(16000)+"lain sama sekali q";LyricLines two=at(t);t[2]=stamp(22000)+"lain sama sekali r";LyricLines three=at(t);
+  assertEquals(2,LyricWords.settle(Arrays.asList(a,two)).size());assertEquals(0,LyricWords.settle(Arrays.asList(a,three)).size());assertEquals(0,LyricWords.settle(Arrays.asList(a,a,a,three)).size());
+  List<LyricLines> many=new ArrayList<>();for(int i=0;i<3;i++)many.add(at(tenLines(-1,0,i,"lain sama sekali")));assertEquals("each differs in one line, together in three",0,LyricWords.settle(many).size());
+  // The same phrase at two places is two lines: each row would show it where the other has something else.
+  // Two more lines a second off keep the rows out of one group, so that the rhythm would choose.
+  t=tenLines(-1,0,1,"lain sama sekali");for(int i=8;i<10;i++)t[i]=stamp(11000+i*6000)+a.text(i);
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(at(tenLines(-1,0,0,"lain sama sekali")),at(t)));assertEquals(2,l.size());for(LyricLines x:l)assertEquals(BitSet.valueOf(new long[]{3}),hidden(x));
+  // Dot's case: the same times, and one word more in 26 of 40 lines. It once passed the gate as the wrong text.
+  for(int seed=0;seed<20;seed++){
+   LyricLines base=song(seed,40);StringBuilder p=new StringBuilder(),q=new StringBuilder();for(int i=0;i<40;i++){p.append(stamp(base.time(i))).append(base.text(i)).append('\n');q.append(stamp(base.time(i))).append(base.text(i).trim()).append(i%3!=0?" additional":"").append('\n');}
+   String x=row(1,"Ana","Lagu","",p.toString()).replace(":200",":900"),y=row(2,"Ana","Lagu","",q.toString()).replace(":200",":900");
+   assertEquals(1,LyricSource.read("["+x+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+y+"]","Ana","Lagu").size());
+   assertEquals(0,LyricSource.read("["+x+","+y+"]","Ana","Lagu").size());assertEquals(0,LyricSource.read("["+y+","+x+"]","Ana","Lagu").size());
+  }
+ }
+ /** Whatever the rows, a line that may be shown is in every one of them, word for word and at that place in the song. */
+ @Test public void nothingShownIsEverInDispute(){
+  int shown=0,none=0;
+  for(int seed=0;seed<300;seed++){
+   Random n=new Random(seed);LyricLines base=song(seed,30);List<LyricLines> l=new ArrayList<>();
+   for(int k=2+n.nextInt(4);k>0;k--){StringBuilder b=new StringBuilder();for(int i=0;i<30;i++){int c=n.nextInt(40);if(c==0)continue;b.append(stamp(base.time(i)+(c==1?n.nextInt(1500):0))).append(c==2?"lain":i%8<2?"ulang "+i%8:base.text(i)).append('\n');if(c==3)b.append(stamp(base.time(i)+900)).append("tambah\n");}l.add(LyricLines.parse(b.toString()));}
+   List<LyricLines> out=LyricWords.settle(l);if(out.isEmpty()){none++;continue;}assertEquals(l.size(),out.size());
+   for(LyricLines x:out){assertTrue(hidden(x).cardinality()*4<=LyricWords.of(l.get(0)).lines.length+20);for(int i=0;i<x.size();i++)if(!x.shown(i).isEmpty()){shown++;for(LyricLines y:l){boolean in=false;for(int k=0;k<y.size();k++)in|=y.text(k).equals(x.shown(i))&&Math.abs(y.time(k)-x.time(i))<=LyricWords.PLACE+1500;assertTrue(seed+" "+x.shown(i),in);}}}
+  }
+  assertTrue(shown+" "+none,shown>1000&&none>20);
+ }
+ private static void whole(LyricLines a,LyricLines b){
+  assertEquals(a.size(),b.size());for(int i=0;i<a.size();i++){assertEquals(a.time(i),b.time(i));assertEquals(a.text(i),b.text(i));assertEquals("nothing is hidden",a.text(i),b.shown(i));}
+ }
+ /** Same words at other times: that the rhythm may judge. No row is dropped, and they do not count as the same. */
+ @Test public void rowsWithOtherTimesStayRivals(){
+  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);for(int i=0;i<3;i++)t[i]=stamp(8500+i*6000)+a.text(i);LyricLines b=at(t),c=at(tenLines(9,800,-1,""));
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));whole(a,l.get(0));whole(b,l.get(1));both(false,a,b);
+  l=LyricWords.settle(Arrays.asList(a,b,c));assertEquals(3,l.size());assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));whole(b,l.get(2));assertFalse(LyricWords.agree(l.get(0),0,b,0));
+ }
+ @Test(timeout=20000)public void settlingTwentyLongRowsIsShortWork(){
+  List<LyricLines> l=new ArrayList<>();for(int r=0;r<20;r++){StringBuilder b=new StringBuilder();for(int i=0;i<400;i++)b.append(stamp(i*2000L)).append(i%20==r&&i<80?"lain ":"kata ").append((char)('a'+i%7)).append('\n');l.add(LyricLines.parse(b.toString()));}
+  long t=System.nanoTime();assertEquals(20,LyricWords.settle(l).size());assertTrue(System.nanoTime()-t<4000000000L);
+ }
+ /** Any order of the rows gives the same rows in the same order, also when times are close; too many are refused whole. */
+ @Test public void theOrderOfRowsMakesNoDifference()throws Exception{
+  String text="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh";
+  List<LyricLines> l=new ArrayList<>();for(int i=0;i<LyricSource.TIMINGS;i++){StringBuilder b=new StringBuilder();LyricLines x=ten(text,0);for(int k=0;k<x.size();k++){long t=x.time(k)+i*200;b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",t/60000,t/1000%60,t%1000,x.text(k)));}l.add(LyricLines.parse(b.toString()));}
+  l.add(l.get(3));l.add(ten(text.replace("tiga","merah"),1));l.remove(5);
+  List<LyricLines> want=LyricSource.agreed(l);assertEquals(LyricSource.TIMINGS,want.size());
+  for(int seed=0;seed<30;seed++){Collections.shuffle(l,new Random(seed));same(want,LyricSource.agreed(l));}
+  l.add(ten(text,50));for(int seed=0;seed<30;seed++){Collections.shuffle(l,new Random(seed));assertEquals(0,LyricSource.agreed(l).size());}
+  // Never a part of an answer: 41 rows are not read as 40.
+  StringBuilder lrc=new StringBuilder();LyricLines x=ten(text,0);for(int k=0;k<x.size();k++)lrc.append(String.format(Locale.ROOT,"[%02d:%02d]%s\n",x.time(k)/60000,x.time(k)/1000%60,x.text(k)));
+  List<String> rows=new ArrayList<>();for(int i=0;i<40;i++)rows.add(row(i+1,"Ana","Lagu","",lrc.toString()));
+  assertEquals(1,LyricSource.read("["+String.join(",",rows)+"]","Ana","Lagu").size());rows.add(row(41,"Ana","Lain","",lrc.toString()));assertEquals(0,LyricSource.read("["+String.join(",",rows)+"]","Ana","Lagu").size());
+ }
+
+
+
+
+ @Test public void lyricsAreUpOnlyDuringTheSong(){
+  LyricLines l=LyricLines.parse("[00:10]a\n[00:20]b\n[00:40]");
+  assertFalse(Lyrics.during(l,-4000));assertTrue(Lyrics.during(l,0));assertTrue(Lyrics.during(l,27000));assertFalse(Lyrics.during(l,29000));
+ }
+ @Test public void tooLittleOrNothingGivesNoAnswer(){
+  LyricTracker.Range r=LyricTracker.Range.flat(0,1000);
+  assertNull(LyricTracker.fit(new float[100],0,Collections.singletonList(new float[2000]),Collections.singletonList(song(1,9)),r));
+  assertNull(LyricTracker.fit(new float[2000],0,new ArrayList<>(),new ArrayList<>(),r));
+  assertEquals(0,LyricTracker.sung(LyricLines.parse("[00:01]"),100).length);
+ }
+ @Test public void countsWordsInEveryScript(){
+  assertEquals(4,LyricTracker.words("Don't stop, sayang ku"));assertEquals(5,LyricTracker.words("一二三 ab c"));assertEquals(0,LyricTracker.words(" ♪ - "));
+ }
+
+ // ---- the audio on its way to the speaker
+ static ByteBuffer tone(double hz,int rate,int channels,int from,int frames,int lead){
+  ByteBuffer b=ByteBuffer.allocateDirect(lead+frames*channels*2).order(ByteOrder.nativeOrder());b.position(lead);
+  for(int i=0;i<frames;i++)for(int c=0;c<channels;c++)b.putShort((short)(12000*Math.sin(2*Math.PI*hz*(from+i)/rate)));
+  b.position(lead);return b;
+ }
+ @Test public void hearsTheRightPitchAndTimeAtEveryRate(){
+  for(int rate:new int[]{16000,22050,24000,32000,44100,48000})for(int channels:new int[]{1,2,6}){
+   LyricEar e=new LyricEar();List<float[]> out=new ArrayList<>();List<Long> at=new ArrayList<>();
+   e.out=(p,t)->{out.add(p);at.add(t);};e.configure(rate,channels);
+   for(int i=0;i<rate*3;i+=1024){ByteBuffer b=tone(440,rate,channels,i,1024,8);int p=b.position(),l=b.limit();e.sample(b,1_000_000_000_000L+i*1000000L/rate);assertEquals(p,b.position());assertEquals(l,b.limit());}
+   String name=rate+"/"+channels;assertTrue(name,out.size()>=59);
+   int up=0;float last=0,top=0;
+   for(int k=0;k<20;k++){assertEquals(1600,out.get(k).length);for(int i=0;i<800;i++){float x=out.get(k)[i];if(last<0&&x>=0)up++;last=x;top=Math.max(top,Math.abs(x));assertEquals(name,0,out.get(k)[800+i],1e-6f);}}
+   assertEquals(name,440,up,2);assertEquals(name,12000/32768f,top,.03f);
+   for(int k=0;k<59;k++)assertEquals(name,1_000_000_000_000L+k*50000L,at.get(k),100);
+  }
+ }
+ @Test public void aGapStartsAgainAndSilenceCostsNothing(){
+  LyricEar e=new LyricEar();e.configure(48000,2);e.sample(tone(440,48000,2,0,4800,0),0);
+  List<Long> at=new ArrayList<>();int breaks=e.breaks;e.out=(p,t)->at.add(t);
+  e.sample(tone(440,48000,2,0,4800,0),100000);e.sample(tone(440,48000,2,0,4800,0),900000);
+  assertEquals(Arrays.asList(100000L,150000L,900000L,950000L),at);
+  assertEquals("a small gap keeps the place",breaks,e.breaks);e.sample(tone(440,48000,2,0,4800,0),9900000);assertEquals("a jump loses it",breaks+1,e.breaks);at.clear();for(int i=0;i<4;i++)at.add(0L);
+  e.configure(0,2);e.sample(tone(440,48000,2,0,4800,0),1000000);assertEquals(4,at.size());
+ }
+ @Test public void thePlayersSoundGoesThroughTheTap()throws Exception{
+  Audio a=Robolectric.buildService(Audio.class).create().get();
+  java.lang.reflect.Method m=androidx.media3.exoplayer.DefaultRenderersFactory.class.getDeclaredMethod("buildAudioSink",Context.class,boolean.class,boolean.class);m.setAccessible(true);
+  LyricTap t=(LyricTap)m.invoke(MeterSink.factory(a,a.meter),a.getApplicationContext(),false,false);int b=a.lyricMode.ear.breaks;t.flush();assertEquals(b+1,a.lyricMode.ear.breaks);t.release();
+  a.p.getCurrentPosition();a.onDestroy();
+ }
+ @Test public void telephoneSoundIsNotRead(){
+  LyricEar nine=new LyricEar();int[] k={0};nine.out=(p,t)->k[0]++;nine.configure(16000,9);nine.sample(ByteBuffer.allocateDirect(16000*18),0);assertEquals("nine channels",0,k[0]);
+  for(int rate:new int[]{0,8000,11025,15999}){LyricEar e=new LyricEar();int[] n={0};e.out=(p,t)->n[0]++;e.configure(rate,2);for(int i=0;i<9;i++)e.sample(tone(440,Math.max(1,rate),2,0,4800,0),i*1000L);assertEquals(rate+"",0,n[0]);}
+ }
+ @Test public void refusesLyricsOfAnImpossibleSize(){
+  String line="[00:01.00]"+new String(new char[4000]).replace('\0','a')+"\n";StringBuilder b=new StringBuilder();while(b.length()+line.length()<=LyricLines.MAX_CHARS)b.append(line);
+  assertEquals(1,LyricLines.parse(b.toString()).size());b.append(line);try{LyricLines.parse(b.toString());fail();}catch(IllegalArgumentException expected){}
+  b=new StringBuilder();for(int i=0;i<=LyricLines.MAX_CUES;i++)b.append("[00:01]");try{LyricLines.parse(b.toString());fail();}catch(IllegalArgumentException expected){}
+ }
+ private static LyricLines ten(String text,int plus){StringBuilder b=new StringBuilder();int i=0;for(String x:text.split(" ")){int t=plus+5*i++;b.append(String.format(Locale.ROOT,"[%02d:%02d]%s baris\n",t/60,t%60,x));}return LyricLines.parse(b.toString());}
+ /** Two texts that share a refrain and all their times: both must reach the tracker, whichever comes first. */
+ @Test public void noRivalIsEverDropped(){
+  String base="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh sebelas belas puluh ratus ribu juta";
+  LyricLines a=ten(base,0),b=ten(base.replace("satu","merah"),0);
+  List<LyricLines> two=LyricSource.agreed(Arrays.asList(a,b));assertEquals(2,two.size());assertTrue(has(two,a)&&has(two,b));same(two,LyricSource.agreed(Arrays.asList(b,a)));
+  assertEquals("a true copy",1,LyricSource.agreed(Arrays.asList(a,ten(base,0))).size());both(true,a,ten(base.replace("satu","SATU,"),0));assertEquals("two seconds apart",2,LyricSource.agreed(Arrays.asList(a,ten(base,2))).size());
+  for(int at=0;at<9;at++){
+   List<LyricLines> many=new ArrayList<>();for(int i=0;i<9;i++)many.add(ten(base,2*i));LyricLines rival=ten(base.replace("satu","merah"),2*at);
+   many.add(rival);assertEquals(10,LyricSource.agreed(many).size());Collections.reverse(many);assertTrue(has(LyricSource.agreed(many),rival));
+  }
+  // Six against six, with a refrain in common: no telling, whichever comes first.
+  String[] x={"satu dua tiga empat lima enam refrain refrain refrain refrain","merah hijau biru putih hitam jingga refrain refrain refrain refrain"};
+  for(int first=0;first<2;first++){List<LyricLines> l=new ArrayList<>();for(int g=0;g<2;g++)for(int i=0;i<6;i++)l.add(ten(x[(g+first)%2],3*i+g));assertEquals(0,LyricSource.agreed(l).size());}
+  List<LyricLines> all=new ArrayList<>();for(int i=0;i<13;i++)all.add(ten(x[0].replace("satu dua tiga empat lima enam",new String(new char[6]).replace("\0",(char)('a'+i)+""+(char)('b'+i)+(char)('c'+i)+" ").trim()),0));assertEquals(0,LyricSource.agreed(all).size());
+ }
+
+ @Test public void refusesTextThatGrowsTooLarge(){
+  StringBuilder b=new StringBuilder();for(int i=0;i<100;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/60,i%60));b.append(new String(new char[4000]).replace('\0','x'));
+  try{LyricLines.parse(b.toString());fail();}catch(IllegalArgumentException expected){}
+ }
+ /** Rows have the same words when they share four fifths of their letters in threes. */
+ @Test public void howMuchTwoTextsMustShare(){
+  String abc="abcdefghijklmnopqrstuvwxyz0123456789",z="9z8y7x6w5v4u3t2s1r0q";
+  LyricLines a=words(abc),most=words(abc.substring(0,31)+z.substring(0,5)),less=words(abc.substring(0,28)+z.substring(0,8)),half=words(abc.substring(0,18)+z.substring(0,18));
+  assertEquals("29 of 34",2,LyricSource.most(Arrays.asList(a,most)).size());assertEquals("26 of 34",0,LyricSource.most(Arrays.asList(a,less)).size());assertEquals(0,LyricSource.most(Arrays.asList(half,a)).size());
+  LyricLines left=words(z.substring(0,5)+abc.substring(5)),right=words(abc.substring(0,31)+"ZYXWV");
+  assertEquals("both like the first, but not each other",0,LyricSource.most(Arrays.asList(a,left,right)).size());assertEquals(2,LyricSource.most(Arrays.asList(a,left)).size());assertEquals(2,LyricSource.most(Arrays.asList(a,right)).size());
+  LyricLines other=words("zyxwvutsrqponmlkjihgfedcba");
+  assertEquals("two of three",Arrays.asList(a,most),LyricSource.most(Arrays.asList(a,other,most)));assertEquals("two of four are not most",0,LyricSource.most(Arrays.asList(a,other,most,words("nothing at all like the others"))).size());
+ }
+
+ static LyricLines words(String s){return LyricLines.parse("[00:01]"+s);}
+ @Test public void aFaultInTheLyricsNeverReachesTheSound()throws Exception{
+  LyricEar e=new LyricEar();e.configure(16000,1);int[] calls={0};e.out=(p,t)->{calls[0]++;throw new IllegalStateException("fault");};
+  AtomicInteger played=new AtomicInteger();
+  androidx.media3.exoplayer.audio.AudioSink out=(androidx.media3.exoplayer.audio.AudioSink)java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),new Class<?>[]{androidx.media3.exoplayer.audio.AudioSink.class},(x,m,v)->{
+   if(m.getName().equals("handleBuffer")){ByteBuffer b=(ByteBuffer)v[0];played.addAndGet(b.remaining());b.position(b.limit());return true;}
+   Object r=null;Class<?> k=m.getReturnType();if(k==boolean.class)r=false;else if(k==long.class)r=7000000L;else if(k==int.class)r=0;return r;});
+  LyricTap t=new LyricTap(out,e);
+  for(int i=0;i<4;i++)assertTrue(t.handleBuffer(tone(440,16000,1,0,1600,0),i*100000L,1));
+  assertEquals(4*3200,played.get());assertEquals("it stops listening",1,calls[0]);assertNull(e.out);assertTrue(e.broken);
+  t.getCurrentPositionUs(false);assertEquals(7000,e.heard());int b=e.breaks;t.flush();assertEquals(Long.MIN_VALUE,e.heard());assertTrue(e.breaks>b);
+  t.configure(new Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_FLOAT).setSampleRate(48000).setChannelCount(2).build(),0,null);
+  List<Long> at=new ArrayList<>();e.out=(p,q)->at.add(q);ByteBuffer pcmFloat=ByteBuffer.allocateDirect(4800*8).order(ByteOrder.LITTLE_ENDIAN);for(int i=0;i<4800;i++)pcmFloat.putFloat(.2f).putFloat(.2f);pcmFloat.flip();t.handleBuffer(pcmFloat,0,1);assertEquals("float PCM also captured",2,at.size());
+ }
+ @Test public void measuresAPlainTone()throws Exception{
+  LyricVoice v=new LyricVoice(null);LyricEar e=new LyricEar();e.out=v::add;e.configure(16000,1);e.sample(tone(1000,16000,1,0,32000,0),0);
+  assertEquals(39,v.size());float[] r=v.row(10);int top=0;for(int i=0;i<LyricVoice.BANDS;i++)if(r[i]>r[top])top=i;
+  double mel=2595*Math.log10(1+1000/700.),lo=2595*Math.log10(1+80/700.),hi=2595*Math.log10(1+7000/700.);
+  assertEquals((mel-lo)/(hi-lo)*25-1,top,.51);assertEquals(500000,v.time(10));assertEquals(10,v.at(500000));assertEquals(11,v.at(500001));assertEquals(39,v.at(99999999));
+ }
+ @Test public void tellsTheMiddleFromTheSides(){
+  // 1 kHz in the middle, 3 kHz only on the left: half of that is shared and half is not.
+  LyricVoice v=new LyricVoice(null);LyricEar e=new LyricEar();e.out=v::add;e.configure(48000,2);
+  ByteBuffer b=ByteBuffer.allocateDirect(48000*4).order(ByteOrder.nativeOrder());
+  for(int i=0;i<48000;i++){double m=8000*Math.sin(2*Math.PI*1000*i/48000.),l=8000*Math.sin(2*Math.PI*3000*i/48000.);b.putShort((short)(m+l)).putShort((short)m);}
+  b.flip();e.sample(b,0);float[] r=v.row(8);
+  int w=LyricVoice.BANDS+4,mid=band(1000)*LyricVoice.WIDE/LyricVoice.BANDS,left=band(3000)*LyricVoice.WIDE/LyricVoice.BANDS;
+  assertTrue(r[w+mid]+" "+r[w+left],r[w+mid]<r[w+left]-1);assertTrue(mid!=left);
+ }
+ static int band(double hz){double lo=2595*Math.log10(1+80/700.),hi=2595*Math.log10(1+7000/700.);return (int)Math.round((2595*Math.log10(1+hz/700)-lo)/(hi-lo)*25-1);}
+ @Test public void theModelInTheAppWorks()throws Exception{
+  byte[] m=Library.read(RuntimeEnvironment.getApplication().getAssets().open("voice.bin"),65536);LyricVoice v=new LyricVoice(m);
+  Random r=new Random(1);for(int i=0;i<1300;i++){float[] p=new float[1600];for(int k=0;k<1600;k++)p[k]=(float)(.1*r.nextGaussian());v.add(p,i*50000L);}
+  float[] s=v.sung(0,v.size());assertEquals(1299,s.length);for(float x:s)assertTrue(x>=-3.9&&x<=3.9);
+  try{new LyricVoice(new byte[100]);fail();}catch(IllegalArgumentException expected){}
+ }
+ @Test public void aLongSessionForgetsTheOldestHalf(){
+  LyricVoice v=new LyricVoice(null);float[] p=new float[1600];int n=LyricVoice.MAX+500;for(int i=0;i<n;i++)v.add(p,i*50000L);
+  assertTrue(v.size()<LyricVoice.MAX);assertEquals((n-2)*50000L,v.time(v.size()-1));
+ }
+
+ // ---- titles
+ static Metadata icy(String s){return new Metadata(new IcyInfo(new byte[0],s,null));}
+ static Metadata hls(String artist,String title){return new Metadata(new TextInformationFrame("TIT2",null,ImmutableList.of(title)),new TextInformationFrame("TPE1",null,ImmutableList.of(artist)));}
+ @Test public void notesWhereEachTitleBegins(){
+  long[] now={Long.MIN_VALUE};LyricTitles t=new LyricTitles(()->now[0]);
+  t.onMetadata(icy("A - One - Two"));assertNull("no sound yet",t.current());
+  // A station says it once, before the sound starts. It must not be lost.
+  now[0]=1000;assertNotNull(t.current());assertEquals(1000,t.now.at);now[0]=1500;assertEquals(1000,t.current().at);assertEquals("A",t.now.artist);assertEquals("One - Two",t.now.title);assertFalse(t.now.began);assertTrue(t.now.song());
+  now[0]=5000;t.onMetadata(icy("A - One - Two"));assertEquals(1000,t.now.at);
+  now[0]=9000;t.onMetadata(hls("B","Three"));assertEquals(9000,t.now.at);assertTrue(t.now.began);
+  for(String s:new String[]{"","ADBREAK_LENGTH_30000","adbreak - x","A - B\u0007c"," - ","News at ten"}){now[0]++;t.onMetadata(icy(s));assertFalse(s,t.now.song());}
+  t.onMediaItemTransition(null,0);assertNull(t.now);
+  t.onMetadata(hls("B","Three"));assertFalse(t.now.began);t.onPlaybackStateChanged(Player.STATE_IDLE);assertNull(t.now);
+  t.onMetadata(new Metadata());assertNull(t.now);
+ }
+ @Test public void aBreakInTheSoundKeepsTheSongButNotItsPlace(){
+  long[] now={5000};LyricTitles t=new LyricTitles(()->now[0]);t.put("X","y");t.put("Ana","Lagu");LyricTitles.Title was=t.current();assertTrue(was.began);
+  t.restart();now[0]=Long.MIN_VALUE;assertNull(t.current());now[0]=90000;assertNotSame(was,t.current());assertEquals("Lagu",t.current().title);assertEquals(90000,t.current().at);assertFalse(t.current().began);
+  LyricTitles.Title one=t.current();t.put("X","y");t.put("Ana","Lagu");assertNotSame("played again",one,t.current());
+ }
+ @Test public void seesTheNextSongInWhatIsDownloaded()throws Exception{
+  StringBuilder b=new StringBuilder("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:7\n");
+  for(String n:new String[]{"ALAHAI","ALAHAI","ALAHAI","Satu, \\\"Dua\\\"".replace("\\\"","'")})b.append("#EXTINF:10,title=\"").append(n).append("\",artist=\"EZRA KAIRO\"\nhttps://x.example/").append(n.hashCode()).append(".aac\n");
+  androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist p=(androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist)new androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser().parse(android.net.Uri.parse("https://x.example/a.m3u8"),new ByteArrayInputStream(b.toString().getBytes("UTF-8")));
+  java.lang.reflect.Constructor<?> make=androidx.media3.exoplayer.hls.HlsManifest.class.getDeclaredConstructors()[0];make.setAccessible(true);Object m=make.newInstance(androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist.createSingleVariantMultivariantPlaylist("https://x.example/a.m3u8"),p);
+  LyricTitles.Title t=new LyricTitles.Title("EZRA KAIRO","ALAHAI",0,true);
+  assertEquals(18000,LyricTitles.change(m,12000,t));assertEquals("already on, whatever the title still says",0,LyricTitles.change(m,31000,t));assertEquals(0,LyricTitles.change(m,30000,t));
+  assertEquals("another artist",0,LyricTitles.change(m,0,new LyricTitles.Title("ANA","ALAHAI",0,true)));assertEquals("written otherwise",18000,LyricTitles.change(m,12000,new LyricTitles.Title("Ezra  Kairo","Alahai",0,true)));assertEquals(-1,LyricTitles.change(null,0,t));assertEquals(-1,LyricTitles.change(m,0,null));
+ }
+ @Test public void onceTheNextSongIsOnTheOldOneStaysOver(){
+  LyricTitles.Edge e=new LyricTitles.Edge();
+  assertFalse(e.over(-1,6500,0));assertFalse(e.over(7000,6500,100));assertTrue(e.over(6400,6500,200));assertFalse("a moment only",e.over(-1,6500,700));assertTrue(e.over(6400,6500,1300));assertFalse("another moment",e.over(-1,6500,1400));
+  assertTrue(e.over(6000,6500,1500));assertTrue(e.over(5000,6500,2500));assertTrue("however late the title",e.over(-1,6500,3000));assertTrue(e.over(20000,6500,90000));
+ }
+ @Test public void knowsHowEachKindOfStationNamesSongs()throws Exception{
+  LyricTitles.Timing era=LyricTitles.timing("https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"),hot=LyricTitles.timing("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8"),suria=LyricTitles.timing("https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3");
+  assertTrue(era.late<10000);assertTrue(hot.early>10000);assertEquals("SURIA_FM",suria.triton);assertNull(era.triton);
+  assertNull(LyricTitles.timing(null));
+  // The second address the app falls back to is the same station.
+  assertNotNull(LyricTitles.timing("https://stream.rcs.revma.com/gs7xxfmbv4uvv"));assertEquals("SURIA_FM",LyricTitles.timing("https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac").triton);
+  for(String u:new String[]{"","https://stream.rcs.revma.com/7ww2a4tbv4uvv/hls.m3u8","https://stream.rcs.revma.com/other/hls.m3u8","https://stream.rcs.revma.com.evil.example/gs7xxfmbv4uvv","https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMX.mp3"})assertNull(u,LyricTitles.timing(u));
+  // Exactly the ten stations the owner chose, by the addresses in the app's own list.
+  Set<String> on=new TreeSet<>();for(Library.Item x:Library.seed(RuntimeEnvironment.getApplication()))if(x.k==0&&LyricTitles.timing(x.u)!=null)on.add(x.t);
+  assertEquals(new TreeSet<>(Arrays.asList("Suria FM","SINAR","ERA","Hot FM","Kool 101","GEGAR","MIX","HITZ","LITE","Fly FM")),on);
+  LyricTitles.Title t=new LyricTitles.Title("a","b",500000,true);LyricTracker.Range r=Lyrics.range(t,era,Long.MIN_VALUE,200000);
+  assertTrue(r.a<500000&&r.b>=500000&&r.lo<r.a&&r.hi>r.b);
+  r=Lyrics.range(new LyricTitles.Title("a","b",500000,false),era,Long.MIN_VALUE,200000);assertEquals(300000,r.lo);
+  r=Lyrics.range(t,suria,400000,200000);assertTrue(r.a<400000&&r.b>=400000);
+ }
+ static String cue(String artist,String title,long at,String seconds,String type){
+  return "<nowplaying-info mountName=\"SURIA_FM\" type=\""+type+"\"><property name=\"cue_time_duration\"><![CDATA["+seconds+"]]></property><property name=\"cue_time_start\"><![CDATA["+at+"]]></property><property name=\"cue_title\"><![CDATA["+title+"]]></property><property name=\"track_artist_name\"><![CDATA["+artist+"]]></property></nowplaying-info>";
+ }
+ @Test public void readsTritonsLogByTheServersClock(){
+  String x=cue("ANA & ANI","Lagu Satu",1000000,"200.5","track");
+  assertEquals(60000,LyricCue.read(x,"Ana, Ani","LAGU SATU",1060000));assertEquals("not up yet",-5000,LyricCue.read(x,"Ana, Ani","Lagu Satu",995000));
+  assertEquals(0,LyricCue.read(x,"Ana, Ani","Lagu",1060000));assertEquals(0,LyricCue.read(x,"Ana, Ani","Lagu Satu Lagi",1060000));assertEquals(0,LyricCue.read(x,"Budi","Lagu Satu",1060000));assertEquals("long over",0,LyricCue.read(x,"Ana, Ani","Lagu Satu",1240000));
+  assertEquals("a jingle",0,LyricCue.read(cue("Ana","Lagu",1000000,"10","track"),"Ana","Lagu",1005000));assertEquals(0,LyricCue.read(cue("Ana","Lagu",1000000,"200","ad"),"Ana","Lagu",1005000));
+  assertEquals("two times",0,LyricCue.read(cue("Ana","Lagu",1000000,"200","track")+cue("Ana","Lagu",1049000,"200","track"),"Ana","Lagu",1060000));
+  assertEquals(0,LyricCue.read("","Ana","Lagu",1));assertEquals(0,LyricCue.read(cue("Ana","Lagu",1000000,"x","track"),"Ana","Lagu",1005000));
+ }
+
+ // ---- the lyrics source
+ static String lrc(int seed){LyricLines l=song(seed,12);StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000/10,l.text(i)));return b.toString();}
+ static String row(int id,String artist,String title,String album,String lrc){
+  try{return new org.json.JSONObject().put("id",id).put("artistName",artist).put("trackName",title).put("albumName",album).put("duration",200).put("instrumental",false).put("syncedLyrics",lrc==null?org.json.JSONObject.NULL:lrc).toString();}catch(org.json.JSONException e){throw new AssertionError(e);}
+ }
+ @Test @Config(sdk={21,35}) public void takesOnlyTheSameSongAndTheWordsMostRowsAgreeOn()throws Exception{
+  String a=lrc(1),b=lrc(2);
+  assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","ANA","lagu").size());
+  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("a tie",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu","Konsert Live",a)+","+row(2,"Ani","Lagu","",a)+","+row(3,"Ana","Lagu (Remix)","",a)+","+row(4,"Ana","Lagu","",null)+","+row(5,"Ana","Lagu","","[99:99]x")+"]","Ana","Lagu").size());
+  // One row sent twice is one voice; rows without a number or with an impossible length have none.
+  assertEquals(0,LyricSource.read("["+row(9,"Ana","Lagu","",a)+","+row(9,"Ana","Lagu","",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals(0,LyricSource.read("["+row(0,"Ana","Lagu","",a)+"]","Ana","Lagu").size());
+  for(double d:new double[]{0,1,20,1000,Double.MAX_VALUE})assertEquals(""+d,0,LyricSource.read("["+row(1,"Ana","Lagu","",a).replace("\"duration\":200","\"duration\":"+d)+"]","Ana","Lagu").size());
+  assertEquals(1,LyricSource.read("["+row(1,"Ana","Señorita","",a)+"]","Ana","SENORITA").size());assertEquals(0,LyricSource.read("["+row(1,"","Lagu","",a)+"]","","Lagu").size());
+  assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu (Cover)","",a)+"]","Ana","Lagu").size());
+  // Guests may be left out, but two different ones are two recordings.
+  assertEquals(1,LyricSource.read("["+row(1,"Ana feat. Budi","Lagu","",a)+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","Ana / Budi","Lagu").size());
+  assertEquals(1,LyricSource.read("["+row(1,"Ana & Cici, Budi Bin X","Lagu","",a)+"]","Ana / BUDI B","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Alice","Lagu","",a)+"]","Ana / Al","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Aminah","Lagu","",a)+"]","Ana / Amina","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Cici","Lagu","",a)+"]","Ana / Budi","Lagu").size());
+  assertEquals("AMAN RA",LyricSource.first("AMAN RA / AMIR MASDI"));assertEquals("Ana",LyricSource.first("Ana ft. Ani"));assertEquals("Lagu (Live)",LyricSource.plain("Lagu (feat. Ani) (Live)"));
+ }
+/** A small web server for one answer; it counts what it is asked. */
+ static final class Web implements Closeable {
+  final ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));final AtomicInteger asked=new AtomicInteger();final AtomicReference<String> seen=new AtomicReference<>("");volatile java.util.concurrent.CountDownLatch hold;
+  Web(String head,byte[] body)throws IOException{
+   Thread t=new Thread(()->{try{while(true){Socket k=s.accept();new Thread(()->{try(Socket c=k){
+    int n=0;byte[] b=new byte[4096];n=c.getInputStream().read(b);asked.incrementAndGet();seen.set(new String(b,0,Math.max(0,n),"UTF-8"));if(hold!=null)hold.await();
+    OutputStream o=c.getOutputStream();o.write(("HTTP/1.1 "+head+"\r\nContent-Length: "+body.length+"\r\nConnection: close\r\n\r\n").getBytes());o.write(body);
+   }catch(Exception gone){}}).start();}}catch(IOException end){}});t.setDaemon(true);t.start();LyricSource.base="http://127.0.0.1:"+s.getLocalPort();LyricSource.blocked=0;
+  }
+  public void close()throws IOException{s.close();LyricSource.base="https://lrclib.net";LyricSource.blocked=0;}
+ }
+ static LyricCall yes(){return new LyricCall(()->true);}
+ @Test public void waitsWhenTheSourceAsksTo()throws Exception{
+  try(Web w=new Web("429 Slow\r\nRetry-After: 7200",new byte[0])){
+   for(int i=0;i<3;i++)try{LyricSource.find("Ana","Lagu & dua",yes());fail();}catch(IOException expected){}
+   assertEquals(1,w.asked.get());assertTrue(w.seen.get(),w.seen.get().contains("track_name=Lagu+%26+dua&artist_name=Ana"));
+   assertTrue(LyricSource.blocked-android.os.SystemClock.elapsedRealtime()>=7199000);
+  }
+  long now=1798243200000L;
+  for(int i=0;i<50;i++){
+   long p=LyricSource.pause("7200",0,now);assertTrue(p>=7200000&&p<=7200000*1.3);p=LyricSource.pause("Wed, 30 Dec",now+300000000L,now);assertTrue(p>=300000000L&&p<=390000000L);
+   p=LyricSource.pause(null,0,now);assertTrue(p>=60000&&p<=78000);assertTrue(LyricSource.pause("-5",0,now)>=60000);assertTrue(LyricSource.pause("0",0,now)>=1000);
+  }
+ }
+ @Test public void aBusySourceIsLeftAloneAndARedirectIsNotFollowed()throws Exception{
+  try(Web w=new Web("503 Busy\r\nRetry-After: 7200",new byte[0])){for(int i=0;i<3;i++)try{LyricSource.find("Ana","Lagu V",yes());fail();}catch(IOException expected){}assertEquals(1,w.asked.get());}
+  try(Web to=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes());Web w=new Web("302 Found\r\nLocation: http://127.0.0.1:"+to.s.getLocalPort()+"/x",new byte[0])){
+   try{LyricSource.find("Ana","Lagu W",yes());fail();}catch(IOException expected){}assertEquals(1,w.asked.get());assertEquals(0,to.asked.get());
+  }
+ }
+ /** Called off between the connection and the request, and tried again on the same connection afterwards. */
+ @Test public void nothingLeavesOnceCalledOff()throws Exception{
+  try(Web w=new Web("200 OK","x".getBytes())){
+   for(int i=0;i<10;i++){int[] n={0};LyricCall[] c={null};c[0]=new LyricCall(()->{if(++n[0]==2)c[0].cancel();return n[0]<2;});try{c[0].get(LyricSource.base+"/",2000);fail();}catch(IOException expected){}assertEquals("asked again after connecting",2,n[0]);}
+   Thread.sleep(200);assertEquals("",w.seen.get());
+  }
+ }
+
+
+ @Test public void takesNothingButGoodAnswers()throws Exception{
+  byte[] body=("["+row(1,"Ana","Lagu P","",lrc(1))+"]").getBytes("UTF-8");
+  for(String head:new String[]{"200 OK\r\nContent-Type: text/html","200 OK","302 Found\r\nLocation: http://127.0.0.1:1/\r\nContent-Type: application/json","500 No\r\nContent-Type: application/json"})
+   try(Web w=new Web(head,body)){try{LyricSource.find("Ana","Lagu P",yes());fail(head);}catch(IOException expected){}}
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+new String(new char[LyricSource.MAX]).replace('\0',' ')+"]").getBytes())){try{LyricSource.find("Ana","Lagu P",yes());fail();}catch(IOException tooLarge){}}
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json; charset=utf-8",body)){for(int i=0;i<3;i++)assertEquals(1,LyricSource.find("Ana","Lagu P",yes()).size());assertEquals("kept",1,w.asked.get());}
+ }
+ @Test public void asksOnceForTheSameSongAndAgainLaterWhenThereWasNone()throws Exception{
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
+   List<Thread> all=new ArrayList<>();for(int i=0;i<4;i++){Thread t=new Thread(()->{try{LyricSource.find("Ana","Lagu Q",yes());}catch(Exception e){}});all.add(t);t.start();}for(Thread t:all)t.join();
+   assertEquals(1,w.asked.get());org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(11));LyricSource.find("Ana","Lagu Q",yes());assertEquals(2,w.asked.get());
+  }
+ }
+ @Test public void aCallThatIsOffAsksNothingAndOneUnderWayIsCut()throws Exception{
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
+   LyricCall c=yes();c.cancel();try{LyricSource.find("Ana","Lagu R",c);fail();}catch(IOException expected){}
+   try{LyricSource.find("Ana","Lagu R",new LyricCall(()->false));fail();}catch(IOException expected){}
+   try{LyricCue.began("SURIA_FM","Ana","Lagu R",c);fail();}catch(IOException expected){}
+   assertEquals(0,w.asked.get());
+   w.hold=new java.util.concurrent.CountDownLatch(1);LyricCall d=yes();AtomicReference<Exception> end=new AtomicReference<>();Thread t=new Thread(()->{try{LyricSource.find("Ana","Lagu S",d);}catch(Exception e){end.set(e);}});t.start();
+   for(int i=0;i<200&&w.asked.get()==0;i++)Thread.sleep(10);assertEquals(1,w.asked.get());d.cancel();t.join(4000);assertFalse("still waiting",t.isAlive());assertNotNull(end.get());w.hold.countDown();
+  }
+ }
+
+ // ---- songs heard before
+ private static final int IN=LyricVoice.IN;
+ private static byte[] toneModel(){ByteBuffer net=ByteBuffer.allocate(4*(IN+3)).order(ByteOrder.LITTLE_ENDIAN);net.putFloat(4*LyricVoice.BANDS,-1).putFloat(4*(IN+1),6).putFloat(4*(IN+2),-3);return net.array();}
+ /** Made-up music: three notes that change four times a second, as the seed of each bar says. seeds[i] is the i-th ten seconds. */
+ private static LyricVoice play(int[] seeds,double from,double to,long at,double gain){
+  LyricVoice v=new LyricVoice(toneModel());Random noise=new Random((long)(from*7+gain*100));
+  for(int k=(int)(from*20);k<(int)(to*20);k++){
+   float[] p=new float[1600];int note=k/5;Random r=new Random(seeds[k/200]*1000L+note%40);double f1=100+r.nextInt(500),f2=600+r.nextInt(1500),f3=2200+r.nextInt(4000),l1=r.nextDouble(),l2=r.nextDouble(),l3=r.nextDouble();
+   for(int i=0;i<800;i++){double z=2*Math.PI*(k*800L+i)/16000;p[i]=p[i+800]=(float)(gain*(l1*Math.sin(f1*z)+l2*Math.sin(f2*z)+l3*Math.sin(f3*z)+.02*noise.nextGaussian())/4);}
+   v.add(p,at+(k-(long)(from*20))*50000L);
+  }
+  return v;
+ }
+ private static int[] seeds(int... s){return s;}
+ private static final LyricTracker.Range BEGAN=new LyricTracker.Range(-20000,20000,0,2000,1000);
+ private static List<LyricLines> until(int seconds){return Collections.singletonList(at("[00:05]satu dua",String.format(Locale.ROOT,"[%02d:%02d]tiga empat",seconds/60,seconds%60)));}
+ private static File folder()throws IOException{File f=File.createTempFile("songs","");assertTrue(f.delete());return f;}
+ /** Another day, louder and with other noise, tuned in halfway: the place is known after twenty seconds, and the rest of the song counts as heard. */
+ @Test public void aSongHeardOnceIsRecognisedHalfway()throws Exception{
+  int[] song=seeds(1,2,3,4,5,6,7,8,9,10,11,12);File dir=folder();LyricMemory m=new LyricMemory(dir);m.open("a");
+  LyricVoice v=play(song,0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  m=new LyricMemory(dir);m.open("a");assertEquals(1,m.kinds());v=play(song,43,90,5_000_000_000L,.8);
+  assertFalse(m.hear(v,0,v.at(5_000_000_000L+19_000_000L),until(110)));assertFalse("one window is not enough",m.known());
+  m.hear(v,0,v.at(5_000_000_000L+22_000_000L),until(110));assertTrue(m.known());
+  assertEquals(5_000_000-43_000,m.began().a,200);
+  float[] now=v.sung(0,440);LyricMemory.Heard h=m.with(now,v.time(0)/1000);assertEquals(5_000_000-43_000,h.at,200);assertEquals(120*20,h.voice.length,20);
+  int o=(int)((v.time(0)/1000-h.at)/50);for(int i=0;i<440;i++)assertEquals("what is heard now goes first",now[i],h.voice[o+i],0);
+  m.restart();assertFalse(m.known());assertSame(now,m.with(now,0).voice);
+  m.open("b");assertEquals("another song",0,m.kinds());
+ }
+ @Test public void anotherSongOrVersionIsNotRecognised()throws Exception{
+  File dir=folder();LyricMemory m=new LyricMemory(dir);m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  v=play(seeds(21,22,23,24,25,26,27,28),0,80,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());
+  // It begins the same and goes on otherwise: believed at first, and given up twenty seconds later.
+  m.restart();v=play(seeds(1,2,3,31,32,33,34,35),0,80,0,.5);m.hear(v,0,v.at(30_000_000),until(110));assertTrue(m.known());assertTrue(m.hear(v,0,v.at(51_000_000),until(110)));assertFalse(m.known());
+ }
+ /** Twenty seconds that match are not enough when the half minute before them does not. */
+ @Test public void whatWasHeardBeforeMustAgreeToo()throws Exception{
+  LyricMemory m=new LyricMemory(folder());m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  v=play(seeds(0,31,32,33,5,6,7),10,62,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());
+  v=play(seeds(0,2,3,4,5,6,7),10,62,0,.5);m.restart();m.hear(v,0,v.size(),until(110));assertTrue(m.known());
+ }
+ @Test public void aPrintIsFoundInOnePlaceOrNone(){
+  Random r=new Random(8);int[] up=new int[900],known=new int[900];for(int i=0;i<900;i++){up[i]=r.nextInt(1<<24);known[i]=0xFFFFFF;}
+  LyricPrint p=new LyricPrint(up,known);assertEquals(300,p.find(p.part(300,400)));
+  int[] q=Arrays.copyOfRange(up,300,400);for(int i=0;i<100;i++)q[i]^=r.nextInt(1<<24)&r.nextInt(1<<24);assertEquals("a quarter of it wrong",300,p.find(new LyricPrint(q,Arrays.copyOf(known,100))));
+  for(int i=0;i<100;i++)q[i]=r.nextInt(1<<24);assertEquals(-1,p.find(new LyricPrint(q,Arrays.copyOf(known,100))));
+  System.arraycopy(up,300,up,700,100);up[720]^=1;assertEquals("in two places",-1,p.find(p.part(300,400)));
+  assertEquals("nothing to compare",-1,p.find(new LyricPrint(new int[100],new int[100])));assertEquals("longer than the song",-1,p.part(0,50).find(p.part(0,100)));
+ }
+ /** A refrain copied within the song is in two places, and in a song cut short the second place is missing. */
+ @Test public void aRefrainInTwoPlacesIsNoPlace()throws Exception{
+  int[] song=seeds(1,2,3,4,5,6,7,8,2,3,4,12);File dir=folder();LyricMemory m=new LyricMemory(dir);m.open("a");LyricVoice v=play(song,0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  v=play(song,80,110,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());
+  dir=folder();m=new LyricMemory(dir);m.open("a");v=play(song,0,101,0,.5);m.keep(v,0,v.at(101_000_000),BEGAN);assertEquals(1,m.kinds());
+  v=play(song,10,60,0,.5);m.hear(v,0,v.size(),until(180));assertFalse("cut short long before the lyrics end",m.known());
+  m.restart();m.hear(v,0,v.size(),until(115));assertTrue(m.known());
+ }
+ @Test public void onlyWholeSongsAreKeptAndBadFilesGo()throws Exception{
+  File dir=folder();LyricMemory m=new LyricMemory(dir);m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);
+  m.keep(v,0,v.at(60_000_000),BEGAN);assertEquals("a minute of it",0,m.kinds());m.keep(v,0,v.size(),BEGAN);assertEquals(1,m.kinds());
+  File f=dir.listFiles()[0];assertEquals(1,dir.listFiles().length);assertTrue(""+f.length(),f.length()<12*1000);assertTrue("no title in the name",f.getName().matches("[0-9a-f]{32}-0"));
+  byte[] all=java.nio.file.Files.readAllBytes(f.toPath());
+  for(int cut:new int[]{0,3,30,all.length/2,all.length-1}){java.nio.file.Files.write(f.toPath(),Arrays.copyOf(all,cut));m=new LyricMemory(dir);m.open("a");assertEquals(""+cut,0,m.kinds());assertFalse(f.exists());}
+  java.nio.file.Files.write(f.toPath(),all);m=new LyricMemory(dir);m.open("a");assertEquals(1,m.kinds());
+ }
+ /** Switched off before, or while, a song is written: nothing is left. Switched on again, songs are noted again. */
+ @Test public void nothingIsWrittenOnceErased()throws Exception{
+  File dir=folder();LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);LyricMemory old=new LyricMemory(dir);old.open("a");
+  LyricMemory.erase(dir);old.keep(v,0,v.size(),BEGAN);assertFalse("it was waiting",dir.exists());
+  // The writer stops just before it makes its file, for as long as it takes to erase, or half a second when erasing has to wait for it.
+  java.util.concurrent.CountDownLatch writing=new java.util.concurrent.CountDownLatch(1),gone=new java.util.concurrent.CountDownLatch(1);
+  File slow=new File(dir.getPath()){@Override public boolean isDirectory(){boolean is=super.isDirectory();if(!is)mkdirs();writing.countDown();try{gone.await(500,java.util.concurrent.TimeUnit.MILLISECONDS);}catch(InterruptedException e){}mkdirs();return true;}};
+  LyricMemory under=new LyricMemory(slow);under.open("a");Thread t=new Thread(()->under.keep(v,0,v.size(),BEGAN));t.start();
+  assertTrue(writing.await(5,java.util.concurrent.TimeUnit.SECONDS));LyricMemory.erase(dir);gone.countDown();t.join();assertFalse("it was under way",dir.exists());
+  LyricMemory m=new LyricMemory(dir);m.open("a");m.keep(v,0,v.size(),BEGAN);assertEquals(1,dir.list().length);
+ }
+ @Test public void theMemoryNeverPassesFourMegabytes()throws Exception{
+  File dir=folder();assertTrue(dir.mkdirs());for(int i=0;i<150;i++){File f=new File(dir,"old"+i);java.nio.file.Files.write(f.toPath(),new byte[38000]);assertTrue(f.setLastModified(1000000L+i*1000));}
+  LyricMemory m=new LyricMemory(dir);m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  long size=0;for(File f:dir.listFiles())size+=f.length();assertTrue(""+size,size<=4000000&&size>3900000);assertFalse(new File(dir,"old0").exists());m=new LyricMemory(dir);m.open("a");assertEquals("the newest stays",1,m.kinds());
+ }
+ @Test public void theMemoryStaysSmall()throws Exception{
+  File dir=folder();assertTrue(dir.mkdirs());for(int i=0;i<230;i++){File f=new File(dir,"old"+i);assertTrue(f.createNewFile());assertTrue(f.setLastModified(1000000L+i*1000));}
+  LyricMemory m=new LyricMemory(dir);m.open("a");LyricVoice v=play(seeds(1,2,3,4,5,6,7,8,9,10,11,12),0,120,0,.5);m.keep(v,0,v.size(),BEGAN);
+  assertEquals(200,dir.list().length);assertFalse("the oldest go first",new File(dir,"old0").exists());assertTrue(new File(dir,"old229").exists());m=new LyricMemory(dir);m.open("a");assertEquals(1,m.kinds());
+  for(int k=1;k<5;k++){v=play(seeds(k*20+1,k*20+2,k*20+3,k*20+4,k*20+5,k*20+6,k*20+7,k*20+8,k*20+9,k*20+10,k*20+11,k*20+12),0,120,0,.5);m.hear(v,0,v.size(),until(110));assertFalse(m.known());m.keep(v,0,v.size(),BEGAN);m.restart();}
+  assertEquals("versions of one song",3,m.kinds());
+ }
+ /** The second verse has the rhythm of the first. Tuned in there the singing fits both; also later the wrong one is not believed. */
+ @Test public void aVerseWithATwinIsNotBelieved(){
+  StringBuilder b=new StringBuilder();Random r=new Random(3);double t=10;List<Integer> gap=new ArrayList<>(),n=new ArrayList<>();for(int i=0;i<12;i++){gap.add(3+r.nextInt(6));n.add(2+r.nextInt(6));}
+  for(int verse=0;verse<2;verse++)for(int i=0;i<12;i++){int c=(int)(t*100);b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]",c/6000,c/100%60,c%100));for(int k=0;k<n.get(i);k++)b.append("v").append(verse).append("w").append(i).append((char)('a'+k)).append(' ');b.append('\n');t+=gap.get(i);}
+  LyricLines l=LyricLines.parse(b.toString());double length=(t-10)/2;long start=9_000_000;float[] h=heard(l,10+length,length-2,4);
+  LyricTracker.Range far=LyricTracker.Range.flat(start+(long)(1000*(10+length))-250000,start+(long)(1000*(10+length))+10000),near=new LyricTracker.Range(start-20000,start+20000,start-2000,start+2000,1000);
+  LyricTracker.Fit f=LyricTracker.fit(h,start+(long)(1000*(10+length)),Collections.singletonList(LyricTracker.sung(l,1200)),Collections.singletonList(l),far),g=LyricTracker.fit(h,start+(long)(1000*(10+length)),Collections.singletonList(LyricTracker.sung(l,1200)),Collections.singletonList(l),near);
+  assertTrue(""+f.twin,f.twin>LyricGate.TWIN);assertTrue("known from the title",g.twin<0);
+  LyricLines x=song(1,20);LyricGate gate=new LyricGate();LyricTracker.Fit doubt=new LyricTracker.Fit(0,5000,.99,.5,.8),later=new LyricTracker.Fit(0,5100,.99,.5,.3),other=new LyricTracker.Fit(0,60000,.99,.5,.3),known=new LyricTracker.Fit(0,5000,.99,.5,-1);
+  for(int i=0;i<3;i++)assertFalse(gate.pass(doubt,x));for(int i=0;i<3;i++)assertFalse("later",gate.pass(later,x));gate.down();for(int i=0;i<3;i++)assertFalse("after a break",gate.pass(later,x));
+  assertFalse(gate.pass(other,x));assertTrue(gate.pass(other,x));gate.down();assertFalse(gate.pass(known,x));assertTrue("recognised after all",gate.pass(known,x));
+ }
+
+ // ---- on screen
+ /** In the real app too, but never before the listener agreed. Off again, what was noted about songs goes. */
+ @Test public void offUntilAgreedTo()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();assertFalse(LyricMode.on(c));c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertTrue(LyricMode.on(c));
+  File dir=LyricMode.folder(c);assertTrue(dir.mkdirs());assertTrue(new File(dir,"x-0").createNewFile());Main m=Robolectric.buildActivity(Main.class).setup().get();
+  Options o=new Options(m);LyricMode.toggle(o);assertFalse(LyricMode.on(c));assertFalse(dir.exists());
+  LyricMode.toggle(o);assertFalse("it asks first",LyricMode.on(c));android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(10);assertTrue(LyricMode.on(c));m.finish();
+ }
+ private static LyricSheet sheet(LyricLines l,LyricSheet.Pick p){
+  LyricSheet v=new LyricSheet(RuntimeEnvironment.getApplication(),20,20,p);v.lines(l);v.measure(View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(400,View.MeasureSpec.EXACTLY));v.layout(0,0,1200,400);return v;
+ }
+ private static String bright(LyricSheet v){StringBuilder b=new StringBuilder();for(int i=0;i<v.rows.length;i++)if(v.rows[i].getAlpha()>.5f)b.append(v.rows[i].getText()).append(' ');return b.toString().trim();}
+ /** Four lines are bright, one before the one that should be sung and two after it, and they are in view. */
+ @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void fourLinesAtATime(){
+  LyricLines l=at("[00:10]a","[00:20]b","[00:30]c","[00:40]d","[00:50]e","[01:00]f","[01:10]g","[01:20]h");LyricSheet v=sheet(l,null);
+  v.at(-1,LyricSheet.ABOUT);assertEquals("a b c d",bright(v));v.at(0,LyricSheet.ABOUT);assertEquals("a b c d",bright(v));v.at(1,LyricSheet.ABOUT);assertEquals("a b c d",bright(v));
+  v.at(3,LyricSheet.ABOUT);assertEquals("c d e f",bright(v));v.at(7,LyricSheet.ABOUT);assertEquals("e f g h",bright(v));
+  v.at(3,LyricSheet.EXACT);assertEquals("only now the line itself stands out",1,v.rows[3].getAlpha(),0);assertTrue(v.rows[2].getAlpha()<.7);
+  shadowOf(1000);v.computeScroll();LyricSheet w=sheet(l,null);w.at(4,LyricSheet.ABOUT);w.layout(0,0,1200,399);assertTrue(w.rows[3].getTop()>=w.getScrollY()&&w.rows[3].getBottom()<=w.getScrollY()+399);
+  v.at(-1,LyricSheet.FREE);assertEquals("a b c d e f g h",bright(v));v.lines(at("[00:10]a"));v.at(0,LyricSheet.ABOUT);assertEquals("a",bright(v));v.lines(null);v.at(3,LyricSheet.ABOUT);assertEquals(0,v.rows.length);
+ }
+ @Test public void aLineInDoubtIsNeverShown(){
+  LyricLines l=at("[00:10]satu","[00:20]dua","[00:30]tiga").doubting(BitSet.valueOf(new long[]{2}));LyricSheet v=sheet(l,null);
+  assertEquals(2,v.rows.length);v.at(1,LyricSheet.EXACT);assertEquals(1,v.rows[0].getAlpha(),0);v.at(2,LyricSheet.EXACT);assertEquals(1,v.rows[1].getAlpha(),0);
+ }
+ /** A tap or OK names the line, also past a line in doubt. Where a touch closes Ambient it takes none. */
+ @Test public void aLineCanBePicked(){
+  LyricLines l=at("[00:10]satu","[00:20]dua","[00:30]tiga").doubting(BitSet.valueOf(new long[]{2}));int[] got={-1};LyricSheet v=sheet(l,(x,i)->{assertSame(l,x);got[0]=i;});
+  assertTrue(v.rows[1].isFocusable());v.rows[1].performClick();assertEquals(2,got[0]);
+  ArrayList<View> f=new ArrayList<>();v.at(2,LyricSheet.ABOUT);v.addFocusables(f,View.FOCUS_UP,View.FOCUSABLES_ALL);assertEquals("one way in",Collections.<View>singletonList(v.rows[1]),f);
+  v=sheet(l,null);f.clear();v.addFocusables(f,View.FOCUS_UP,View.FOCUSABLES_ALL);assertTrue(f.isEmpty());assertFalse(v.rows[0].isClickable());assertFalse(v.rows[0].isFocusable());
+ }
+ @Test public void ambientIsUntouchedWhileSwitchedOff()throws Exception{
+  Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=Robolectric.buildService(Audio.class).create().get();
+  a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
+  Ambient.open(m);assertNull(m.ambient.lyricMode.follow);assertNull(a.lyricMode.ear.out);assertEquals(View.GONE,m.ambient.lyricMode.lyrics.getVisibility());assertEquals(View.GONE,m.ambient.lyricMode.test.getVisibility());assertEquals(View.VISIBLE,m.ambient.spectrum.getVisibility());
+  m.ambient.dismiss();a.onDestroy();
+ }
+ /** The panel keeps inside its room and the buttons stay on screen, on every kind of screen and with large type. */
+ @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void fitsEveryScreen()throws Exception{
+  for(String q:new String[]{"w960dp-h540dp-land-television-xhdpi","w360dp-h640dp-port-xhdpi","w320dp-h568dp-port-xhdpi","w411dp-h891dp-port-xxhdpi","w568dp-h320dp-land-xhdpi","w640dp-h360dp-land-xhdpi","w400dp-h800dp-port-xxhdpi","w800dp-h1280dp-port-hdpi","w1280dp-h800dp-land-hdpi"})for(float type:new float[]{1,1.3f,2}){
+   RuntimeEnvironment.setQualifiers(q);RuntimeEnvironment.setFontScale(type);
+   Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");
+   Ambient.open(m);Ambient v=m.ambient;View root=v.getWindow().getDecorView();int cover=v.art.getLayoutParams().width;
+   int w=m.getResources().getDisplayMetrics().widthPixels,h=m.getResources().getDisplayMetrics().heightPixels;Runnable lay=()->{root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);};
+   boolean was=Library.ms;String name=q+" "+type;int[] p=new int[2];
+   v.lyricMode.state(Lyrics.message(true,true,Lyrics.NONE));lay.run();
+   v.lyricMode.test.getLocationInWindow(p);assertTrue(name+" message",v.lyricMode.test.getHeight()>=v.lyricMode.test.getLayout().getHeight()&&p[1]>=0&&p[1]+v.lyricMode.test.getHeight()<=h);v.toggle.getLocationInWindow(p);assertTrue(name+" button under message",p[1]+v.toggle.getHeight()<=h);
+   String[] cues=new String[20];for(int i=0;i<20;i++)cues[i]=String.format(Locale.ROOT,"[%02d:%02d]Baris rekaan untuk ujian",i/10,i%10*6);
+   v.lyricMode.state("");v.lyricMode.lyrics(at(cues));v.lyricMode.place(LyricSheet.ABOUT);v.lyricMode.line(12);lay.run();v.toggle.getLocationInWindow(p);assertTrue(name+" button",p[1]+v.toggle.getHeight()<=h);
+   LyricSheet x=v.lyricMode.lyrics;x.getLocationInWindow(p);assertTrue(name+" lyrics "+x.getHeight(),p[1]>=0&&p[1]+x.getHeight()<=h);
+   assertEquals(11,x.first);int seen=0;for(int i=11;i<15;i++)if(x.rows[i].getTop()>=x.getScrollY()&&x.rows[i].getBottom()<=x.getScrollY()+x.getHeight())seen++;assertTrue(name+" lines in view: "+seen+" "+x.getHeight(),seen>=(type==1?4:1));
+   assertEquals(View.VISIBLE,v.lyricMode.test.getVisibility());for(boolean ms:new boolean[]{false,true})for(int how:new int[]{LyricSheet.FREE,LyricSheet.ABOUT}){
+    Library.ms=ms;v.lyricMode.place(-1);v.lyricMode.place(how);v.lyricMode.line(12);lay.run();android.text.Layout t=v.lyricMode.test.getLayout();assertTrue(name+" label",v.lyricMode.test.getHeight()>=t.getHeight());for(int i=0;i<t.getLineCount();i++){assertEquals(name+" cut: "+v.lyricMode.test.getText(),0,t.getEllipsisCount(i));assertTrue(name+" too wide: "+v.lyricMode.test.getText(),t.getLineWidth(i)<=v.lyricMode.test.getWidth());}
+    seen=0;for(int i=x.first;i<x.first+4;i++)if(x.rows[i].getTop()>=x.getScrollY()&&x.rows[i].getBottom()<=x.getScrollY()+x.getHeight())seen++;assertTrue(name+" lines under the label "+seen,type>1||seen==4);
+   }
+   Library.ms=was;v.lyricMode.place(LyricSheet.EXACT);assertEquals("nothing to add",View.GONE,v.lyricMode.test.getVisibility());
+   v.lyricMode.lyrics(null);lay.run();assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());assertEquals(name,cover,v.art.getLayoutParams().width);
+   v.dismiss();a.onDestroy();m.finish();
+  }
+ }
+ /** With a remote: up goes to the line being sung, OK picks it and gives the focus back, and left leaves without picking. */
+ @Test public void theRemoteReachesTheLines()throws Exception{
+  RuntimeEnvironment.setQualifiers("w960dp-h540dp-land-television-xhdpi");Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");
+  Ambient.open(m);Ambient v=m.ambient;View root=v.getWindow().getDecorView();v.lyricMode.lyrics.back=v.toggle;v.lyricMode.lyrics(song(2,40));v.lyricMode.place(LyricSheet.ABOUT);v.lyricMode.line(12);
+  root.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));root.layout(0,0,1920,1080);
+  android.app.Instrumentation in=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();in.setInTouchMode(false);shadowOf(100);assertTrue("toggle",v.toggle.requestFocus());assertSame(v.lyricMode.lyrics.rows[12],v.toggle.focusSearch(View.FOCUS_UP));
+  for(int key:new int[]{KeyEvent.KEYCODE_DPAD_LEFT,0}){
+   assertTrue(v.lyricMode.lyrics.rows[12].requestFocus());if(key!=0)v.lyricMode.lyrics.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));else v.lyricMode.lyrics.rows[12].performClick();
+   assertTrue(v.toggle.hasFocus());
+  }
+  assertTrue(v.lyricMode.lyrics.rows[12].requestFocus());v.lyricMode.lyrics(null);assertTrue("the lyrics go, the focus stays on screen",v.toggle.hasFocus());v.dismiss();a.onDestroy();
+ }
+ /** The whole way (Robolectric cannot measure MyStationX's own Ambient on API 21, with or without lyrics): a station names a song, the source has its words, singing is heard, Ambient shows the line; the next title clears it. */
+ @Test @Config(sdk={23,24,26,31,35}) public void fromRadioToAmbientAndBack()throws Exception{show("next");}
+ @Test @Config(sdk={23,35}) public void afterABreakTheTimeIsUnknown()throws Exception{show("break");}
+ @Test @Config(sdk={23,35}) public void switchingOffTakesTheLyricsDown()throws Exception{show("off");}
+ @Test public void aFaultInListeningLeavesTheLyrics()throws Exception{show("fault");}
+ private void show(String how)throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  LyricLines l=song(7,30);StringBuilder t=new StringBuilder();for(int i=0;i<l.size();i++)t.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000/10,l.text(i)));
+  byte[] body=("["+row(1,"Ana","Lagu Ujian","",t.toString())+"]").getBytes(StandardCharsets.UTF_8);
+  // One node that hears clear tones as singing. The real model needs real voices, so it is tested on recordings.
+  int in=LyricVoice.IN;ByteBuffer net=ByteBuffer.allocate(4*(in+3)).order(ByteOrder.LITTLE_ENDIAN);net.putFloat(4*LyricVoice.BANDS,-1).putFloat(4*(in+1),6).putFloat(4*(in+2),-3);Lyrics.model=net.array();
+  Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=Robolectric.buildService(Audio.class).create().get();
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){
+   a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
+   Ambient.open(m);assertNotNull(m.ambient);Ambient v=m.ambient;assertNotNull(v.lyricMode.follow);
+   assertEquals("nothing to say before a song",View.GONE,v.lyricMode.test.getVisibility());
+   long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;a.lyricMode.titles.put("X","before");
+   a.lyricMode.ear.configure(16000,1);float[] sung=LyricTracker.sung(l,1200);
+   Random r=new Random(5);boolean seen=false;double ph=0;int first=-1;
+   for(int k=0;k<20*160&&!seen;k++){
+    long at=zero+k*50000L;a.lyricMode.ear.cursor=at;if(k==20*10)a.lyricMode.titles.put("Ana","Lagu Ujian"); // the title comes 2 s after the start
+    ByteBuffer b=ByteBuffer.allocateDirect(1600).order(ByteOrder.nativeOrder());double song=k/20.-8;int q=(int)Math.floor(song*10);boolean voice=q>=0&&q<sung.length&&sung[q]>.2;
+    for(int i=0;i<800;i++){
+     double x=.05*r.nextGaussian(),z=k*.05+i/16000.;x+=.06*Math.sin(2*Math.PI*110*z)+.04*Math.sin(2*Math.PI*165*z);
+     ph+=2*Math.PI*(260+60*Math.sin(2*Math.PI*.7*z)+8*Math.sin(2*Math.PI*5.5*z))/16000;
+     if(voice)for(int n=1;n<14;n++)x+=.16/Math.sqrt(n)*Math.sin(n*ph);
+     b.putShort((short)(Math.max(-1,Math.min(1,x))*20000));
+    }
+    b.flip();a.lyricMode.ear.sample(b,at);
+    if(k%100==99){SystemClockStep.settle(v);if(first<0&&v.lyricMode.lyrics.getVisibility()==View.VISIBLE){first=k;assertEquals("a time from the title at first",View.VISIBLE,v.lyricMode.test.getVisibility());}seen=first>=0&&v.lyricMode.test.getVisibility()==View.GONE;}
+   }
+   assertTrue("never confirmed",seen);assertTrue("up within seconds of the title: "+first/20,first<=20*20);assertEquals(View.GONE,v.spectrum.getVisibility());assertEquals("the lyrics speak for themselves",View.GONE,v.lyricMode.test.getVisibility());
+   long now=(a.lyricMode.ear.cursor-zero)/1000-8000;int line=l.indexAt(now);
+   int top=v.lyricMode.lyrics.first;assertTrue("line "+top+" for "+line,top<=line&&line<top+4);
+   LyricEar e=a.lyricMode.ear;
+   if(how.equals("next")){a.lyricMode.titles.put("Y","next");SystemClockStep.settle(v);}
+   if(how.equals("break")){e.clear();e.cursor+=1000;shadowOf(1200);assertNotNull(e.out);}
+   if(how.equals("fault")){e.out=(p,z)->{throw new IllegalStateException();};e.sample(tone(440,16000,1,0,1600,0),e.cursor);shadowOf(2000);assertNull("not tapped again",e.out);}
+   if(how.equals("off")){c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();shadowOf(600);assertNull(e.out);assertEquals("",v.lyricMode.test.getText().toString());}
+   if(how.equals("fault"))assertEquals(View.VISIBLE,v.lyricMode.lyrics.getVisibility());
+   else if(how.equals("break")){SystemClockStep.settle(v);assertEquals("all of them, to choose from",View.VISIBLE,v.lyricMode.lyrics.getVisibility());assertTrue(v.lyricMode.lyrics.bright(0)&&v.lyricMode.lyrics.bright(l.size()-1));}
+   else{assertEquals(View.GONE,v.lyricMode.lyrics.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());}
+   v.dismiss();shadowOf(100);assertNull(e.out);assertNull(v.lyricMode.follow);
+   if(how.equals("fault")){Ambient.open(m);assertNotNull(e.out);m.ambient.dismiss();}
+  }finally{Lyrics.model=null;a.onDestroy();}
+ }
+ /** Only a song that began and ended while we listened is noted: not one that broke off, was left, or was on already. */
+ @Test @Config(sdk={21,35}) public void notesOnlySongsHeardToTheEnd()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();Lyrics.model=toneModel();
+  File dir=new File(c.getNoBackupFilesDir(),"songs");byte[] body=("["+row(1,"Ana","Lagu Ingat","",lrc(3))+"]").getBytes(StandardCharsets.UTF_8);
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){
+   for(String how:new String[]{"break","close","joined","off","next"}){
+    Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);java.util.concurrent.ExecutorService worker=(java.util.concurrent.ExecutorService)f.get(l);
+    LyricEar.Out out=a.lyricMode.ear.out;long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;if(!how.equals("joined"))a.lyricMode.titles.put("X","before");shadowOf(600);
+    float[] p=new float[1600];
+    for(int k=0;k<20*150;k++){
+     if(k==20*20)a.lyricMode.titles.put("Ana","Lagu Ingat");a.lyricMode.ear.cursor=zero+k*50000L;out.block(p,a.lyricMode.ear.cursor);
+     if(k%100==99){worker.submit(()->{}).get();worker.submit(()->{}).get();worker.submit(()->{}).get();shadowOf(600);if(k<900)Thread.sleep(20);}
+    }
+    for(int i=0;i<12;i++){shadowOf(600);Thread.sleep(20);}
+    if(how.equals("joined")){a.lyricMode.titles.clear();a.lyricMode.titles.put("Ana","Lagu Ingat");shadowOf(6000);worker.submit(()->{}).get();shadowOf(600);}
+    if(how.equals("break")){a.lyricMode.ear.clear();shadowOf(1200);}
+    if(how.equals("off")){
+     // The song is over and its note waits for its turn when the listener leaves and switches lyrics off.
+     java.util.concurrent.CountDownLatch turn=new java.util.concurrent.CountDownLatch(1);worker.execute(()->{try{turn.await();}catch(InterruptedException e){}});
+     a.lyricMode.titles.put("Y","next");shadowOf(1200);l.close();LyricMemory.erase(dir);turn.countDown();
+    }else if(how.equals("close"))l.close();else{a.lyricMode.titles.put("Y","next");shadowOf(1200);worker.submit(()->{}).get();l.close();}
+    assertTrue(worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));a.onDestroy();
+    String[] files=dir.list();assertEquals(how,how.equals("next")?1:0,files==null?0:files.length);
+   }
+  }finally{Lyrics.model=null;}
+ }
+ /** The station stops sending titles: the lyrics go once the song must be over, also after a break, a pause or closing Ambient, and the next title brings its own. */
+ @Test @Config(sdk={21,35}) public void anOldTitleDoesNotKeepItsLyrics()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  LyricLines words=LyricLines.parse(lrc(3));long limit=LyricWords.of(words).last()+Lyrics.END+30000;
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Lama","",lrc(3))+","+row(2,"Ana","Lagu Baru","",lrc(3))+"]").getBytes(StandardCharsets.UTF_8))){
+   for(String how:new String[]{"free","break","closed","picked"}){
+    Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");LyricLines[] up={null};
+    Lyrics.Screen s=new Lyrics.Screen(){public void lyrics(LyricLines x){up[0]=x;}public void line(int i){}public void state(String x){}};
+    Lyrics f=new Lyrics(a,s);a.lyricMode.ear.cursor=1_000_000_000L;f.open();a.lyricMode.titles.put("Ana","Lagu Lama");long since=android.os.SystemClock.elapsedRealtime();
+    for(int i=0;i<40&&up[0]==null;i++){shadowOf(100);Thread.sleep(25);}assertNotNull(how,up[0]);
+    if(how.equals("break")){a.lyricMode.ear.clear();a.lyricMode.ear.cursor+=1000;for(int i=0;i<40;i++){shadowOf(100);Thread.sleep(10);}assertNotNull(up[0]);}
+    if(how.equals("closed")){f.close();f=new Lyrics(a,s);f.open();for(int i=0;i<40&&up[0]==null;i++){shadowOf(100);Thread.sleep(25);}assertNotNull(up[0]);}
+    if(how.equals("picked"))f.pick(up[0],0);
+    shadowOf(limit-2000-(android.os.SystemClock.elapsedRealtime()-since));assertNotNull(how+" not too soon",up[0]);
+    shadowOf(3000);assertNull(how,up[0]);shadowOf(3600000);assertNull(how,up[0]);
+    a.lyricMode.titles.put("Ana","Lagu Baru");for(int i=0;i<40&&up[0]==null;i++){shadowOf(100);Thread.sleep(25);}assertNotNull("the next one",up[0]);f.close();a.onDestroy();
+   }
+  }
+ }
+ /** What the owner saw: a song that is on already. All lyrics at once, and after a tap they follow. A song that begins later follows by itself, except where titles come at no fixed time. */
+ @Test @Config(sdk={21,35}) public void lyricsAreUpAtOnceAndFollowATap()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();LyricLines l=song(9,30);StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000/10,l.text(i)));
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Tekan","",b.toString())+"]").getBytes(StandardCharsets.UTF_8))){
+   for(String url:new String[]{"https://stream.rcs.revma.com/gs7xxfmbv4uvv","https://stream.rcs.revma.com/3930238mtd3vv"}){
+    boolean era=url.contains("gs7");Audio a=radio("X",url);LyricLines[] up={null};int[] line={-9},how={-9};
+    Lyrics f=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines x){up[0]=x;line[0]=-9;}public void line(int i){line[0]=i;}public void state(String s){}public void place(int h){how[0]=h;}});
+    long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;f.open();a.lyricMode.titles.put("Ana","Lagu Tekan");
+    for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
+    assertNotNull("up without any listening",up[0]);assertEquals(LyricSheet.FREE,how[0]);assertEquals(-9,line[0]);
+    f.pick(up[0],10);assertEquals(LyricSheet.EXACT,how[0]);assertEquals(10,line[0]);
+    a.lyricMode.ear.cursor=zero+(l.time(14)-l.time(10))*1000;shadowOf(600);assertEquals("it goes on from there",14,line[0]);
+    f.pick(up[0],12);assertEquals("corrected",12,line[0]);
+    a.lyricMode.titles.put("Y","");shadowOf(600);assertNull(up[0]);
+    a.lyricMode.ear.cursor=zero+600_000_000L;a.lyricMode.titles.put("Ana","Lagu Tekan");for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
+    assertNotNull(up[0]);assertEquals(era?LyricSheet.ABOUT:LyricSheet.FREE,how[0]);
+    if(era){a.lyricMode.ear.cursor+=(l.time(5)+100)*1000;shadowOf(600);assertEquals(5,line[0]);a.lyricMode.ear.cursor=zero+600_000_000L+(l.time(l.size()-1)+Lyrics.END+2000)*1000;shadowOf(600);assertNull("the song is over",up[0]);}
+    f.close();a.onDestroy();
+   }
+  }
+ }
+ static Audio radio(String name,String url)throws Exception{
+  Audio a=Robolectric.buildService(Audio.class).create().get();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url));a.stream=url;a.desired=true;return a;
+ }
+ static Lyrics.Screen blind(){return new Lyrics.Screen(){public void lyrics(LyricLines l){}public void line(int i){}public void state(String s){}};}
+ @Test @Config(sdk={21,23,35}) public void listensOnlyToTheTenAndStopsWithTheService()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("Lain","https://stream.example/lain");Lyrics l=new Lyrics(a,blind());l.open();assertNull(a.lyricMode.ear.out);
+  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.lyricMode.ear.out);
+  a.stream="https://stream.example/lain";shadowOf(600);assertNull(a.lyricMode.ear.out);
+  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.lyricMode.ear.out);a.onDestroy();shadowOf(600);assertNull("the service is gone",a.lyricMode.ear.out);
+ }
+ @Test public void aSlowDeviceDropsTheOldestSound()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.lyricMode.ear.out;
+  java.util.concurrent.CountDownLatch stuck=new java.util.concurrent.CountDownLatch(1);
+  java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);((java.util.concurrent.ExecutorService)f.get(l)).execute(()->{try{stuck.await();}catch(InterruptedException e){}});
+  float[] p=new float[1600];for(int i=0;i<1200;i++)o.block(p,i*50000L);
+  assertEquals(Lyrics.BLOCKS,l.queue.size());l.close();assertEquals(0,l.queue.size());stuck.countDown();a.onDestroy();
+ }
+ /** Sound that comes faster than it is dealt with must not keep a fit waiting for ever. */
+ @Test public void aFitGetsItsTurnOnASlowDevice()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.lyricMode.ear.out;
+  java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);java.util.concurrent.ExecutorService w=(java.util.concurrent.ExecutorService)f.get(l);
+  java.util.concurrent.CountDownLatch stuck=new java.util.concurrent.CountDownLatch(1);w.execute(()->{try{stuck.await();}catch(InterruptedException e){}});
+  float[] p=new float[1600];for(int i=0;i<Lyrics.BLOCKS;i++)o.block(p,i*50000L);
+  AtomicInteger left=new AtomicInteger(-1);java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);w.execute(()->{left.set(l.queue.size());done.countDown();});
+  stuck.countDown();assertTrue(done.await(5,java.util.concurrent.TimeUnit.SECONDS));assertEquals(Lyrics.BLOCKS-Lyrics.TURN,left.get());l.close();a.onDestroy();
+ }
+ /** Switched off or closed while a look-up is waiting for its turn: nothing goes out any more. */
+ @Test @Config(sdk={21,35}) public void nothingIsAskedAfterItIsSwitchedOffOrClosed()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();
+  for(boolean off:new boolean[]{true,false})try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
+   c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+   Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();
+   java.util.concurrent.CountDownLatch turn=new java.util.concurrent.CountDownLatch(1);java.lang.reflect.Field f=Lyrics.class.getDeclaredField("net");f.setAccessible(true);
+   java.util.concurrent.ExecutorService net=(java.util.concurrent.ExecutorService)f.get(l);net.execute(()->{while(turn.getCount()>0)try{turn.await();}catch(InterruptedException again){}});
+   a.lyricMode.ear.cursor=1000000;a.lyricMode.titles.put("Ana","Lagu T"+off);shadowOf(600);
+   if(off)c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();else l.close();
+   turn.countDown();Thread.sleep(300);assertEquals(0,w.asked.get());l.close();assertTrue(net.awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS));a.onDestroy();
+  }
+ }
+ /** A song without lyrics gets a kind word for twenty seconds, and then Ambient as it always was. The next song gets its own. */
+ @Test @Config(sdk={23,35}) public void saysSoWhenThereAreNoLyrics()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Main m=Robolectric.buildActivity(Main.class).setup().get();
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
+   Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Ambient.open(m);Ambient v=m.ambient;String none=Lyrics.message(true,true,Lyrics.NONE);
+   a.lyricMode.ear.cursor=1000000;
+   for(String song:new String[]{"Tiada Satu","Tiada Dua"}){
+    a.lyricMode.titles.put("Ana",song);SystemClockStep.settle(v);
+    assertEquals(song,none,v.lyricMode.test.getText().toString());assertEquals(View.VISIBLE,v.lyricMode.test.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());
+    shadowOf(Lyrics.SAY);assertEquals(View.GONE,v.lyricMode.test.getVisibility());shadowOf(60000);assertEquals(View.GONE,v.lyricMode.test.getVisibility());
+   }
+   a.lyricMode.titles.put("","ERA");SystemClockStep.settle(v);assertEquals("talk",View.GONE,v.lyricMode.test.getVisibility());
+   a.stream="https://stream.example/lain";shadowOf(600);assertEquals(Lyrics.message(false,false,0),v.lyricMode.test.getText().toString());
+   v.dismiss();a.onDestroy();
+  }
+ }
+ /** Each song has its own twenty seconds, also when the words stay the same. */
+ @Test @Config(sdk={23,35}) public void theNextSongIsToldAnew()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");String[] said={""};a.lyricMode.ear.cursor=1000000;
+  Lyrics l=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){}public void state(String x){said[0]=x;}});
+  java.lang.reflect.Field f=Lyrics.class.getDeclaredField("net");f.setAccessible(true);((java.util.concurrent.ExecutorService)f.get(l)).execute(()->{try{Thread.sleep(60000);}catch(InterruptedException closed){}}); // the answer never comes
+  String asking=Lyrics.message(true,true,Lyrics.ASKING);l.open();
+  a.lyricMode.titles.put("Ana","Satu");shadowOf(600);assertEquals(asking,said[0]);shadowOf(10000);
+  a.lyricMode.titles.put("Ana","Dua");shadowOf(12000);assertEquals("the second song is only 12 s old",asking,said[0]);shadowOf(9000);assertEquals("",said[0]);
+  shadowOf(5000);a.lyricMode.titles.put("Ana","Tiga");shadowOf(600);assertEquals(asking,said[0]);
+  // When the playlist says that the next song may have begun, the old title says nothing more.
+  f=Lyrics.class.getDeclaredField("edge");f.setAccessible(true);LyricTitles.Edge e=(LyricTitles.Edge)f.get(l);e.over(0,17000,0);assertTrue(e.over(0,17000,1000));shadowOf(600);assertEquals("",said[0]);
+  shadowOf(25000);assertEquals("",said[0]);a.lyricMode.titles.put("","ERA");shadowOf(600);assertEquals("",said[0]);l.close();a.onDestroy();
+ }
+ @Test public void everyMessageIsItsOwnInBothLanguages(){
+  boolean was=Library.ms;try{
+   Set<String> all=new HashSet<>();
+   for(boolean ms:new boolean[]{true,false}){
+    Library.ms=ms;assertEquals("they are up","",Lyrics.message(true,true,Lyrics.FOUND));assertEquals("talk","",Lyrics.message(true,false,Lyrics.NONE));
+    all.add(Lyrics.message(false,false,0));for(int k:new int[]{Lyrics.ASKING,Lyrics.NONE,Lyrics.FAILED})all.add(Lyrics.message(true,true,k));
+   }
+   assertEquals(8,all.size());assertFalse(all.contains(""));
+  }finally{Library.ms=was;}
+ }
+
+ @Test public void mergedPlayerMetadataAlsoStartsLyrics(){
+  LyricTitles t=new LyricTitles(()->10000);
+  t.onMediaMetadataChanged(new MediaMetadata.Builder().setArtist("Synthetic Artist").setTitle("Synthetic Song").build());
+  assertNotNull(t.current());assertEquals("Synthetic Artist",t.current().artist);assertEquals("Synthetic Song",t.current().title);
+  LyricTitles.Title prior=t.current();
+  t.onMetadata(new Metadata(new TextInformationFrame("TIT2",null,ImmutableList.of("Partial next title"))));
+  assertSame("partial raw ID3 must not erase a complete merged pair",prior,t.current());
+  t.onMediaMetadataChanged(new MediaMetadata.Builder().setTitle("Synthetic Artist • Next Title").build());
+  assertEquals("Next Title",t.current().title);
+  t.onMetadata(icy("ADBREAK_LENGTH_30000"));assertFalse(t.current().song());
+ }
+ @Test public void diagnosticsSeparateCatalogueFromConsensus()throws Exception{
+  LyricSource.Stats stat=new LyricSource.Stats();
+  String a=lrc(3),b=lrc(4);
+  assertEquals(0,LyricSource.read("["+row(1,"Ana","Song","",a)+","+row(2,"Ana","Song","",b)+"]","Ana","Song",stat).size());
+  assertEquals(2,stat.raw);assertEquals(2,stat.eligible);assertEquals(0,stat.majority);assertEquals("majority rejected",stat.reason);
+  stat=new LyricSource.Stats();assertEquals(1,LyricSource.read("["+row(1,"Ana","Song","",a)+"]","Ana","Song",stat).size());
+  assertEquals(1,stat.eligible);assertEquals(1,stat.majority);assertEquals("",stat.reason);
+ }
+ @Test public void normalizedLookupRetriesOnlyWithoutEligibleRows()throws Exception{
+  String name="Synthetic punctuation test",title="Movin’ around";
+  byte[] body=("["+row(101,name,title,"",lrc(54))+"]").getBytes(StandardCharsets.UTF_8);
+  AtomicInteger count=new AtomicInteger();
+  try(ServerSocket server=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"))){
+   Thread thread=new Thread(()->{try{for(int i=0;i<2;i++)try(Socket sock=server.accept()){
+    sock.getInputStream().read(new byte[4096]);byte[] response=count.incrementAndGet()==1?"[]".getBytes(StandardCharsets.UTF_8):body;
+    OutputStream out=sock.getOutputStream();out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+response.length+"\r\nConnection: close\r\n\r\n").getBytes());out.write(response);
+   }}catch(Exception e){}});thread.setDaemon(true);thread.start();
+   LyricSource.base="http://127.0.0.1:"+server.getLocalPort();LyricSource.blocked=0;
+   LyricCall c=yes();assertEquals(1,LyricSource.find(name,title,c).size());
+   assertEquals(2,count.get());assertTrue(c.detail,c.detail.contains("Normalized"));assertTrue(c.detail,c.detail.contains("usable 1"));
+  }finally{LyricSource.base="https://lrclib.net";LyricSource.blocked=0;}
+ }
+ static final class SystemClockStep{
+  static void settle(Ambient v)throws Exception{for(int i=0;i<12;i++){shadowOf(600);Thread.sleep(25);}}
+ }
+ static void shadowOf(long ms){Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
+ static boolean blank(android.graphics.Bitmap b){int[] x=new int[b.getWidth()*b.getHeight()];b.getPixels(x,0,b.getWidth(),0,0,b.getWidth(),b.getHeight());for(int v:x)if(v!=0)return false;return true;}
+
+ @Test public void verifiedArtistAliasDoesNotRelaxVersionOrOtherNames(){
+  LyricMatch.Summary s=new LyricMatch.Summary(1,"Ukays","Test title","",180000,true,false);
+  for(String a:Arrays.asList("UK'S","U.K's","UKS","Ukays"))assertTrue(LyricMatch.same(a,"Test title",s));
+  assertFalse(LyricMatch.same("UKS cover band","Test title",s));
+  assertFalse(LyricMatch.same("UKS","Test title (Live)",s));
+ }
+ @Test public void floatPcmKeepsBufferAndMatchesPcm16Clock(){
+  LyricEar e=new LyricEar();List<float[]> got=new ArrayList<>();List<Long> at=new ArrayList<>();
+  e.out=(p,t)->{got.add(p);at.add(t);};e.configure(48000,2,4);
+  ByteBuffer b=ByteBuffer.allocateDirect(4800*8+4).order(ByteOrder.LITTLE_ENDIAN);b.position(4);
+  for(int i=0;i<4800;i++)b.putFloat(.25f).putFloat(-.125f);b.flip();b.position(4);
+  e.sample(b,4000000);assertEquals(4,b.position());assertEquals(2,got.size());assertEquals(Arrays.asList(4000000L,4050000L),at);
+  for(float[] frame:got)for(int i=0;i<800;i++){assertEquals(.0625f,frame[i],1e-6f);assertEquals(.1875f,frame[800+i],1e-6f);}
+  assertTrue(e.supported());e.configure(48000,2,0);assertFalse(e.supported());e.sample(b,4100000);assertEquals(2,got.size());
+ }
+
+ /** HLS says how far behind it is; that counts, not the buffer. A plain stream does not say, and there the end of the buffer is about the present. */
+ @Test public void theLogsTimeBecomesAPlaceInTheSound(){
+  assertEquals(900000L,Lyrics.cue(300000,1000000,20000,5000,420000));
+  assertEquals(885000L,Lyrics.cue(300000,1000000,C.TIME_UNSET,5000,420000));
+  assertEquals(Long.MIN_VALUE,Lyrics.cue(300000,Long.MIN_VALUE,20000,5000,420000));
+  assertEquals(Long.MIN_VALUE,Lyrics.cue(0,1000000,20000,5000,420000));
+  assertEquals(Long.MIN_VALUE,Lyrics.cue(300000,1000000,20000,5000,300000+1200001));
+ }
+ @Test @Config(sdk=35) public void contiguousPtsFromDifferentEpochNeverMix()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();
+  java.lang.reflect.Field wf=Lyrics.class.getDeclaredField("worker"),vf=Lyrics.class.getDeclaredField("voice");
+  wf.setAccessible(true);vf.setAccessible(true);java.util.concurrent.ExecutorService w=(java.util.concurrent.ExecutorService)wf.get(l);
+  try{
+   LyricEar.Out out=a.lyricMode.ear.out;float[] p=new float[1600];for(int i=0;i<20;i++)out.block(p,i*50000L);
+   assertEquals(19,(int)w.submit(()->((LyricVoice)vf.get(l)).size()).get(10,java.util.concurrent.TimeUnit.SECONDS));
+   a.lyricMode.ear.clear(); // clock can remain numerically continuous after a flush
+   for(int i=20;i<40;i++)out.block(p,i*50000L);
+   assertEquals(19,(int)w.submit(()->((LyricVoice)vf.get(l)).size()).get(10,java.util.concurrent.TimeUnit.SECONDS));
+  }finally{l.close();a.onDestroy();}
+ }
+}

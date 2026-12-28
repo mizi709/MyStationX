@@ -1,0 +1,88 @@
+# Lyrics in Ambient mode
+
+Off until the listener agrees to it in Settings. The code is in `app/src/main`, the classes that begin with `Lyric`.
+
+**Rights.** LRCLIB's terms (lrclib.net/terms, section 3) allow use of its API and leave every right to the lyrics to whoever shows them. `voice.bin` holds the weights of a small network trained on recorded broadcasts; whether that needs permission is also open. The owner knew this and chose a public release on 28 December 2026.
+
+## What the listener sees
+
+Lyrics are up as soon as they are found, not only once their time is certain. Four lines are bright: the one that should be sung, one before it and two after it (`LyricSheet`). The time comes from the best of these:
+
+1. a line the listener tapped, or picked with OK on a remote, until the next song;
+2. the singing, once steps 4 to 6 below hold; then the line itself stands out;
+3. the title, when it came while we listened and the station sends titles at a steady time: ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM. This is marked as approximate;
+4. nothing: tuned in halfway, or on Fly FM, Kool 101 and Suria FM. Then all lines are shown, to scroll and to tap.
+
+Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
+
+## When the singing confirms the time
+
+1. The station is one of the ten, and names an artist and a title.
+2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer that names a row twice or has more than 40 rows, more than 20 different timings or 100,000 letters means no lyrics. That is counted before the text is worked on.
+3. Rhythm never chooses between texts (`LyricWords.settle`). Only lines that all these rows have, with the same words, in the same order and within 2 s of the same place in the song, may be shown. The others are hidden in every row. If more than a quarter of the lines of any row would be hidden, there are no lyrics. Rows of which the lines are also within 0.7 s of each other are taken together; those with other times stay rivals, and only between those does the singing decide. A hidden line still counts as singing, and while it is sung no line is bright.
+4. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`LyricGate.SHOW`). Rivals count against each other with the root of the odds the singing gives: 100 to 1 counts as 10 to 1.
+5. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when they have the same lines with the same words, one for one, each within a second (`LyricWords`); only capitals and punctuation are passed over. Cues without words are left out of the comparison and never shown; instead no line stays bright for more than ten seconds, in every row alike. The lines before and after it stay on screen, dim, also in a pause. That place is the anchor. A fit that strays from it by more than half a second, or a second when it is of another row, or shows other words in even one line, takes the lyrics down.
+
+6. For someone who tuned in halfway: while the part heard would have sounded much the same elsewhere in the same lyrics (`LyricGate.TWIN`), as with a second verse in the rhythm of the first, that place is not believed, and it stays disbelieved for that song.
+
+The lyrics go away when the title changes, when the downloaded HLS playlist says that the next song may have begun, and fifteen seconds after their last line. A station may stop sending titles; then they go when the song must be over by the clock, ten minutes at most, in every case. After a break in the sound their place is unknown again. While there are none, one line says why for 20 seconds: looking for lyrics, none for this song, or could not be loaded. Then Ambient looks as it always does.
+
+A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
+
+The sound alone cannot tell apart two texts with the same rhythm. So if LRCLIB has both, the lines on which they differ are not shown, or none at all when they differ in more than a quarter. Rows outside the majority of step 2 have no say in this. If it has only the wrong one, it will be shown.
+
+## Songs heard before
+
+Stations play the same recordings again and again. When a song was heard from its first second to the next title, `LyricMemory` keeps a print of it (`LyricPrint`, after Dot's AnchorMatch: ten times a second, which of 24 bands get louder and which softer) and how likely singing was: 20 kB for four minutes, at most 200 files and 4 MB, on the device only and gone when lyrics are turned off, no sound and no lyrics. The next time two windows of ten seconds must be found at the same place, and what was heard before must agree with it. Then the singing of the whole song counts as heard, also when we tuned in halfway. All rules above still apply; the print never chooses words or says when a line comes. No reference recordings from elsewhere are used.
+
+Twice in a row ten seconds that differ from what is remembered for their place, and the song is not that recording after all. Half a song is never used: its second refrain would be taken for the first. With that allowed, lyrics were in the wrong place in 13 of 185 tries.
+
+## How it was measured
+
+`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricPrint`, `LyricMemory`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/main`, `android.jar`, `org.json` and a stub of `Library.read`.
+
+    java -cp OUT my.sonar.raya.Replay features FILE.pcm 44100 0 300 OUT.f
+    java -cp OUT my.sonar.raya.Replay app/src/main/assets/voice.bin < jobs.tsv
+    java -cp OUT my.sonar.raya.Replay again app/src/main/assets/voice.bin EMPTY_FOLDER < pairs.tsv
+
+The true times come from speech recognition matched to the lyrics, not from people. Recordings, lyrics and speech recognition output are copyrighted or bulky and must never be committed.
+
+## Result of the present rules
+
+Recorded broadcasts replayed on a PC, 28 December 2026: 47 songs with usable lyrics and clear true times, from two sets that were both used while the rules were made. So these are not blind results.
+
+| | Lyrics shown | More than 1 s off | Median wait |
+|---|---|---|---|
+| First time, from the title | 24 of 42 songs | 0, worst 0.54 s | 107 and 117 s after the song began |
+| First time, tuned in at every 15 s of each song | 127 of 556 tries, 24 songs | 0 | 105 and 115 s after tuning in |
+| Heard before, tuned in halfway | 24 of 47 songs | 0, worst 0.52 s | 25 and 35 s after tuning in |
+| Heard before on another station | 4 of 4 pairs | 0, worst 0.27 s | 25 s |
+| Lyrics of another song on purpose, first time and again | 0 of 135 | | |
+
+"Heard before" is mostly the same broadcast made worse on purpose (other tone, compression, 48 kbit/s AAC), because few songs were recorded twice; only the four pairs are separate broadcasts. Without rule 6, three of the 556 tries were 73 s off, all in one song whose lyrics lack their last minute.
+
+The tables below are of earlier rules.
+
+## Result on songs the model had not heard
+
+Recorded 27 and 28 December 2026 from the ten stations, with the model, the rules and all limits fixed beforehand. 36 songs whose true times are clear; songs also heard in training are left out.
+
+| | Songs with lyrics shown | Share of the checks | Within 1 s | Median wait |
+|---|---|---|---|---|
+| From the title | 14 of 32 | 23% | all, at most 0.54 s off | 102 s after the song began |
+| Tuned in halfway | 8 of 33 | 12% | all, at most 0.43 s off | 100 s after tuning in |
+| Lyrics of another song on purpose | 3 of 65 | 0.3% | none | |
+
+The rules were tightened after this (see the audits of c086315, e62b2a4, dddc2c7, 18595a2, 6bd257d and 16e5e07), so the recordings are no longer unheard. With the present rules, which accept rows for fewer of the songs: 6 of the same 33 from the title (at most 0.50 s off), 4 of 34 halfway (at most 0.61 s off), and none of 67 with the lyrics of another song. The rules of 6bd257d showed 7, 5 and 1.
+
+Cross-validation on 48 songs from earlier recordings, with models trained on fewer songs:
+
+| | Rules of e62b2a4 | Present rules |
+|---|---|---|
+| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 15 of 40, all within 1 s, worst 0.5 s off |
+| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 9 of 45, all within 1 s, worst 0.8 s off |
+| Lyrics of another song on purpose | not noted | none of 85 |
+
+The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. A song placed on a repeat of the wrong part remains the likeliest mistake.
+
+What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs.
