@@ -349,7 +349,7 @@ public class LyricsTest{
  @Test public void thePlayersSoundGoesThroughTheTap()throws Exception{
   Audio a=Robolectric.buildService(Audio.class).create().get();
   java.lang.reflect.Method m=androidx.media3.exoplayer.DefaultRenderersFactory.class.getDeclaredMethod("buildAudioSink",Context.class,boolean.class,boolean.class);m.setAccessible(true);
-  LyricTap t=(LyricTap)m.invoke(MeterSink.factory(a,a.meter),a.getApplicationContext(),false,false);int b=a.trial.ear.breaks;t.flush();assertEquals(b+1,a.trial.ear.breaks);t.release();
+  LyricTap t=(LyricTap)m.invoke(MeterSink.factory(a,a.meter),a.getApplicationContext(),false,false);int b=a.lyricMode.ear.breaks;t.flush();assertEquals(b+1,a.lyricMode.ear.breaks);t.release();
   a.p.getCurrentPosition();a.onDestroy();
  }
  @Test public void telephoneSoundIsNotRead(){
@@ -667,10 +667,12 @@ public class LyricsTest{
  }
 
  // ---- on screen
- @Test public void onlyTheDevBuildAndOnlyWhenSwitchedOn(){
-  Context c=RuntimeEnvironment.getApplication();assertFalse(Trial.on(c));
-  Context release=new android.content.ContextWrapper(c){@Override public String getPackageName(){return "my.sonar.raya.direct.test";}};
-  c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertTrue(Trial.on(c));assertFalse(Trial.on(release));
+ /** In the real app too, but never before the listener agreed. Off again, what was noted about songs goes. */
+ @Test public void offUntilAgreedTo()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();assertFalse(LyricMode.on(c));c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertTrue(LyricMode.on(c));
+  File dir=LyricMode.folder(c);assertTrue(dir.mkdirs());assertTrue(new File(dir,"x-0").createNewFile());Main m=Robolectric.buildActivity(Main.class).setup().get();
+  Options o=new Options(m);LyricMode.toggle(o);assertFalse(LyricMode.on(c));assertFalse(dir.exists());
+  LyricMode.toggle(o);assertFalse("it asks first",LyricMode.on(c));android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(10);assertTrue(LyricMode.on(c));m.finish();
  }
  private static LyricSheet sheet(LyricLines l,LyricSheet.Pick p){
   LyricSheet v=new LyricSheet(RuntimeEnvironment.getApplication(),20,20,p);v.lines(l);v.measure(View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(400,View.MeasureSpec.EXACTLY));v.layout(0,0,1200,400);return v;
@@ -699,7 +701,7 @@ public class LyricsTest{
  @Test public void ambientIsUntouchedWhileSwitchedOff()throws Exception{
   Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=Robolectric.buildService(Audio.class).create().get();
   a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
-  Ambient.open(m);assertNull(m.ambient.trial.follow);assertNull(a.trial.ear.out);assertEquals(View.GONE,m.ambient.trial.lyrics.getVisibility());assertEquals(View.GONE,m.ambient.trial.test.getVisibility());assertEquals(View.VISIBLE,m.ambient.spectrum.getVisibility());
+  Ambient.open(m);assertNull(m.ambient.lyricMode.follow);assertNull(a.lyricMode.ear.out);assertEquals(View.GONE,m.ambient.lyricMode.lyrics.getVisibility());assertEquals(View.GONE,m.ambient.lyricMode.test.getVisibility());assertEquals(View.VISIBLE,m.ambient.spectrum.getVisibility());
   m.ambient.dismiss();a.onDestroy();
  }
  /** The panel keeps inside its room and the buttons stay on screen, on every kind of screen and with large type. */
@@ -710,28 +712,28 @@ public class LyricsTest{
    Ambient.open(m);Ambient v=m.ambient;View root=v.getWindow().getDecorView();int cover=v.art.getLayoutParams().width;
    int w=m.getResources().getDisplayMetrics().widthPixels,h=m.getResources().getDisplayMetrics().heightPixels;Runnable lay=()->{root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);};
    String name=q+" "+type;int[] p=new int[2];
-   v.trial.state(Lyrics.message(true,true,Lyrics.NONE));lay.run();
-   v.trial.test.getLocationInWindow(p);assertTrue(name+" message",v.trial.test.getHeight()>=v.trial.test.getLayout().getHeight()&&p[1]>=0&&p[1]+v.trial.test.getHeight()<=h);v.toggle.getLocationInWindow(p);assertTrue(name+" button under message",p[1]+v.toggle.getHeight()<=h);
+   v.lyricMode.state(Lyrics.message(true,true,Lyrics.NONE));lay.run();
+   v.lyricMode.test.getLocationInWindow(p);assertTrue(name+" message",v.lyricMode.test.getHeight()>=v.lyricMode.test.getLayout().getHeight()&&p[1]>=0&&p[1]+v.lyricMode.test.getHeight()<=h);v.toggle.getLocationInWindow(p);assertTrue(name+" button under message",p[1]+v.toggle.getHeight()<=h);
    String[] cues=new String[20];for(int i=0;i<20;i++)cues[i]=String.format(Locale.ROOT,"[%02d:%02d]Baris rekaan untuk ujian",i/10,i%10*6);
-   v.trial.state("");v.trial.lyrics(at(cues));v.trial.place(LyricSheet.ABOUT);v.trial.line(12);lay.run();v.toggle.getLocationInWindow(p);assertTrue(name+" button",p[1]+v.toggle.getHeight()<=h);
-   LyricSheet x=v.trial.lyrics;x.getLocationInWindow(p);assertTrue(name+" lyrics "+x.getHeight(),p[1]>=0&&p[1]+x.getHeight()<=h);
+   v.lyricMode.state("");v.lyricMode.lyrics(at(cues));v.lyricMode.place(LyricSheet.ABOUT);v.lyricMode.line(12);lay.run();v.toggle.getLocationInWindow(p);assertTrue(name+" button",p[1]+v.toggle.getHeight()<=h);
+   LyricSheet x=v.lyricMode.lyrics;x.getLocationInWindow(p);assertTrue(name+" lyrics "+x.getHeight(),p[1]>=0&&p[1]+x.getHeight()<=h);
    assertEquals(11,x.first);int seen=0;for(int i=11;i<15;i++)if(x.rows[i].getTop()>=x.getScrollY()&&x.rows[i].getBottom()<=x.getScrollY()+x.getHeight())seen++;assertTrue(name+" lines in view: "+seen+" "+x.getHeight(),seen>=(type==1?4:1));
-   assertEquals(View.VISIBLE,v.trial.test.getVisibility());assertTrue(name+" label",v.trial.test.getHeight()>0);v.trial.place(LyricSheet.EXACT);assertEquals("nothing to add",View.GONE,v.trial.test.getVisibility());
-   v.trial.lyrics(null);lay.run();assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());assertEquals(name,cover,v.art.getLayoutParams().width);
+   assertEquals(View.VISIBLE,v.lyricMode.test.getVisibility());assertTrue(name+" label",v.lyricMode.test.getHeight()>0);v.lyricMode.place(LyricSheet.EXACT);assertEquals("nothing to add",View.GONE,v.lyricMode.test.getVisibility());
+   v.lyricMode.lyrics(null);lay.run();assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());assertEquals(name,cover,v.art.getLayoutParams().width);
    v.dismiss();a.onDestroy();m.finish();
   }
  }
  /** With a remote: up goes to the line being sung, OK picks it and gives the focus back, and left leaves without picking. */
  @Test public void theRemoteReachesTheLines()throws Exception{
   RuntimeEnvironment.setQualifiers("w960dp-h540dp-land-television-xhdpi");Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");
-  Ambient.open(m);Ambient v=m.ambient;View root=v.getWindow().getDecorView();v.trial.lyrics.back=v.toggle;v.trial.lyrics(song(2,40));v.trial.place(LyricSheet.ABOUT);v.trial.line(12);
+  Ambient.open(m);Ambient v=m.ambient;View root=v.getWindow().getDecorView();v.lyricMode.lyrics.back=v.toggle;v.lyricMode.lyrics(song(2,40));v.lyricMode.place(LyricSheet.ABOUT);v.lyricMode.line(12);
   root.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY));root.layout(0,0,1920,1080);
-  android.app.Instrumentation in=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();in.setInTouchMode(false);shadowOf(100);assertTrue("toggle",v.toggle.requestFocus());assertSame(v.trial.lyrics.rows[12],v.toggle.focusSearch(View.FOCUS_UP));
+  android.app.Instrumentation in=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();in.setInTouchMode(false);shadowOf(100);assertTrue("toggle",v.toggle.requestFocus());assertSame(v.lyricMode.lyrics.rows[12],v.toggle.focusSearch(View.FOCUS_UP));
   for(int key:new int[]{KeyEvent.KEYCODE_DPAD_LEFT,0}){
-   assertTrue(v.trial.lyrics.rows[12].requestFocus());if(key!=0)v.trial.lyrics.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));else v.trial.lyrics.rows[12].performClick();
+   assertTrue(v.lyricMode.lyrics.rows[12].requestFocus());if(key!=0)v.lyricMode.lyrics.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));else v.lyricMode.lyrics.rows[12].performClick();
    assertTrue(v.toggle.hasFocus());
   }
-  assertTrue(v.trial.lyrics.rows[12].requestFocus());v.trial.lyrics(null);assertTrue("the lyrics go, the focus stays on screen",v.toggle.hasFocus());v.dismiss();a.onDestroy();
+  assertTrue(v.lyricMode.lyrics.rows[12].requestFocus());v.lyricMode.lyrics(null);assertTrue("the lyrics go, the focus stays on screen",v.toggle.hasFocus());v.dismiss();a.onDestroy();
  }
  /** The whole way (Robolectric cannot measure MyStationX's own Ambient on API 21, with or without lyrics): a station names a song, the source has its words, singing is heard, Ambient shows the line; the next title clears it. */
  @Test @Config(sdk={23,24,26,31,35}) public void fromRadioToAmbientAndBack()throws Exception{show("next");}
@@ -747,13 +749,13 @@ public class LyricsTest{
   Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=Robolectric.buildService(Audio.class).create().get();
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){
    a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
-   Ambient.open(m);assertNotNull(m.ambient);Ambient v=m.ambient;assertNotNull(v.trial.follow);
-   assertEquals("nothing to say before a song",View.GONE,v.trial.test.getVisibility());
-   long zero=1_000_000_000_000L;a.trial.ear.cursor=zero;a.trial.titles.put("X","before");
-   a.trial.ear.configure(16000,1);float[] sung=LyricTracker.sung(l,1200);
+   Ambient.open(m);assertNotNull(m.ambient);Ambient v=m.ambient;assertNotNull(v.lyricMode.follow);
+   assertEquals("nothing to say before a song",View.GONE,v.lyricMode.test.getVisibility());
+   long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;a.lyricMode.titles.put("X","before");
+   a.lyricMode.ear.configure(16000,1);float[] sung=LyricTracker.sung(l,1200);
    Random r=new Random(5);boolean seen=false;double ph=0;int first=-1;
    for(int k=0;k<20*160&&!seen;k++){
-    long at=zero+k*50000L;a.trial.ear.cursor=at;if(k==20*10)a.trial.titles.put("Ana","Lagu Ujian"); // the title comes 2 s after the start
+    long at=zero+k*50000L;a.lyricMode.ear.cursor=at;if(k==20*10)a.lyricMode.titles.put("Ana","Lagu Ujian"); // the title comes 2 s after the start
     ByteBuffer b=ByteBuffer.allocateDirect(1600).order(ByteOrder.nativeOrder());double song=k/20.-8;int q=(int)Math.floor(song*10);boolean voice=q>=0&&q<sung.length&&sung[q]>.2;
     for(int i=0;i<800;i++){
      double x=.05*r.nextGaussian(),z=k*.05+i/16000.;x+=.06*Math.sin(2*Math.PI*110*z)+.04*Math.sin(2*Math.PI*165*z);
@@ -761,21 +763,21 @@ public class LyricsTest{
      if(voice)for(int n=1;n<14;n++)x+=.16/Math.sqrt(n)*Math.sin(n*ph);
      b.putShort((short)(Math.max(-1,Math.min(1,x))*20000));
     }
-    b.flip();a.trial.ear.sample(b,at);
-    if(k%100==99){SystemClockStep.settle(v);if(first<0&&v.trial.lyrics.getVisibility()==View.VISIBLE){first=k;assertEquals("a time from the title at first",View.VISIBLE,v.trial.test.getVisibility());}seen=first>=0&&v.trial.test.getVisibility()==View.GONE;}
+    b.flip();a.lyricMode.ear.sample(b,at);
+    if(k%100==99){SystemClockStep.settle(v);if(first<0&&v.lyricMode.lyrics.getVisibility()==View.VISIBLE){first=k;assertEquals("a time from the title at first",View.VISIBLE,v.lyricMode.test.getVisibility());}seen=first>=0&&v.lyricMode.test.getVisibility()==View.GONE;}
    }
-   assertTrue("never confirmed",seen);assertTrue("up within seconds of the title: "+first/20,first<=20*20);assertEquals(View.GONE,v.spectrum.getVisibility());assertEquals("the lyrics speak for themselves",View.GONE,v.trial.test.getVisibility());
-   long now=(a.trial.ear.cursor-zero)/1000-8000;int line=l.indexAt(now);
-   int top=v.trial.lyrics.first;assertTrue("line "+top+" for "+line,top<=line&&line<top+4);
-   LyricEar e=a.trial.ear;
-   if(how.equals("next")){a.trial.titles.put("Y","next");SystemClockStep.settle(v);}
+   assertTrue("never confirmed",seen);assertTrue("up within seconds of the title: "+first/20,first<=20*20);assertEquals(View.GONE,v.spectrum.getVisibility());assertEquals("the lyrics speak for themselves",View.GONE,v.lyricMode.test.getVisibility());
+   long now=(a.lyricMode.ear.cursor-zero)/1000-8000;int line=l.indexAt(now);
+   int top=v.lyricMode.lyrics.first;assertTrue("line "+top+" for "+line,top<=line&&line<top+4);
+   LyricEar e=a.lyricMode.ear;
+   if(how.equals("next")){a.lyricMode.titles.put("Y","next");SystemClockStep.settle(v);}
    if(how.equals("break")){e.clear();e.cursor+=1000;shadowOf(1200);assertNotNull(e.out);}
    if(how.equals("fault")){e.out=(p,z)->{throw new IllegalStateException();};e.sample(tone(440,16000,1,0,1600,0),e.cursor);shadowOf(2000);assertNull("not tapped again",e.out);}
-   if(how.equals("off")){c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();shadowOf(600);assertNull(e.out);assertEquals("",v.trial.test.getText().toString());}
-   if(how.equals("fault"))assertEquals(View.VISIBLE,v.trial.lyrics.getVisibility());
-   else if(how.equals("break")){SystemClockStep.settle(v);assertEquals("all of them, to choose from",View.VISIBLE,v.trial.lyrics.getVisibility());assertTrue(v.trial.lyrics.bright(0)&&v.trial.lyrics.bright(l.size()-1));}
-   else{assertEquals(View.GONE,v.trial.lyrics.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());}
-   v.dismiss();shadowOf(100);assertNull(e.out);assertNull(v.trial.follow);
+   if(how.equals("off")){c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();shadowOf(600);assertNull(e.out);assertEquals("",v.lyricMode.test.getText().toString());}
+   if(how.equals("fault"))assertEquals(View.VISIBLE,v.lyricMode.lyrics.getVisibility());
+   else if(how.equals("break")){SystemClockStep.settle(v);assertEquals("all of them, to choose from",View.VISIBLE,v.lyricMode.lyrics.getVisibility());assertTrue(v.lyricMode.lyrics.bright(0)&&v.lyricMode.lyrics.bright(l.size()-1));}
+   else{assertEquals(View.GONE,v.lyricMode.lyrics.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());}
+   v.dismiss();shadowOf(100);assertNull(e.out);assertNull(v.lyricMode.follow);
    if(how.equals("fault")){Ambient.open(m);assertNotNull(e.out);m.ambient.dismiss();}
   }finally{Lyrics.model=null;a.onDestroy();}
  }
@@ -786,16 +788,16 @@ public class LyricsTest{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){
    for(String how:new String[]{"break","close","joined","next"}){
     Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);java.util.concurrent.ExecutorService worker=(java.util.concurrent.ExecutorService)f.get(l);
-    LyricEar.Out out=a.trial.ear.out;long zero=1_000_000_000_000L;a.trial.ear.cursor=zero;if(!how.equals("joined"))a.trial.titles.put("X","before");shadowOf(600);
+    LyricEar.Out out=a.lyricMode.ear.out;long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;if(!how.equals("joined"))a.lyricMode.titles.put("X","before");shadowOf(600);
     float[] p=new float[1600];
     for(int k=0;k<20*150;k++){
-     if(k==20*20)a.trial.titles.put("Ana","Lagu Ingat");a.trial.ear.cursor=zero+k*50000L;out.block(p,a.trial.ear.cursor);
+     if(k==20*20)a.lyricMode.titles.put("Ana","Lagu Ingat");a.lyricMode.ear.cursor=zero+k*50000L;out.block(p,a.lyricMode.ear.cursor);
      if(k%100==99){worker.submit(()->{}).get();worker.submit(()->{}).get();worker.submit(()->{}).get();shadowOf(600);if(k<900)Thread.sleep(20);}
     }
     for(int i=0;i<12;i++){shadowOf(600);Thread.sleep(20);}
-    if(how.equals("joined")){a.trial.titles.clear();a.trial.titles.put("Ana","Lagu Ingat");shadowOf(6000);worker.submit(()->{}).get();shadowOf(600);}
-    if(how.equals("break")){a.trial.ear.clear();shadowOf(1200);}
-    if(how.equals("close"))l.close();else{a.trial.titles.put("Y","next");shadowOf(1200);worker.submit(()->{}).get();l.close();}
+    if(how.equals("joined")){a.lyricMode.titles.clear();a.lyricMode.titles.put("Ana","Lagu Ingat");shadowOf(6000);worker.submit(()->{}).get();shadowOf(600);}
+    if(how.equals("break")){a.lyricMode.ear.clear();shadowOf(1200);}
+    if(how.equals("close"))l.close();else{a.lyricMode.titles.put("Y","next");shadowOf(1200);worker.submit(()->{}).get();l.close();}
     assertTrue(worker.awaitTermination(5,java.util.concurrent.TimeUnit.SECONDS));a.onDestroy();
     String[] files=dir.list();assertEquals(how,how.equals("next")?1:0,files==null?0:files.length);
    }
@@ -808,16 +810,16 @@ public class LyricsTest{
    for(String url:new String[]{"https://stream.rcs.revma.com/gs7xxfmbv4uvv","https://stream.rcs.revma.com/3930238mtd3vv"}){
     boolean era=url.contains("gs7");Audio a=radio("X",url);LyricLines[] up={null};int[] line={-9},how={-9};
     Lyrics f=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines x){up[0]=x;line[0]=-9;}public void line(int i){line[0]=i;}public void state(String s){}public void place(int h){how[0]=h;}});
-    long zero=1_000_000_000_000L;a.trial.ear.cursor=zero;f.open();a.trial.titles.put("Ana","Lagu Tekan");
+    long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;f.open();a.lyricMode.titles.put("Ana","Lagu Tekan");
     for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
     assertNotNull("up without any listening",up[0]);assertEquals(LyricSheet.FREE,how[0]);assertEquals(-9,line[0]);
     f.pick(up[0],10);assertEquals(LyricSheet.EXACT,how[0]);assertEquals(10,line[0]);
-    a.trial.ear.cursor=zero+(l.time(14)-l.time(10))*1000;shadowOf(600);assertEquals("it goes on from there",14,line[0]);
+    a.lyricMode.ear.cursor=zero+(l.time(14)-l.time(10))*1000;shadowOf(600);assertEquals("it goes on from there",14,line[0]);
     f.pick(up[0],12);assertEquals("corrected",12,line[0]);
-    a.trial.titles.put("Y","");shadowOf(600);assertNull(up[0]);
-    a.trial.ear.cursor=zero+600_000_000L;a.trial.titles.put("Ana","Lagu Tekan");for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
+    a.lyricMode.titles.put("Y","");shadowOf(600);assertNull(up[0]);
+    a.lyricMode.ear.cursor=zero+600_000_000L;a.lyricMode.titles.put("Ana","Lagu Tekan");for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
     assertNotNull(up[0]);assertEquals(era?LyricSheet.ABOUT:LyricSheet.FREE,how[0]);
-    if(era){a.trial.ear.cursor+=(l.time(5)+100)*1000;shadowOf(600);assertEquals(5,line[0]);a.trial.ear.cursor=zero+600_000_000L+(l.time(l.size()-1)+Lyrics.END+2000)*1000;shadowOf(600);assertNull("the song is over",up[0]);}
+    if(era){a.lyricMode.ear.cursor+=(l.time(5)+100)*1000;shadowOf(600);assertEquals(5,line[0]);a.lyricMode.ear.cursor=zero+600_000_000L+(l.time(l.size()-1)+Lyrics.END+2000)*1000;shadowOf(600);assertNull("the song is over",up[0]);}
     f.close();a.onDestroy();
    }
   }
@@ -828,14 +830,14 @@ public class LyricsTest{
  static Lyrics.Screen blind(){return new Lyrics.Screen(){public void lyrics(LyricLines l){}public void line(int i){}public void state(String s){}};}
  @Test @Config(sdk={21,23,35}) public void listensOnlyToTheTenAndStopsWithTheService()throws Exception{
   RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
-  Audio a=radio("Lain","https://stream.example/lain");Lyrics l=new Lyrics(a,blind());l.open();assertNull(a.trial.ear.out);
-  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.trial.ear.out);
-  a.stream="https://stream.example/lain";shadowOf(600);assertNull(a.trial.ear.out);
-  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.trial.ear.out);a.onDestroy();shadowOf(600);assertNull("the service is gone",a.trial.ear.out);
+  Audio a=radio("Lain","https://stream.example/lain");Lyrics l=new Lyrics(a,blind());l.open();assertNull(a.lyricMode.ear.out);
+  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.lyricMode.ear.out);
+  a.stream="https://stream.example/lain";shadowOf(600);assertNull(a.lyricMode.ear.out);
+  a.stream="https://stream.rcs.revma.com/gs7xxfmbv4uvv";shadowOf(600);assertNotNull(a.lyricMode.ear.out);a.onDestroy();shadowOf(600);assertNull("the service is gone",a.lyricMode.ear.out);
  }
  @Test public void aSlowDeviceDropsTheOldestSound()throws Exception{
   RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
-  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.trial.ear.out;
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.lyricMode.ear.out;
   java.util.concurrent.CountDownLatch stuck=new java.util.concurrent.CountDownLatch(1);
   java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);((java.util.concurrent.ExecutorService)f.get(l)).execute(()->{try{stuck.await();}catch(InterruptedException e){}});
   float[] p=new float[1600];for(int i=0;i<1200;i++)o.block(p,i*50000L);
@@ -844,7 +846,7 @@ public class LyricsTest{
  /** Sound that comes faster than it is dealt with must not keep a fit waiting for ever. */
  @Test public void aFitGetsItsTurnOnASlowDevice()throws Exception{
   RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
-  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.trial.ear.out;
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();LyricEar.Out o=a.lyricMode.ear.out;
   java.lang.reflect.Field f=Lyrics.class.getDeclaredField("worker");f.setAccessible(true);java.util.concurrent.ExecutorService w=(java.util.concurrent.ExecutorService)f.get(l);
   java.util.concurrent.CountDownLatch stuck=new java.util.concurrent.CountDownLatch(1);w.execute(()->{try{stuck.await();}catch(InterruptedException e){}});
   float[] p=new float[1600];for(int i=0;i<Lyrics.BLOCKS;i++)o.block(p,i*50000L);
@@ -859,7 +861,7 @@ public class LyricsTest{
    Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Lyrics l=new Lyrics(a,blind());l.open();
    java.util.concurrent.CountDownLatch turn=new java.util.concurrent.CountDownLatch(1);java.lang.reflect.Field f=Lyrics.class.getDeclaredField("net");f.setAccessible(true);
    java.util.concurrent.ExecutorService net=(java.util.concurrent.ExecutorService)f.get(l);net.execute(()->{while(turn.getCount()>0)try{turn.await();}catch(InterruptedException again){}});
-   a.trial.ear.cursor=1000000;a.trial.titles.put("Ana","Lagu T"+off);shadowOf(600);
+   a.lyricMode.ear.cursor=1000000;a.lyricMode.titles.put("Ana","Lagu T"+off);shadowOf(600);
    if(off)c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();else l.close();
    turn.countDown();Thread.sleep(300);assertEquals(0,w.asked.get());l.close();assertTrue(net.awaitTermination(2,java.util.concurrent.TimeUnit.SECONDS));a.onDestroy();
   }
@@ -870,30 +872,30 @@ public class LyricsTest{
   Main m=Robolectric.buildActivity(Main.class).setup().get();
   try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
    Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Ambient.open(m);Ambient v=m.ambient;String none=Lyrics.message(true,true,Lyrics.NONE);
-   a.trial.ear.cursor=1000000;
+   a.lyricMode.ear.cursor=1000000;
    for(String song:new String[]{"Tiada Satu","Tiada Dua"}){
-    a.trial.titles.put("Ana",song);SystemClockStep.settle(v);
-    assertEquals(song,none,v.trial.test.getText().toString());assertEquals(View.VISIBLE,v.trial.test.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());
-    shadowOf(Lyrics.SAY);assertEquals(View.GONE,v.trial.test.getVisibility());shadowOf(60000);assertEquals(View.GONE,v.trial.test.getVisibility());
+    a.lyricMode.titles.put("Ana",song);SystemClockStep.settle(v);
+    assertEquals(song,none,v.lyricMode.test.getText().toString());assertEquals(View.VISIBLE,v.lyricMode.test.getVisibility());assertEquals(View.VISIBLE,v.spectrum.getVisibility());assertEquals(View.VISIBLE,v.next.getVisibility());
+    shadowOf(Lyrics.SAY);assertEquals(View.GONE,v.lyricMode.test.getVisibility());shadowOf(60000);assertEquals(View.GONE,v.lyricMode.test.getVisibility());
    }
-   a.trial.titles.put("","ERA");SystemClockStep.settle(v);assertEquals("talk",View.GONE,v.trial.test.getVisibility());
-   a.stream="https://stream.example/lain";shadowOf(600);assertEquals(Lyrics.message(false,false,0),v.trial.test.getText().toString());
+   a.lyricMode.titles.put("","ERA");SystemClockStep.settle(v);assertEquals("talk",View.GONE,v.lyricMode.test.getVisibility());
+   a.stream="https://stream.example/lain";shadowOf(600);assertEquals(Lyrics.message(false,false,0),v.lyricMode.test.getText().toString());
    v.dismiss();a.onDestroy();
   }
  }
  /** Each song has its own twenty seconds, also when the words stay the same. */
  @Test @Config(sdk={23,35}) public void theNextSongIsToldAnew()throws Exception{
   RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
-  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");String[] said={""};a.trial.ear.cursor=1000000;
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");String[] said={""};a.lyricMode.ear.cursor=1000000;
   Lyrics l=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){}public void state(String x){said[0]=x;}});
   java.lang.reflect.Field f=Lyrics.class.getDeclaredField("net");f.setAccessible(true);((java.util.concurrent.ExecutorService)f.get(l)).execute(()->{try{Thread.sleep(60000);}catch(InterruptedException closed){}}); // the answer never comes
   String asking=Lyrics.message(true,true,Lyrics.ASKING);l.open();
-  a.trial.titles.put("Ana","Satu");shadowOf(600);assertEquals(asking,said[0]);shadowOf(10000);
-  a.trial.titles.put("Ana","Dua");shadowOf(12000);assertEquals("the second song is only 12 s old",asking,said[0]);shadowOf(9000);assertEquals("",said[0]);
-  shadowOf(5000);a.trial.titles.put("Ana","Tiga");shadowOf(600);assertEquals(asking,said[0]);
+  a.lyricMode.titles.put("Ana","Satu");shadowOf(600);assertEquals(asking,said[0]);shadowOf(10000);
+  a.lyricMode.titles.put("Ana","Dua");shadowOf(12000);assertEquals("the second song is only 12 s old",asking,said[0]);shadowOf(9000);assertEquals("",said[0]);
+  shadowOf(5000);a.lyricMode.titles.put("Ana","Tiga");shadowOf(600);assertEquals(asking,said[0]);
   // When the playlist says that the next song may have begun, the old title says nothing more.
   f=Lyrics.class.getDeclaredField("edge");f.setAccessible(true);LyricTitles.Edge e=(LyricTitles.Edge)f.get(l);e.over(0,17000,0);assertTrue(e.over(0,17000,1000));shadowOf(600);assertEquals("",said[0]);
-  shadowOf(25000);assertEquals("",said[0]);a.trial.titles.put("","ERA");shadowOf(600);assertEquals("",said[0]);l.close();a.onDestroy();
+  shadowOf(25000);assertEquals("",said[0]);a.lyricMode.titles.put("","ERA");shadowOf(600);assertEquals("",said[0]);l.close();a.onDestroy();
  }
  @Test public void everyMessageIsItsOwnInBothLanguages(){
   boolean was=Library.ms;try{
@@ -975,9 +977,9 @@ public class LyricsTest{
   java.lang.reflect.Field wf=Lyrics.class.getDeclaredField("worker"),vf=Lyrics.class.getDeclaredField("voice");
   wf.setAccessible(true);vf.setAccessible(true);java.util.concurrent.ExecutorService w=(java.util.concurrent.ExecutorService)wf.get(l);
   try{
-   LyricEar.Out out=a.trial.ear.out;float[] p=new float[1600];for(int i=0;i<20;i++)out.block(p,i*50000L);
+   LyricEar.Out out=a.lyricMode.ear.out;float[] p=new float[1600];for(int i=0;i<20;i++)out.block(p,i*50000L);
    assertEquals(19,(int)w.submit(()->((LyricVoice)vf.get(l)).size()).get(10,java.util.concurrent.TimeUnit.SECONDS));
-   a.trial.ear.clear(); // clock can remain numerically continuous after a flush
+   a.lyricMode.ear.clear(); // clock can remain numerically continuous after a flush
    for(int i=20;i<40;i++)out.block(p,i*50000L);
    assertEquals(19,(int)w.submit(()->((LyricVoice)vf.get(l)).size()).get(10,java.util.concurrent.TimeUnit.SECONDS));
   }finally{l.close();a.onDestroy();}

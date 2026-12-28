@@ -24,6 +24,7 @@ final class LyricMemory {
  private Song maybe;private long maybeZero,next=Long.MIN_VALUE;private int misses;
  LyricMemory(File d){dir=d;}
  static String key(String artist,String title){return LyricMatch.artistKey(LyricSource.first(artist))+"\n"+LyricMatch.normalize(LyricSource.plain(title));}
+ static void erase(File dir){File[] all=dir.listFiles();if(all!=null)for(File f:all)f.delete();dir.delete();}
  boolean known(){return on!=null;}
  int kinds(){return songs.size();}
  LyricTracker.Range began(){return on==null?null:shift(on.began,zero);}

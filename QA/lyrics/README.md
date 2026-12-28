@@ -1,8 +1,8 @@
-# Lyrics in Ambient mode: a test feature
+# Lyrics in Ambient mode
 
-It exists in MyStationX Dev only and is off until switched on in Settings. All of it is in `app/src/debug`; `app/src/release` has a `Trial` that does nothing. `QA/release-clean.sh release.apk` checks that the released app holds neither the code nor the model; without an APK it checks the source only.
+Off until the listener agrees to it in Settings. The code is in `app/src/main`, the classes that begin with `Lyric`.
 
-**Not cleared for release.** LRCLIB's terms (lrclib.net/terms, section 3) allow use of its API and leave every right to the lyrics to whoever shows them. `voice.bin` holds the weights of a small network trained on recorded broadcasts; whether that needs permission is also open.
+**Rights.** LRCLIB's terms (lrclib.net/terms, section 3) allow use of its API and leave every right to the lyrics to whoever shows them. `voice.bin` holds the weights of a small network trained on recorded broadcasts; whether that needs permission is also open. The owner knew this and chose a public release on 28 December 2026.
 
 ## What the listener sees
 
@@ -39,11 +39,11 @@ Twice in a row ten seconds that differ from what is remembered for their place, 
 
 ## How it was measured
 
-`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricPrint`, `LyricMemory`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/debug`, `android.jar`, `org.json` and a stub of `Library.read`.
+`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricPrint`, `LyricMemory`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/main`, `android.jar`, `org.json` and a stub of `Library.read`.
 
     java -cp OUT my.sonar.raya.Replay features FILE.pcm 44100 0 300 OUT.f
-    java -cp OUT my.sonar.raya.Replay app/src/debug/assets/voice.bin < jobs.tsv
-    java -cp OUT my.sonar.raya.Replay again app/src/debug/assets/voice.bin EMPTY_FOLDER < pairs.tsv
+    java -cp OUT my.sonar.raya.Replay app/src/main/assets/voice.bin < jobs.tsv
+    java -cp OUT my.sonar.raya.Replay again app/src/main/assets/voice.bin EMPTY_FOLDER < pairs.tsv
 
 The true times come from speech recognition matched to the lyrics, not from people. Recordings, lyrics and speech recognition output are copyrighted or bulky and must never be committed.
 

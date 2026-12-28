@@ -22,7 +22,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     static Audio live;
     static Runnable observer;
     final Spectrum meter=new Spectrum();
-    final Trial trial=new Trial();
+    final LyricMode lyricMode=new LyricMode();
     PlayerTools tools;
     final SongInfo song=new SongInfo(this);
     final SongLog history=new SongLog();
@@ -241,7 +241,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         });
         tools=new PlayerTools(this);tools.start();
         p.setWakeMode(getApplicationContext().getSystemService(WIFI_SERVICE)==null?C.WAKE_MODE_LOCAL:C.WAKE_MODE_NETWORK);
-        p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);trial.start(this);onAudioSessionIdChanged(p.getAudioSessionId());
+        p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);lyricMode.start(this);onAudioSessionIdChanged(p.getAudioSessionId());
         session=new MediaSession(this,"MyStationX");
         session.setCallback(new MediaSession.Callback(){
             public void onPlay(){if(item!=null)resume();else voice("");}

@@ -37,16 +37,16 @@ final class Lyrics {
  private int answer;private volatile long cost;
  static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
 
- Lyrics(Audio service,Screen s){a=service;screen=s;memory=new LyricMemory(new java.io.File(a.getNoBackupFilesDir(),"songs"));}
+ Lyrics(Audio service,Screen s){a=service;screen=s;memory=new LyricMemory(LyricMode.folder(a));}
  private static ExecutorService thread(String name){return Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,name);t.setPriority(Thread.MIN_PRIORITY);return t;});}
 
  void open(){
-  if(open||!Trial.on(a))return;open=true;breaks=a.trial.ear.breaks;a.trial.ear.broken=false;
+  if(open||!LyricMode.on(a))return;open=true;breaks=a.lyricMode.ear.breaks;a.lyricMode.ear.broken=false;
   worker.execute(()->{try{if(model==null)model=Library.read(a.getAssets().open("voice.bin"),65536);voice=new LyricVoice(model);}catch(Exception e){voice=null;}});
   tick();
  }
  void close(){
-  if(!open)return;open=false;if(a.trial.ear.out==tap)a.trial.ear.out=null;h.removeCallbacksAndMessages(null);
+  if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
   if(call!=null)call.cancel();net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
  }
  private void put(LyricLines l){if(up!=l){up=l;screen.lyrics(l);}}
@@ -54,12 +54,12 @@ final class Lyrics {
  private void doubt(){shown=null;gate.down();}
  /** The listener says that this line has just begun. That goes before everything else until the next song. */
  void pick(LyricLines l,int i){
-  long at=a.trial.ear.heard();if(!open||l!=up||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
+  long at=a.lyricMode.ear.heard();if(!open||l!=up||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
  }
 
  /** On the player's thread: only puts the block in a queue of fixed length. When this device cannot keep up, the oldest go. */
  private void hear(float[] pcm,long at){
-  synchronized(queue){if(!open)return;if(queue.size()>=BLOCKS){queue.poll();}queue.add(new Block(pcm,at,a.trial.ear.breaks));if(draining)return;draining=true;}
+  synchronized(queue){if(!open)return;if(queue.size()>=BLOCKS){queue.poll();}queue.add(new Block(pcm,at,a.lyricMode.ear.breaks));if(draining)return;draining=true;}
   try{worker.execute(this::drain);}catch(RejectedExecutionException closed){}
  }
  /** The song is over, and the next one began no earlier than end (ms); or MIN_VALUE when it broke off, and then it is not noted. */
@@ -71,15 +71,15 @@ final class Lyrics {
  private void drain(){
   for(int i=0;i<TURN&&open;i++){
    Block b;synchronized(queue){b=queue.poll();if(b==null){draining=false;return;}}
-   try{if(voice!=null&&b.generation==a.trial.ear.breaks){if(voiceGeneration!=b.generation){store(Long.MIN_VALUE);voice.clear();voiceGeneration=b.generation;}voice.add(b.pcm,b.at);}}catch(RuntimeException fault){voice=null;a.trial.ear.broken=true;}
+   try{if(voice!=null&&b.generation==a.lyricMode.ear.breaks){if(voiceGeneration!=b.generation){store(Long.MIN_VALUE);voice.clear();voiceGeneration=b.generation;}voice.add(b.pcm,b.at);}}catch(RuntimeException fault){voice=null;a.lyricMode.ear.broken=true;}
   }
   try{worker.execute(this::drain);}catch(RejectedExecutionException closed){}
  }
 
  private void tick(){
   h.removeCallbacks(tick);if(!open)return;
-  if(Audio.live!=a||!Trial.on(a)){close();return;} // the player's service is gone, or it was switched off
-  LyricTitles titles=a.trial.titles;LyricEar ear=a.trial.ear;
+  if(Audio.live!=a||!LyricMode.on(a)){close();return;} // the player's service is gone, or it was switched off
+  LyricTitles titles=a.lyricMode.titles;LyricEar ear=a.lyricMode.ear;
   LyricTitles.Timing g=a.item==null||a.item.k!=0?null:LyricTitles.timing(a.stream);
   LyricEar.Out want=g==null||ear.broken?null:tap;if(ear.out!=want)ear.out=want;
   // After a break in the sound nothing known about times holds any more.
@@ -149,9 +149,9 @@ final class Lyrics {
    h.post(()->{
     // At most a twentieth of one core, however slow the device.
     busy=false;next=SystemClock.elapsedRealtime()+Math.max(EVERY,20*cost);
-    if(!open||!Trial.on(a)||song!=t||songs!=sung||generation!=a.trial.ear.breaks||over)return;
+    if(!open||!LyricMode.on(a)||song!=t||songs!=sung||generation!=a.lyricMode.ear.breaks||over)return;
     if(fit==null){doubt();return;}
-    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");LyricLines l=lines.get(fit.lyrics);long at=a.trial.ear.heard();
+    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");LyricLines l=lines.get(fit.lyrics);long at=a.lyricMode.ear.heard();
     if(!gate.pass(fit,l))shown=null;
     else if(at==Long.MIN_VALUE||!during(l,at-fit.start))doubt();
     else{start=fit.start;shown=l;if(!picked){placed=l;best=start;}}
@@ -160,7 +160,7 @@ final class Lyrics {
   });
  }
  private void ask(LyricTitles.Title t,String mount,int attempt){
-  LyricCall c=call=new LyricCall(()->open&&Trial.on(a));
+  LyricCall c=call=new LyricCall(()->open&&LyricMode.on(a));
   net.execute(()->{
    List<LyricLines> l=Collections.emptyList();boolean error=false;long began=0;
    try{l=LyricSource.find(t.artist,t.title,c);}catch(Exception e){error=true;c.detail=c.detail+" · "+e.getClass().getSimpleName();}
@@ -170,7 +170,7 @@ final class Lyrics {
    h.post(()->{
     if(!open||call!=c)return;
     if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
-    cue=cue(since,a.trial.ear.heard(),a.p.getCurrentLiveOffset(),a.p.getTotalBufferedDuration(),SystemClock.elapsedRealtime());
+    cue=cue(since,a.lyricMode.ear.heard(),a.p.getCurrentLiveOffset(),a.p.getTotalBufferedDuration(),SystemClock.elapsedRealtime());
     answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
    });
   });

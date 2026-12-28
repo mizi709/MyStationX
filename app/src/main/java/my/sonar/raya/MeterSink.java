@@ -13,7 +13,7 @@ final class MeterSink extends ForwardingAudioSink {
         return new DefaultRenderersFactory(context){
             @Override protected AudioSink buildAudioSink(Context ctx,boolean floating,boolean playback){
                 AudioSink original=super.buildAudioSink(ctx,floating,playback);
-                return original==null?null:Trial.sink(context,new MeterSink(original,meter));
+                return original==null?null:LyricMode.sink(context,new MeterSink(original,meter));
             }
         };
     }
