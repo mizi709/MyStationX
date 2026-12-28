@@ -683,12 +683,24 @@ public class LyricsTest{
  }
 
  // ---- on screen
- /** In the real app too, but never before the listener agreed. Off again, what was noted about songs goes. */
- @Test public void offUntilAgreedTo()throws Exception{
-  Context c=RuntimeEnvironment.getApplication();assertFalse(LyricMode.on(c));c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertTrue(LyricMode.on(c));
-  File dir=LyricMode.folder(c);assertTrue(dir.mkdirs());assertTrue(new File(dir,"x-0").createNewFile());Main m=Robolectric.buildActivity(Main.class).setup().get();
-  Options o=new Options(m);LyricMode.toggle(o);assertFalse(LyricMode.on(c));assertFalse(dir.exists());
-  LyricMode.toggle(o);assertFalse("it asks first",LyricMode.on(c));android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(10);assertTrue(LyricMode.on(c));m.finish();
+ /** On without a visit to Settings. Off stays off, also for who chose that before 0.9.1, and what was noted about songs goes. */
+ @Test public void onUntilTurnedOff()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();assertTrue(LyricMode.on(c));
+  File dir=LyricMode.folder(c);assertTrue(dir.mkdirs());assertTrue(new File(dir,"x-0").createNewFile());Main m=Robolectric.buildActivity(Main.class).setup().get();Options o=new Options(m);
+  LyricMode.ask(o);android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+  assertTrue(((android.widget.TextView)d.findViewById(android.R.id.message)).getText().toString().contains("lrclib.net"));
+  d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).performClick();shadowOf(10);assertTrue("only told",LyricMode.on(c));assertTrue(dir.exists());
+  LyricMode.ask(o);d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(10);assertFalse(LyricMode.on(c));assertFalse(dir.exists());
+  LyricMode.ask(o);d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();assertFalse(LyricMode.on(c));d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();shadowOf(10);assertTrue(LyricMode.on(c));m.finish();
+ }
+ /** The first Ambient says what is sent where, once, and not at all when lyrics are off. */
+ @Test public void theFirstAmbientSaysSo()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");Main m=Robolectric.buildActivity(Main.class).setup().get();
+  for(int i=0;i<3;i++){
+   c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",i>0).commit();org.robolectric.shadows.ShadowToast.reset();Ambient v=new Ambient(m,false);v.show();shadowOf(50);
+   String said=org.robolectric.shadows.ShadowToast.getTextOfLatestToast();if(i==1)assertTrue(said,said.contains("lrclib.net"));else assertNull(said);v.dismiss();shadowOf(50);
+  }
+  m.finish();a.onDestroy();
  }
  private static LyricSheet sheet(LyricLines l,LyricSheet.Pick p){
   LyricSheet v=new LyricSheet(RuntimeEnvironment.getApplication(),20,20,p);v.lines(l);v.measure(View.MeasureSpec.makeMeasureSpec(1200,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(400,View.MeasureSpec.EXACTLY));v.layout(0,0,1200,400);return v;
@@ -715,6 +727,7 @@ public class LyricsTest{
   v=sheet(l,null);f.clear();v.addFocusables(f,View.FOCUS_UP,View.FOCUSABLES_ALL);assertTrue(f.isEmpty());assertFalse(v.rows[0].isClickable());assertFalse(v.rows[0].isFocusable());
  }
  @Test public void ambientIsUntouchedWhileSwitchedOff()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();
   Main m=Robolectric.buildActivity(Main.class).setup().get();Audio a=Robolectric.buildService(Audio.class).create().get();
   a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8"));a.stream=a.item.u;a.desired=true;
   Ambient.open(m);assertNull(m.ambient.lyricMode.follow);assertNull(a.lyricMode.ear.out);assertEquals(View.GONE,m.ambient.lyricMode.lyrics.getVisibility());assertEquals(View.GONE,m.ambient.lyricMode.test.getVisibility());assertEquals(View.VISIBLE,m.ambient.spectrum.getVisibility());

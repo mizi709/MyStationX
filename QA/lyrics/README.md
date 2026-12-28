@@ -1,6 +1,6 @@
 # Lyrics in Ambient mode
 
-Off until the listener agrees to it in Settings. The code is in `app/src/main`, the classes that begin with `Lyric`.
+On from the start since 0.9.1, as the owner asked; the first Ambient says once what is sent where, and Settings turns it off. The code is in `app/src/main`, the classes that begin with `Lyric`.
 
 **Rights.** LRCLIB's terms (lrclib.net/terms, section 3) allow use of its API and leave every right to the lyrics to whoever shows them. `voice.bin` holds the weights of a small network trained on recorded broadcasts; whether that needs permission is also open. The owner knew this and chose a public release on 28 December 2026.
 

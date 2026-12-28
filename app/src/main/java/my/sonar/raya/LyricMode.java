@@ -5,14 +5,14 @@ import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import androidx.media3.exoplayer.audio.AudioSink;
-/** Lyrics in Ambient mode: where they meet the player, the Ambient screen and Settings. Off until the listener turns them on. */
+/** Lyrics in Ambient mode: where they meet the player, the Ambient screen and Settings. On until the listener turns them off. */
 final class LyricMode {
  final LyricEar ear=new LyricEar();
  LyricTitles titles;
  static AudioSink sink(Context c,AudioSink s){return c instanceof Audio?new LyricTap(s,((Audio)c).lyricMode.ear):s;}
  void start(Audio a){titles=new LyricTitles(ear::heard);a.p.addListener(titles);}
  private static String t(String en,String bm){return Library.ms?bm:en;}
- static boolean on(Context c){return c.getSharedPreferences("sona",0).getBoolean("lyrics",false);}
+ static boolean on(Context c){return c.getSharedPreferences("sona",0).getBoolean("lyrics",true);}
 
  static Page page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){return new Page(a,content,info,landscape,low);}
  static final class Page implements Lyrics.Screen {
@@ -26,6 +26,7 @@ final class LyricMode {
   }
   void start(){
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
+   notice(a.a);
    lyrics.back=a.toggle;follow=new Lyrics(s,this);follow.open();
   }
   void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
@@ -53,16 +54,25 @@ final class LyricMode {
   }
  }
 
+ /** Nobody had to turn this on, so the first Ambient says once what is sent where. */
+ private static void notice(Main a){
+  if(a.prefs.getBoolean("lyrics_told",false))return;a.prefs.edit().putBoolean("lyrics_told",true).apply();
+  Toast.makeText(a,t("Lyrics are on: song titles are sent to lrclib.net. Turn off in Settings.","Lirik aktif: tajuk lagu dihantar ke lrclib.net. Boleh ditutup di Tetapan."),Toast.LENGTH_LONG).show();
+ }
  static void options(Options o){
   boolean on=on(o.a);
-  o.a.body.addView(o.a.chip(t("Lyrics in Ambient","Lirik dalam Ambien")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")),on,()->toggle(o)),-1,o.a.dp(45));o.a.space(o.a.body,8);
+  o.a.body.addView(o.a.chip(t("Lyrics in Ambient","Lirik dalam Ambien")+"  •  "+(on?t("On","Aktif"):t("Off","Mati")),on,()->ask(o)),-1,o.a.dp(45));o.a.space(o.a.body,8);
  }
  static java.io.File folder(Context c){return new java.io.File(c.getNoBackupFilesDir(),"songs");}
  static void toggle(Options o){
-  if(on(o.a)){o.p.edit().putBoolean("lyrics",false).apply();LyricMemory.erase(folder(o.a));o.a.render();return;}
+  boolean on=!on(o.a);o.p.edit().putBoolean("lyrics",on).apply();if(!on)LyricMemory.erase(folder(o.a));if(o.a.tab==3)o.a.render();
+ }
+ /** Says what it does and what is sent, whether it is on or off. */
+ static void ask(Options o){
+  boolean on=on(o.a);
   new AlertDialog.Builder(o.a).setTitle(t("Lyrics in Ambient","Lirik dalam Ambien"))
    .setMessage(t("On 10 stations: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 and Suria FM. While Ambient is open the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear four lines at a time and their timing is approximate; tap a line to correct it. Many songs have none. To be more exact the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics, and turning this off deletes them.",
     "Pada 10 stesen: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 dan Suria FM. Semasa Ambien dibuka, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik dipaparkan empat baris pada satu masa dan masanya anggaran; tekan baris yang betul untuk membetulkannya. Banyak lagu tiada lirik. Supaya lebih tepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik, dan dipadam apabila fungsi ini dimatikan."))
-   .setPositiveButton(t("Turn on","Aktifkan"),(d,n)->{o.p.edit().putBoolean("lyrics",true).apply();if(o.a.tab==3)o.a.render();}).setNegativeButton(t("Cancel","Batal"),null).show();
+   .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Aktifkan"),(d,n)->{if(on(o.a)==on)toggle(o);}).setNegativeButton(on?t("Keep on","Kekal aktif"):t("Cancel","Batal"),null).show();
  }
 }
