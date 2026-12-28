@@ -83,7 +83,7 @@ final class Lyrics {
    if(!busy&&SystemClock.elapsedRealtime()>=next&&at!=fittedAt){fittedAt=at;fit(g);} // nothing new is heard while paused
    if(shown!=null&&!during(shown,at-start))hide();
    if(shown!=null){
-    long now=at-start;int i=shown.indexAt(now);screen.line(i<0||shown.text(i).isEmpty()?-1:i);
+    long now=at-start;screen.line(LyricWords.of(shown).at(now));
     long then=shown.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));
    }
   }
@@ -91,8 +91,7 @@ final class Lyrics {
  }
  /** True from shortly before the song until eight seconds into its last line. */
  static boolean during(LyricLines l,long now){
-  int end=l.size()-1;while(end>0&&l.text(end).isEmpty())end--;
-  return now>=-3000&&now<=l.time(end)+8000;
+  return now>=-3000&&now<=LyricWords.of(l).last()+8000;
  }
  /** Where the song may have begun, in presentation milliseconds. */
  static LyricTracker.Range range(LyricTitles.Title t,LyricTitles.Timing g,long cue,long length){

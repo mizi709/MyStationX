@@ -7,9 +7,9 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 ## When lyrics are shown
 
 1. The station is one of the ten, and names an artist and a title.
-2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room: more than 12 different timings or 200,000 letters means no lyrics.
+2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer of more than 40 rows, more than 20 different timings or 100,000 letters means no lyrics. That is counted before the text is worked on.
 3. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`Lyrics.SHOW`).
-4. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when every word is the same in order (`LyricWords`) and comes within a second; case, punctuation, Latin accents, line breaks and calls such as "oh" are passed over. That place is the anchor. A fit that strays from it by more than half a second, or shows other words in even one line, takes the lyrics down.
+4. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when they have the same lines with the same words, one for one, each within a second (`LyricWords`); only capitals and punctuation are passed over. Cues without words are left out of the comparison and never shown; instead every line goes after ten seconds, in every row alike. That place is the anchor. A fit that strays from it by more than half a second, or shows other words in even one line, takes the lyrics down.
 
 They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
 
@@ -36,14 +36,14 @@ Recorded 27 and 28 December 2026 from the ten stations, with the model, the rule
 | Tuned in halfway | 8 of 33 | 12% | all, at most 0.43 s off | 100 s after tuning in |
 | Lyrics of another song on purpose | 3 of 65 | 0.3% | none | |
 
-The rules were tightened after this (see the audits of c086315, e62b2a4 and dddc2c7), so the recordings are no longer unheard. With the present rules, which accept rows for one song more: 10 of 33 from the title (14% of the checks, at most 0.54 s off), 4 of 34 halfway (8%, at most 0.56 s off), and 1 of 67 with the lyrics of another song. The rules of dddc2c7 showed 14 and 9: the difference is songs whose rows disagree on a word or two.
+The rules were tightened after this (see the audits of c086315, e62b2a4, dddc2c7 and 18595a2), so the recordings are no longer unheard. With the present rules, which accept rows for one song more: 7 of 33 from the title (12% of the checks, at most 0.54 s off), 5 of 34 halfway (10%, at most 0.56 s off), and 1 of 67 with the lyrics of another song. The rules of dddc2c7 showed 14 and 9: the difference is mostly songs whose rows disagree on a word or a line break.
 
 Cross-validation on 48 songs from earlier recordings, with models trained on fewer songs:
 
 | | Rules of e62b2a4 | Present rules |
 |---|---|---|
-| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 20 of 40, worst 0.5 s off |
-| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 12 of 45, all within 1 s, worst 0.7 s off |
+| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 19 of 40, worst 0.5 s off |
+| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 11 of 45, all within 1 s, worst 0.7 s off |
 | Lyrics of another song on purpose | not noted | 3 of 85 |
 
 The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. A song placed on a repeat of the wrong part remains the likeliest mistake.

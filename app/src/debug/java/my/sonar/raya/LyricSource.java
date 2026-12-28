@@ -21,10 +21,10 @@ final class LyricSource {
  };
  /** Stations write "A / B" or "A, B"; the first name finds the song. */
  static String first(String artist){return artist.split(SPLIT,2)[0].trim();}
- /** False when both name someone beside the first artist and nobody is in both: another recording. Stations often leave guests out. */
+ /** Stations cut long names short, so one of two words or more may be the beginning of the other. False when both name someone beside the first artist and nobody is in both: another recording. Stations often leave guests out. */
  static boolean partners(String a,String b){
   List<String> x=guests(a),y=guests(b);if(x.isEmpty()||y.isEmpty())return true;
-  for(String p:x)for(String q:y)if(p.equals(q)||Math.min(p.length(),q.length())>=5&&(p.startsWith(q)||q.startsWith(p)))return true;return false;
+  for(String p:x)for(String q:y)if(p.equals(q)||p.contains(" ")&&q.startsWith(p)||q.contains(" ")&&p.startsWith(q))return true;return false;
  }
  private static List<String> guests(String artist){
   List<String> out=new ArrayList<>();String[] all=artist.split(SPLIT);
@@ -58,11 +58,15 @@ final class LyricSource {
  }
  static List<LyricLines> read(String json,String artist,String title)throws JSONException{
   List<LyricLines> out=new ArrayList<>();Set<Long> ids=new HashSet<>();JSONArray rows=new JSONArray(json);
-  for(int i=0;i<rows.length()&&i<40;i++){
+  int left=LETTERS;
+  if(rows.length()>ROWS)return out;               // LRCLIB gives 20. Never a part of an answer
+  for(int i=0;i<rows.length();i++){
    JSONObject x=rows.optJSONObject(i);if(x==null||x.optBoolean("instrumental")||x.isNull("syncedLyrics"))continue;
+   // Names this long are not of this song, and must not be worked on.
+   if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)continue;
    LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
    if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName"))||!ids.add(s.id))continue;
-   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000)out.add(l);}catch(IllegalArgumentException unusable){}
+   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0)return new ArrayList<>();out.add(l);}}catch(IllegalArgumentException unusable){}
   }
   return agreed(out);
  }
@@ -71,27 +75,22 @@ final class LyricSource {
   * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of all rows must have
   * the same words, each with each; else there is no telling. The order of the rows makes no difference.
   */
- static List<LyricLines> agreed(List<LyricLines> all){
-  int n=all.size(),letters=0;for(LyricLines l:all)letters+=LyricWords.of(l).all.length();
-  if(letters>LETTERS)return new ArrayList<>();
+ static List<LyricLines> agreed(List<LyricLines> rows){
+  int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
+  // In an order of their own, so that the server's makes no difference.
+  TreeMap<String,List<LyricLines>> order=new TreeMap<>();for(LyricLines l:rows){String k=raw(l);List<LyricLines> same=order.get(k);if(same==null)order.put(k,same=new ArrayList<>());same.add(l);}
+  List<LyricLines> all=new ArrayList<>();for(List<LyricLines> l:order.values())all.addAll(l);
   long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(all.get(i)).threes();
   List<Integer> best=new ArrayList<>();
   for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);if(g.size()>best.size())best=g;}
   if(best.size()*2<=n)return new ArrayList<>();
   for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
-  List<LyricLines> out=new ArrayList<>();
-  next:for(int i:best){
-   LyricLines l=all.get(i);
-   for(LyricLines o:out){
-    boolean copy=o.size()==l.size();for(int k=0;copy&&k<l.size();k++)copy=Math.abs(o.time(k)-l.time(k))<400&&LyricTracker.plain(o.text(k)).equals(LyricTracker.plain(l.text(k)));
-    if(copy)continue next;
-   }
-   // More than any song needs. None is left out to make room: it might be the one that disagrees.
-   if(out.size()==TIMINGS)return new ArrayList<>();
-   out.add(l);
-  }
-  return out;
+  Map<String,LyricLines> out=new LinkedHashMap<>();for(int i:best){String k=raw(all.get(i));if(!out.containsKey(k))out.put(k,all.get(i));}
+  // More than any song needs. None is left out to make room: it might be the one that disagrees.
+  return out.size()>TIMINGS?new ArrayList<>():new ArrayList<>(out.values());
  }
- /** Real songs had at most ten timings. These bound the work on a slow device. */
- static final int TIMINGS=12,LETTERS=200000;
+ private static String raw(LyricLines l){StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(l.time(i)).append(' ').append(l.text(i)).append('\n');return b.toString();}
+ private static int letters(LyricLines l){int n=0;for(int i=0;i<l.size();i++)n+=l.text(i).length();return n;}
+ /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows and real songs at most 4,200 letters. */
+ static final int ROWS=40,TIMINGS=20,LETTERS=100000,NAME=300;
 }

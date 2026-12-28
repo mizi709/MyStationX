@@ -5,7 +5,7 @@ import java.util.*;
 import javax.net.ssl.*;
 /**
  * One look-up that can be called off. The secure connection is laid over a plain socket that this class holds, and cancel()
- * closes that socket before it returns. So whatever the other thread is about to do, not one more byte can be written,
+ * closes that socket before it returns. So whatever the other thread is about to do, no more of the request can be written,
  * and HttpURLConnection's own second try gets no socket. Only what had left before cancel() may still be answered.
  * Called off while it is still connecting, the plain connection may yet be made and closed, but nothing is asked over it.
  */

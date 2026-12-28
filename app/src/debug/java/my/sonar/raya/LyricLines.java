@@ -12,6 +12,7 @@ final class LyricLines {
     /** A broken time such as [00:60] or [1.5], but not a remark such as [2x]. */
     private static final Pattern NUMERIC = Pattern.compile("\\[\\d+[:.,]");
     private static final Pattern INLINE = Pattern.compile("<\\d{1,3}:\\d{2}[^<>]{0,8}>");
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]");
     private final long[] times;
     private final String[] lines;
     /** Kept by LyricWords, which works it out once. */
@@ -55,6 +56,7 @@ final class LyricLines {
                 continue;
             }
             String lyric = line.substring(end).replaceAll("\\p{Cntrl}"," ").trim();
+            if (!WORD.matcher(lyric).find()) lyric = ""; // a note or a dash is a pause
             // Only basic line-level LRC; reject inline word timestamps until an explicit adapter supports them.
             if (lyric.length() > 4096) throw new IllegalArgumentException("line bound");
             if (INLINE.matcher(lyric).find() || NUMERIC.matcher(lyric).lookingAt())
