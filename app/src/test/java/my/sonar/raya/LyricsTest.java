@@ -463,6 +463,43 @@ public class LyricsTest{
   assertEquals(18000,LyricTitles.change(m,12000,t));assertEquals("already on, whatever the title still says",0,LyricTitles.change(m,31000,t));assertEquals(0,LyricTitles.change(m,30000,t));
   assertEquals("another artist",0,LyricTitles.change(m,0,new LyricTitles.Title("ANA","ALAHAI",0,true)));assertEquals("written otherwise",18000,LyricTitles.change(m,12000,new LyricTitles.Title("Ezra  Kairo","Alahai",0,true)));assertEquals(-1,LyricTitles.change(null,0,t));assertEquals(-1,LyricTitles.change(m,0,null));
  }
+ /** An HLS playlist as the stations send it: every segment says 10 s, with the names of what is in it. */
+ private static Object playlist(long first,String[]... songs)throws Exception{
+  StringBuilder b=new StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:"+first+"\n");
+  for(String[] s:songs)b.append("#EXTINF:10,title=\"").append(s[1]).append("\",artist=\"").append(s[0]).append("\"\nhttps://x.example/").append(first++).append(".aac\n");
+  Object p=new androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser().parse(android.net.Uri.parse("https://x.example/a.m3u8"),new ByteArrayInputStream(b.toString().getBytes("UTF-8")));
+  java.lang.reflect.Constructor<?> make=androidx.media3.exoplayer.hls.HlsManifest.class.getDeclaredConstructors()[0];make.setAccessible(true);
+  return make.newInstance(androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist.createSingleVariantMultivariantPlaylist("https://x.example/a.m3u8"),p);
+ }
+ /**
+  * What the owner saw on a Mi Box with 0.9.1: after some songs the lyrics stayed away until Ambient was opened anew. The stations'
+  * segments say 10 s and hold 9.985 s (measured 28 December 2026). The playlist runs ahead of the sound by a second in eleven
+  * minutes, and the last segment of the song before then seemed to be on still when the new title came: over, and for good.
+  */
+ @Test public void threeHoursOnTheNextSongStillHasItsLyrics()throws Exception{
+  final double real=9985;int songs=0;
+  for(int behind=20000;behind<=38000;behind+=2000){               // how far the sound is behind the station
+   LyricTitles.Edge e=null;LyricTitles.Title t=null;Object m=null;long first=-1,load=0;int on=-1;
+   for(long x=0;x<3*3600000L;x+=500){                              // x: what is heard, in milliseconds
+    if(x>=load){                                                   // the player asks again after ten seconds, or five when nothing was new
+     long n=Math.max(0,(long)((x+behind)/real)-3);boolean anew=n!=first;load=x+(anew?10000:5000);
+     if(anew){first=n;m=playlist(n,named(n),named(n+1),named(n+2));}
+    }
+    long k=(long)(x/real);int song=(int)(k/22);
+    if(song!=on){on=song;songs++;String[] w=named(k);t=new LyricTitles.Title(w[0],w[1],x,true);e=new LyricTitles.Edge();}
+    boolean over=e.over(LyricTitles.change(m,x-first*10000,t),6500,x);long left=(long)((song+1)*22*real)-x;
+    if(left>7000)assertFalse("behind "+behind+" ms, after "+x/60000+" min, "+left/1000+" s before the end",over);
+   }
+  }
+  assertTrue(songs>400);
+ }
+ private static String[] named(long segment){return new String[]{"Ana","Lagu "+(char)('A'+segment/22%26)};}
+ /** What comes before a segment of this song is past, a jingle in between too; names are read as the title was. */
+ @Test public void onlyWhatFollowsTheSongEndsIt()throws Exception{
+  LyricTitles.Title t=new LyricTitles.Title("Ana","Lagu B",0,true);String[] a={"Ana","Lagu A"},b={"Ana","Lagu B"},c={"Ana","Lagu C"},none={" ",""},one={"","Ana - Lagu B"};
+  assertEquals(-1,LyricTitles.change(playlist(0,a,b,b),2000,t));assertEquals(-1,LyricTitles.change(playlist(0,b,none,b),2000,t));assertEquals(18000,LyricTitles.change(playlist(0,a,b,c),2000,t));
+  assertEquals(8000,LyricTitles.change(playlist(0,b,none,c),2000,t));assertEquals(0,LyricTitles.change(playlist(0,c,c,c),2000,t));assertEquals(0,LyricTitles.change(playlist(0,b,c,c),12000,t));assertEquals(-1,LyricTitles.change(playlist(0,one,one,one),2000,t));
+ }
  @Test public void onceTheNextSongIsOnTheOldOneStaysOver(){
   LyricTitles.Edge e=new LyricTitles.Edge();
   assertFalse(e.over(-1,6500,0));assertFalse(e.over(7000,6500,100));assertTrue(e.over(6400,6500,200));assertFalse("a moment only",e.over(-1,6500,700));assertTrue(e.over(6400,6500,1300));assertFalse("another moment",e.over(-1,6500,1400));

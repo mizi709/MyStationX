@@ -6,8 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.*;
 /**
- * Synced lyrics from LRCLIB. Its API is open to all apps, but it states no licence for the lyrics themselves, so a
- * release build does not have this class at all.
+ * Synced lyrics from LRCLIB. Its API is open to all apps, but it states no licence for the lyrics themselves.
  */
 final class LyricSource {
  static final int MAX=900000;

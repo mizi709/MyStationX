@@ -102,15 +102,21 @@ final class LyricTitles implements Player.Listener {
  /**
   * Milliseconds from now until another song by the names in the HLS playlist, 0 when it is on already, or -1 when nothing
   * downloaded says so. The playlist names segments that are not heard yet, which matters where titles come late.
+  * It says 10 s for segments of 9.985 s, so after a while a segment that is past still seems to be on. Whatever comes before
+  * a segment of this song is therefore not the next one.
   */
  static long change(Object manifest,long positionMs,Title t){
   if(!(manifest instanceof HlsManifest)||t==null)return -1;
+  long next=-1;
   for(HlsMediaPlaylist.Segment s:((HlsManifest)manifest).mediaPlaylist.segments){
    long in=s.relativeStartTimeUs/1000-positionMs;if(in+s.durationUs/1000<=0)continue;
    Matcher m=NAMED.matcher(s.title),b=BY.matcher(s.title);
-   if(m.find()&&!same(m.group(1),t.title)||b.find()&&!LyricMatch.artistKey(b.group(1)).equals(LyricMatch.artistKey(t.artist)))return Math.max(0,in);
+   String title=m.find()?m.group(1):null,artist=b.find()?b.group(1):null;if(title==null&&artist==null)continue;
+   String[] pair=title==null||artist==null?null:Smart.song(artist,title);if(pair!=null){artist=pair[0];title=pair[1];} // as the title was read
+   if((title==null||same(title,t.title))&&(artist==null||LyricMatch.artistKey(artist).equals(LyricMatch.artistKey(t.artist))))next=-1;
+   else if(next<0)next=Math.max(0,in);
   }
-  return -1;
+  return next;
  }
  /**
   * The playlist and the sound may disagree for a moment while the playlist is renewed, so lyrics only go down at first.
