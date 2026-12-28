@@ -78,7 +78,7 @@ final class LyricSource {
   * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of all rows must have
   * the same words, each with each; else there is no telling. The order of the rows makes no difference.
   */
- static List<LyricLines> agreed(List<LyricLines> rows){
+ static List<LyricLines> most(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
   // In an order of their own, so that the server's makes no difference. Copies come side by side.
   List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
@@ -89,8 +89,10 @@ final class LyricSource {
   for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
   List<LyricLines> out=new ArrayList<>();for(int i:best)if(out.isEmpty()||compare(out.get(out.size()-1),all.get(i))!=0)out.add(all.get(i));
   // More than any song needs. None is left out to make room: it might be the one that disagrees.
-  return out.size()>TIMINGS?new ArrayList<>():LyricWords.settle(out);
+  return out.size()>TIMINGS?new ArrayList<>():out;
  }
+ /** Those rows, with every line hidden that they do not all have. */
+ static List<LyricLines> agreed(List<LyricLines> rows){return LyricWords.settle(most(rows));}
  /** Zero only for the same times with the same texts, cue by cue. */
  static int compare(LyricLines a,LyricLines b){
   if(a.size()!=b.size())return a.size()<b.size()?-1:1;

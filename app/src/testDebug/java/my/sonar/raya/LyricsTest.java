@@ -237,7 +237,7 @@ public class LyricsTest{
   LyricLines a=at(tenLines(-1,0,-1,""));
   for(LyricLines b:new LyricLines[]{at(tenLines(-1,0,4,"baris nombor lain di sini")),at(tenLines(4,701,-1,"")),at(tenLines(4,-701,-1,""))}){
    List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertEquals(2,l.size());
-   for(LyricLines x:l){assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));assertEquals(3,LyricWords.of(x).at(35000));assertEquals("the hidden line is never the current one",-1,LyricWords.of(x).at(38500));assertEquals(5,LyricWords.of(x).at(40500));}
+   for(LyricLines x:l){assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));assertEquals(3,LyricWords.of(x).at(33200));assertEquals(-1,LyricWords.of(x).at(35000));assertEquals("the hidden line is never the current one",-1,LyricWords.of(x).at(38500));assertEquals(5,LyricWords.of(x).at(40500));}
    assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
   }
   for(long by:new long[]{700,-700})for(LyricLines x:LyricWords.settle(Arrays.asList(a,at(tenLines(4,by,-1,"")))))assertTrue(hidden(x).isEmpty());
@@ -248,17 +248,42 @@ public class LyricsTest{
   String[] more=new String[11],t=tenLines(-1,0,-1,"");System.arraycopy(t,0,more,0,5);more[5]=stamp(37000)+"tambahan";System.arraycopy(t,5,more,6,5);
   List<LyricLines> l=LyricWords.settle(Arrays.asList(a,at(more)));assertTrue(hidden(l.get(0)).isEmpty());assertEquals(BitSet.valueOf(new long[]{1<<5}),hidden(l.get(1)));assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
  }
- /** Rows that disagree on more than a quarter of the lines are rivals: none is dropped, and nothing in them is settled. */
- @Test public void rowsFarApartStayRivals(){
-  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);for(int i=0;i<3;i++)t[i]=stamp(10000+i*6000)+"lain sama sekali "+(char)('p'+i);LyricLines b=at(t),c=at(tenLines(-1,0,9,"penutup lain"));
-  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertSame(a,l.get(0));assertSame(b,l.get(1));both(false,l.get(0),l.get(1));
+ /** Rhythm never chooses between texts: when rows disagree on the words of more than a quarter of the lines, there are no lyrics. */
+ @Test public void rowsWithOtherWordsMeanNoLyrics()throws Exception{
+  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);t[0]=stamp(10000)+"lain sama sekali p";t[1]=stamp(16000)+"lain sama sekali q";LyricLines two=at(t);t[2]=stamp(22000)+"lain sama sekali r";LyricLines three=at(t);
+  assertEquals(2,LyricWords.settle(Arrays.asList(a,two)).size());assertEquals(0,LyricWords.settle(Arrays.asList(a,three)).size());assertEquals(0,LyricWords.settle(Arrays.asList(a,a,a,three)).size());
+  List<LyricLines> many=new ArrayList<>();for(int i=0;i<3;i++)many.add(at(tenLines(-1,0,i,"lain sama sekali")));assertEquals("each differs in one line, together in three",0,LyricWords.settle(many).size());
+  // The same phrase at two places is two lines: each row would show it where the other has something else.
+  // Two more lines a second off keep the rows out of one group, so that the rhythm would choose.
+  t=tenLines(-1,0,1,"lain sama sekali");for(int i=8;i<10;i++)t[i]=stamp(11000+i*6000)+a.text(i);
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(at(tenLines(-1,0,0,"lain sama sekali")),at(t)));assertEquals(2,l.size());for(LyricLines x:l)assertEquals(BitSet.valueOf(new long[]{3}),hidden(x));
+  // Dot's case: the same times, and one word more in 26 of 40 lines. It once passed the gate as the wrong text.
+  for(int seed=0;seed<20;seed++){
+   LyricLines base=song(seed,40);StringBuilder p=new StringBuilder(),q=new StringBuilder();for(int i=0;i<40;i++){p.append(stamp(base.time(i))).append(base.text(i)).append('\n');q.append(stamp(base.time(i))).append(base.text(i).trim()).append(i%3!=0?" additional":"").append('\n');}
+   String x=row(1,"Ana","Lagu","",p.toString()).replace(":200",":900"),y=row(2,"Ana","Lagu","",q.toString()).replace(":200",":900");
+   assertEquals(1,LyricSource.read("["+x+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+y+"]","Ana","Lagu").size());
+   assertEquals(0,LyricSource.read("["+x+","+y+"]","Ana","Lagu").size());assertEquals(0,LyricSource.read("["+y+","+x+"]","Ana","Lagu").size());
+  }
+ }
+ /** Whatever the rows, a line that may be shown is in every one of them, word for word and at that place in the song. */
+ @Test public void nothingShownIsEverInDispute(){
+  int shown=0,none=0;
+  for(int seed=0;seed<300;seed++){
+   Random n=new Random(seed);LyricLines base=song(seed,30);List<LyricLines> l=new ArrayList<>();
+   for(int k=2+n.nextInt(4);k>0;k--){StringBuilder b=new StringBuilder();for(int i=0;i<30;i++){int c=n.nextInt(40);if(c==0)continue;b.append(stamp(base.time(i)+(c==1?n.nextInt(1500):0))).append(c==2?"lain":i%8<2?"ulang "+i%8:base.text(i)).append('\n');if(c==3)b.append(stamp(base.time(i)+900)).append("tambah\n");}l.add(LyricLines.parse(b.toString()));}
+   List<LyricLines> out=LyricWords.settle(l);if(out.isEmpty()){none++;continue;}assertEquals(l.size(),out.size());
+   for(LyricLines x:out){assertTrue(hidden(x).cardinality()*4<=LyricWords.of(l.get(0)).lines.length+20);for(int i=0;i<x.size();i++)if(!x.shown(i).isEmpty()){shown++;for(LyricLines y:l){boolean in=false;for(int k=0;k<y.size();k++)in|=y.text(k).equals(x.shown(i))&&Math.abs(y.time(k)-x.time(i))<=LyricWords.PLACE+1500;assertTrue(seed+" "+x.shown(i),in);}}}
+  }
+  assertTrue(shown+" "+none,shown>1000&&none>20);
+ }
+ /** Same words at other times: that the rhythm may judge. No row is dropped, and they do not count as the same. */
+ @Test public void rowsWithOtherTimesStayRivals(){
+  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);for(int i=0;i<3;i++)t[i]=stamp(8500+i*6000)+a.text(i);LyricLines b=at(t),c=at(tenLines(9,800,-1,""));
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertSame(a,l.get(0));assertSame(b,l.get(1));both(false,a,b);
   l=LyricWords.settle(Arrays.asList(a,b,c));assertEquals(3,l.size());assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));assertSame(b,l.get(2));assertFalse(LyricWords.agree(l.get(0),0,b,0));
-  // Each alone is near a, but together they would hide too much.
-  List<LyricLines> many=new ArrayList<>();for(int i=0;i<4;i++)many.add(at(tenLines(-1,0,i,"lain sama sekali")));
-  l=LyricWords.settle(many);assertEquals(4,l.size());for(LyricLines x:l)assertTrue(hidden(x).cardinality()<=2);
  }
  @Test(timeout=20000)public void settlingTwentyLongRowsIsShortWork(){
-  List<LyricLines> l=new ArrayList<>();for(int r=0;r<20;r++){StringBuilder b=new StringBuilder();for(int i=0;i<400;i++)b.append(stamp(i*2000L)).append(i%20==r&&i<100?"lain ":"kata ").append((char)('a'+i%7)).append('\n');l.add(LyricLines.parse(b.toString()));}
+  List<LyricLines> l=new ArrayList<>();for(int r=0;r<20;r++){StringBuilder b=new StringBuilder();for(int i=0;i<400;i++)b.append(stamp(i*2000L)).append(i%20==r&&i<80?"lain ":"kata ").append((char)('a'+i%7)).append('\n');l.add(LyricLines.parse(b.toString()));}
   long t=System.nanoTime();assertEquals(20,LyricWords.settle(l).size());assertTrue(System.nanoTime()-t<4000000000L);
  }
  /** Any order of the rows gives the same rows in the same order, also when times are close; too many are refused whole. */
@@ -358,11 +383,11 @@ public class LyricsTest{
  @Test public void howMuchTwoTextsMustShare(){
   String abc="abcdefghijklmnopqrstuvwxyz0123456789",z="9z8y7x6w5v4u3t2s1r0q";
   LyricLines a=words(abc),most=words(abc.substring(0,31)+z.substring(0,5)),less=words(abc.substring(0,28)+z.substring(0,8)),half=words(abc.substring(0,18)+z.substring(0,18));
-  assertEquals("29 of 34",2,LyricSource.agreed(Arrays.asList(a,most)).size());assertEquals("26 of 34",0,LyricSource.agreed(Arrays.asList(a,less)).size());assertEquals(0,LyricSource.agreed(Arrays.asList(half,a)).size());
+  assertEquals("29 of 34",2,LyricSource.most(Arrays.asList(a,most)).size());assertEquals("26 of 34",0,LyricSource.most(Arrays.asList(a,less)).size());assertEquals(0,LyricSource.most(Arrays.asList(half,a)).size());
   LyricLines left=words(z.substring(0,5)+abc.substring(5)),right=words(abc.substring(0,31)+"ZYXWV");
-  assertEquals("both like the first, but not each other",0,LyricSource.agreed(Arrays.asList(a,left,right)).size());assertEquals(2,LyricSource.agreed(Arrays.asList(a,left)).size());assertEquals(2,LyricSource.agreed(Arrays.asList(a,right)).size());
+  assertEquals("both like the first, but not each other",0,LyricSource.most(Arrays.asList(a,left,right)).size());assertEquals(2,LyricSource.most(Arrays.asList(a,left)).size());assertEquals(2,LyricSource.most(Arrays.asList(a,right)).size());
   LyricLines other=words("zyxwvutsrqponmlkjihgfedcba");
-  assertEquals("two of three",Arrays.asList(a,most),LyricSource.agreed(Arrays.asList(a,other,most)));assertEquals("two of four are not most",0,LyricSource.agreed(Arrays.asList(a,other,most,words("nothing at all like the others"))).size());
+  assertEquals("two of three",Arrays.asList(a,most),LyricSource.most(Arrays.asList(a,other,most)));assertEquals("two of four are not most",0,LyricSource.most(Arrays.asList(a,other,most,words("nothing at all like the others"))).size());
  }
 
  static LyricLines words(String s){return LyricLines.parse("[00:01]"+s);}
@@ -702,12 +727,26 @@ public class LyricsTest{
    v.dismiss();a.onDestroy();
   }
  }
+ /** Each song has its own twenty seconds, also when the words stay the same. */
+ @Test @Config(sdk={23,35}) public void theNextSongIsToldAnew()throws Exception{
+  RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  Audio a=radio("ERA","https://stream.rcs.revma.com/gs7xxfmbv4uvv");String[] said={""};a.trial.ear.cursor=1000000;
+  Lyrics l=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){}public void state(String x){said[0]=x;}});
+  java.lang.reflect.Field f=Lyrics.class.getDeclaredField("net");f.setAccessible(true);((java.util.concurrent.ExecutorService)f.get(l)).execute(()->{try{Thread.sleep(60000);}catch(InterruptedException closed){}}); // the answer never comes
+  String asking=Lyrics.message(true,false,true,Lyrics.ASKING,false,0);l.open();
+  a.trial.titles.put("Ana","Satu");shadowOf(600);assertEquals(asking,said[0]);shadowOf(10000);
+  a.trial.titles.put("Ana","Dua");shadowOf(12000);assertEquals("the second song is only 12 s old",asking,said[0]);shadowOf(9000);assertEquals("",said[0]);
+  shadowOf(5000);a.trial.titles.put("Ana","Tiga");shadowOf(600);assertEquals(asking,said[0]);
+  // When the playlist says that the next song may have begun, the old title says nothing more.
+  f=Lyrics.class.getDeclaredField("edge");f.setAccessible(true);LyricTitles.Edge e=(LyricTitles.Edge)f.get(l);e.over(0,17000,0);assertTrue(e.over(0,17000,1000));shadowOf(600);assertEquals("",said[0]);
+  shadowOf(25000);assertEquals("",said[0]);a.trial.titles.put("","ERA");shadowOf(600);assertEquals("",said[0]);l.close();a.onDestroy();
+ }
  @Test public void everyMessageIsItsOwnInBothLanguages(){
   boolean was=Library.ms;try{
    Set<String> all=new HashSet<>();
    for(boolean ms:new boolean[]{true,false}){
     Library.ms=ms;assertEquals("",Lyrics.message(true,false,true,Lyrics.FOUND,true,60));assertEquals("",Lyrics.message(true,false,false,0,false,0));
-    all.add(Lyrics.message(false,false,false,0,false,0));all.add(Lyrics.message(true,true,true,Lyrics.FOUND,false,0));
+    all.add(Lyrics.message(false,false,false,0,false,0));assertEquals("talk, though it broke","",Lyrics.message(true,true,false,0,false,0));all.add(Lyrics.message(true,true,true,Lyrics.FOUND,false,0));
     for(int k:new int[]{Lyrics.ASKING,Lyrics.NONE,Lyrics.FAILED,Lyrics.FOUND})all.add(Lyrics.message(true,false,true,k,false,0));
     all.add(Lyrics.message(true,false,true,Lyrics.FOUND,false,Lyrics.LATE));
    }

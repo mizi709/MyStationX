@@ -86,7 +86,7 @@ final class Lyrics {
     long then=shown.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));
    }
   }
-  say(message(g!=null,a.trial.ear.broken,song!=null&&song.song(),answer,shown!=null,heardFor));h.postDelayed(tick,wait);
+  say(message(g!=null,a.trial.ear.broken,song!=null&&song.song()&&!over,answer,shown!=null,heardFor));h.postDelayed(tick,wait);
  }
  /** True from shortly before the song until eight seconds into its last line. */
  static boolean during(LyricLines l,long now){
@@ -145,19 +145,20 @@ final class Lyrics {
   boolean ms=Library.ms;
   if(up)return "";
   if(!station)return ms?"Lirik belum tersedia untuk stesen ini":"Lyrics are not available for this station yet";
-  if(broken)return ms?"Lirik terganggu. Buka semula Ambien untuk cuba lagi":"Lyrics stopped working. Open Ambient again to retry";
   if(!song)return "";                             // talk, news or advertisements
+  if(broken)return ms?"Lirik terganggu. Buka semula Ambien untuk cuba lagi":"Lyrics stopped working. Open Ambient again to retry";
   if(answer==ASKING)return ms?"Mencari lirik…":"Looking for lyrics…";
   if(answer==NONE)return ms?"Maaf, kami belum ada lirik untuk lagu ini":"Sorry, we don't have lyrics for this song yet";
   if(answer==FAILED)return ms?"Maaf, lirik tidak dapat dimuatkan sekarang":"Sorry, lyrics can't be loaded right now";
   if(heard<LATE)return ms?"Menyelaraskan lirik dengan lagu…":"Matching the lyrics to the song…";
   return ms?"Maaf, lirik lagu ini belum dapat diselaraskan":"Sorry, we couldn't match the lyrics to this song";
  }
- /** Says it for a while, once; after that Ambient looks as it always does. */
+ /** Says it for a while, once for each song and station; after that Ambient looks as it always does. */
  private void say(String s){
-  long now=SystemClock.elapsedRealtime();if(!s.equals(said)){said=s;saidAt=now;}
+  long now=SystemClock.elapsedRealtime();String of=(a.item==null?"":a.item.u)+"\n"+(song==null?"":song.artist+"\n"+song.title);
+  if(!s.equals(said)||!of.equals(saidOf)){said=s;saidOf=of;saidAt=now;}
   screen.state(now-saidAt<SAY?s:"");
  }
  static final int SAY=20000,LATE=150;             // milliseconds; seconds of the song
- private String said="";private long saidAt;
+ private String said="",saidOf="";private long saidAt;
 }

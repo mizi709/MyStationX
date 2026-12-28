@@ -9,11 +9,11 @@ import java.util.*;
 final class LyricWords {
  /** A line that nothing follows is no longer the current one after this. */
  static final int STAY=10000;
- final String[] lines;final long[] time;private final int[] cue;
+ final String[] lines;final long[] time;private final long[] end;private final int[] cue;
  private LyricWords(LyricLines l){
-  String[] s=new String[l.size()];long[] t=new long[s.length];int[] c=new int[s.length];int n=0;
-  for(int i=0;i<s.length;i++){String w=words(l.shown(i));if(!w.isEmpty()){s[n]=w;t[n]=l.time(i);c[n++]=i;}}
-  lines=Arrays.copyOf(s,n);time=Arrays.copyOf(t,n);cue=Arrays.copyOf(c,n);
+  String[] s=new String[l.size()];long[] t=new long[s.length],e=new long[s.length];int[] c=new int[s.length];int n=0;
+  for(int i=0;i<s.length;i++){String w=words(l.shown(i));if(!w.isEmpty()){s[n]=w;t[n]=l.time(i);e[n]=t[n]+STAY;c[n++]=i;}else if(n>0&&!l.text(i).equals(l.shown(i)))e[n-1]=Math.min(e[n-1],l.time(i));}
+  lines=Arrays.copyOf(s,n);time=Arrays.copyOf(t,n);end=Arrays.copyOf(e,n);cue=Arrays.copyOf(c,n);
  }
  static LyricWords of(LyricLines l){LyricWords w=l.words;if(w==null)l.words=w=new LyricWords(l);return w;}
  /** Words with one space between them, in one pass. An apostrophe counts inside a word only. NFC never makes a text more than three times as long. */
@@ -31,10 +31,10 @@ final class LyricWords {
   if(Character.isLetter(c))return true;int t=Character.getType(c);
   return t==Character.NON_SPACING_MARK||t==Character.COMBINING_SPACING_MARK||t==Character.ENCLOSING_MARK||t==Character.DECIMAL_DIGIT_NUMBER||t==Character.LETTER_NUMBER||t==Character.OTHER_NUMBER;
  }
- /** The cue to show at this time into the song, or -1. */
+ /** The line being sung at this time into the song, or -1: in a pause, and while a line in doubt is sung. */
  int at(long now){
   int i=Arrays.binarySearch(time,now);if(i<0)i=-i-2;
-  return i<0||now>=time[i]+STAY?-1:cue[i];
+  return i<0||now>=end[i]?-1:cue[i];
  }
  /** When the last line begins; before everything when there is none. */
  long last(){return time.length==0?Long.MIN_VALUE/2:time[time.length-1];}
@@ -45,39 +45,48 @@ final class LyricWords {
   return true;
  }
  /**
-  * Puts rows that nearly agree in groups. In a group only the lines that all its rows have, in the same order and at the same
-  * time once laid side by side, may be shown; the others are in doubt. A row that would cost any of them more than a quarter
-  * of its lines is not of the group. Groups stay each other's rivals, and no row is dropped.
+  * Only the lines that all rows have, with the same words, in the same order and at the same place in the song, may be shown.
+  * The rhythm of the singing says when, never which of two texts is right. The other lines are in doubt. When a row would lose
+  * more than a quarter of its lines there are no lyrics at all.
+  * Rows whose lines are also at the same time are put in groups; a line that strays in time is in doubt in its whole group, by
+  * the same limit. Groups are left for the rhythm to choose between, and no row is dropped.
   */
  static List<LyricLines> settle(List<LyricLines> rows){
+  String[] all=null;for(LyricLines l:rows)all=all==null?of(l).lines:common(all,of(l).lines);
+  long[] place=all==null?null:spread(rows,all,new int[rows.size()][all.length]);
+  for(LyricLines l:rows)if(shared(Collections.singletonList(l),all,place)==null)return new ArrayList<>();
   List<List<LyricLines>> groups=new ArrayList<>();
   next:for(LyricLines l:rows){
-   for(List<LyricLines> g:groups){g.add(l);if(shared(g)!=null)continue next;g.remove(g.size()-1);}
+   for(List<LyricLines> g:groups){g.add(l);if(shared(g,all,place)!=null)continue next;g.remove(g.size()-1);}
    groups.add(new ArrayList<>(Collections.singletonList(l)));
   }
-  List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:groups)out.addAll(shared(g));return out;
+  List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:groups)out.addAll(shared(g,all,place));return out;
  }
- /** The rows of a group with their doubts, or null when they are no group. */
- private static List<LyricLines> shared(List<LyricLines> rows){
-  String[] all=null;for(LyricLines l:rows)all=all==null?of(l).lines:common(all,of(l).lines);
-  int n=all.length;long[] lo=new long[n],hi=new long[n];int[][] cue=new int[rows.size()][n];long[] first=null;
+ /** How far apart in time the rows have each line, once laid side by side by their middle difference. Notes the cues too. */
+ private static long[] spread(List<LyricLines> rows,String[] all,int[][] cue){
+  int n=all.length;long[] lo=new long[n],hi=new long[n],first=null;
   for(int r=0;r<cue.length;r++){
    LyricWords w=of(rows.get(r));long[] t=new long[n],d=new long[n];
    for(int i=0,k=0;k<n;i++)if(all[k].equals(w.lines[i])){t[k]=w.time[i];cue[r][k++]=w.cue[i];}
    if(first==null)first=t;for(int k=0;k<n;k++)d[k]=t[k]-first[k];
    long[] o=d.clone();Arrays.sort(o);for(int k=0;k<n;k++){long x=d[k]-o[n/2];lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x);}
   }
+  for(int k=0;k<n;k++)hi[k]-=lo[k];return hi;
+ }
+ /** The rows of a group with their doubts, or null when too much of one would be in doubt. */
+ private static List<LyricLines> shared(List<LyricLines> rows,String[] all,long[] place){
+  int[][] cue=new int[rows.size()][all.length];long[] apart=spread(rows,all,cue);
   List<LyricLines> out=new ArrayList<>();
   for(int r=0;r<cue.length;r++){
    LyricWords w=of(rows.get(r));BitSet doubt=new BitSet();for(int c:w.cue)doubt.set(c);
-   for(int k=0;k<n;k++)if(hi[k]-lo[k]<=APART)doubt.clear(cue[r][k]);
+   for(int k=0;k<all.length;k++)if(apart[k]<=APART&&place[k]<=PLACE)doubt.clear(cue[r][k]);
    if(doubt.cardinality()*4>w.cue.length)return null;
    out.add(doubt.isEmpty()?rows.get(r):rows.get(r).doubting(doubt));
   }
   return out;
  }
- /** Less than the second that agree() allows, as each row's start is found on its own. */
- static final int APART=700;
+ /** Less than the second that agree() allows, as each row's start is found on its own. And less than a line takes: further off, the same words are another line. */
+ static final int APART=700,PLACE=2000;
  /** The longest run of lines, with gaps, that both have. */
  private static String[] common(String[] a,String[] b){
   if(Arrays.equals(a,b))return a;
