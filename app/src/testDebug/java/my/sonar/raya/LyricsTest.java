@@ -114,7 +114,7 @@ public class LyricsTest{
   for(int seed=0;seed<20;seed++){
    LyricLines right=song(seed,40);
    for(int[] at:new int[][]{{20,40},{0,20},{33,34}}){
-    LyricLines wrong=changed(right,at[0],at[1]);assertFalse(LyricTracker.agree(right,0,wrong,0));assertFalse(LyricTracker.agree(wrong,0,right,0));
+    LyricLines wrong=changed(right,at[0],at[1]);assertFalse(LyricWords.agree(right,0,wrong,0));assertFalse(LyricWords.agree(wrong,0,right,0));
     LyricGate g=new LyricGate();g.pass(.99,right,5000);assertTrue(g.pass(.99,right,5000));assertFalse(g.pass(.7,wrong,5000));
     for(List<LyricLines> l:Arrays.asList(Arrays.asList(wrong,right),Arrays.asList(right,wrong))){
      LyricTracker.Fit f=LyricTracker.fit(heard(right,0,130,seed),50000,Arrays.asList(LyricTracker.sung(l.get(0),1200),LyricTracker.sung(l.get(1),1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
@@ -124,19 +124,54 @@ public class LyricsTest{
    }
   }
  }
- @Test public void spellingAndLineBreaksDoNotMakeARival(){
-  LyricLines a=LyricLines.parse("[00:10]I'm gonna take you home tonight\n[00:14]and never let you go, my love\n[00:20]Señorita sayang ku");
-  assertTrue(LyricTracker.agree(a,0,LyricLines.parse("[00:10.5]Im going to take you home tonight\n[00:14]And never let you go (my love)\n[00:20.9]señorita sayangku ku"),0));
-  assertTrue("two lines for one",LyricTracker.agree(a,0,LyricLines.parse("[00:10]I'm gonna take you\n[00:12]home tonight\n[00:14]and never let you go, my love\n[00:20]Señorita sayang ku"),0));
-  assertTrue("another start",LyricTracker.agree(a,5000,LyricLines.parse("[00:15]I'm gonna take you home tonight\n[00:19]and never let you go, my love\n[00:25]Señorita sayang ku"),0));
-  LyricLines whole=LyricLines.parse("[00:10]satu dua tiga empat\n[00:14]lima enam tujuh lapan\n[00:18]merah hijau biru putih"),halves=LyricLines.parse("[00:10]satu dua\n[00:12]tiga empat\n[00:14]lima enam\n[00:16]tujuh lapan\n[00:18]merah hijau\n[00:20]biru putih");
-  assertTrue("every line in two",LyricTracker.agree(whole,0,halves,0));assertTrue(LyricTracker.agree(halves,0,whole,0));
-  LyricLines part=LyricLines.parse("[00:10]satu dua tiga empat\n[00:14]lima enam tujuh lapan");
-  assertFalse("a verse more",LyricTracker.agree(part,0,whole,0));assertFalse(LyricTracker.agree(whole,0,part,0));
-  LyricLines one=LyricLines.parse("[00:10]satu kuning ungu kelabu\n[00:14]lima perang emas perak\n[00:18]merah nila jingga hitam");
-  assertFalse("one word in four",LyricTracker.agree(whole,0,one,0));
-  assertFalse("two seconds late",LyricTracker.agree(a,2000,a,0));assertTrue(LyricTracker.agree(LyricLines.parse("[00:10]想太多 想太多"),0,LyricLines.parse("[00:10]想太多想太多"),0));
+ private static LyricLines at(String... cues){return LyricLines.parse(String.join("\n",cues));}
+ private static void both(boolean same,LyricLines a,LyricLines b){assertEquals(same,LyricWords.agree(a,0,b,0));assertEquals(same,LyricWords.agree(b,0,a,0));}
+ @Test public void howItIsWrittenDoesNotMakeARival(){
+  LyricLines a=at("[00:10]Goin' to take you home tonight","[00:14]and never let you go, my love","[00:20]Señorita sayang ku");
+  both(true,a,at("[00:10.5]GOING TO TAKE YOU HOME TONIGHT","[00:14]And never let you go (my love) oh, yeah","[00:17]Ooh ooh","[00:20.9]senorita sayangku"));
+  both(true,a,at("[00:10]Goin’ to take you","[00:12]home tonight","[00:14]and never let you go, my love","[00:20]Señorita","[00:21]sayang ku"));
+  assertTrue("another start",LyricWords.agree(a,5000,at("[00:15]Goin' to take you home tonight","[00:19]and never let you go, my love","[00:25]Señorita sayang ku"),0));
+  both(true,at("[00:10]café déjà vu"),at("[00:10]cafe deja vu"));both(true,at("[00:10]caf\u00e9 d\u00e9j\u00e0 vu"),at("[00:10]cafe\u0301 de\u0301ja\u0300 vu"));
+  both(true,at("[00:10]想太多 想太多"),at("[00:10]想太多想太多"));both(false,at("[00:10]想太多"),at("[00:10]想太少"));
+  both(false,at("[00:10]май"),at("[00:10]маи"));both(false,at("[00:10]かき"),at("[00:10]がき"));both(false,at("[00:10]angin asin"),at("[00:10]anging asing"));
+  both(false,at("[00:10]oh"),at("[00:10]oh"));
  }
+ /** One short line, one word or the order of the words is enough, wherever it is. */
+ @Test public void anyOtherWordMakesARival(){
+  String[][] pairs={{"go now","stay here"},{"never unlock the door","always unlock the door"},{"never unlock the door","door the unlock never"},{"I can stay","I can't stay"},{"go now",""}};
+  for(String[] p:pairs)for(int line:new int[]{0,5,39})for(int seed=0;seed<4;seed++){
+   LyricLines base=song(seed,40);LyricLines[] v=new LyricLines[2];
+   for(int k=0;k<2;k++){StringBuilder b=new StringBuilder();for(int i=0;i<40;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",base.time(i)/60000,base.time(i)/1000%60,base.time(i)%1000,i==line?p[k]:base.text(i)));v[k]=LyricLines.parse(b.toString());}
+   both(false,v[0],v[1]);LyricGate g=new LyricGate();g.pass(.99,v[0],0);assertTrue(g.pass(.99,v[0],0));assertFalse(g.pass(.7,v[1],0));
+   float[] m=LyricTracker.sung(v[0],1200),h=heard(v[0],0,130,seed);
+   for(List<LyricLines> l:Arrays.asList(Arrays.asList(v[0],v[1]),Arrays.asList(v[1],v[0])))assertTrue(LyricTracker.fit(h,50000,Arrays.asList(m,m),l,new LyricTracker.Range(10000,90000,46000,55000,1000)).sure()<LyricGate.KEEP);
+  }
+ }
+ /** The same chorus over and over: line one is line one, and not the next that says the same. */
+ @Test public void aRepeatDoesNotStandInForAnother(){
+  for(int gap:new int[]{5,32}){
+   String[] a=new String[20],late=new String[20];for(int i=0;i<20;i++){int t=10+i*gap;a[i]=String.format(Locale.ROOT,"[%02d:%02d]sing it once again",t/60,t%60);t+=2;late[i]=String.format(Locale.ROOT,"[%02d:%02d]sing it once again",t/60,t%60);}
+   LyricLines x=at(a),y=at(a),z=at(late);
+   assertFalse(LyricWords.agree(x,0,y,gap*1000L));assertFalse(LyricWords.agree(y,gap*1000L,x,0));assertTrue(LyricWords.agree(x,0,y,900));assertTrue("written two seconds later",LyricWords.agree(x,2000,z,0));
+   LyricGate g=new LyricGate();g.pass(.99,x,0);assertTrue(g.pass(.99,x,0));assertTrue(g.pass(.7,z,-2000));assertFalse(g.pass(.7,y,gap*1000L));
+   both(false,x,at(Arrays.copyOf(a,19)));both(false,x,at(Arrays.copyOfRange(a,1,20)));
+  }
+  LyricLines whole=at("[00:10]satu dua tiga empat","[00:14]lima enam tujuh lapan"),halves=at("[00:10]satu dua","[00:12]tiga empat","[00:14]lima enam","[00:16]tujuh lapan");
+  both(true,whole,halves);both(false,whole,at("[00:10]satu dua","[00:16]tiga empat","[00:17]lima enam","[00:18]tujuh lapan"));both(true,whole,at("[00:10]satu dua","[00:12]tiga empat lima enam tujuh lapan"));
+  both(false,at("[00:10]satu dua tiga empat","[01:00]lima enam"),at("[00:10]satu dua","[00:12]tiga empat lima enam"));
+ }
+ /** Whatever a server sends, choosing among rows stays short work, and too much is refused whole. */
+ @Test(timeout=20000)public void hostileRowsStayCheap(){
+  StringBuilder b=new StringBuilder();String line=new String(new char[4000]).replace('\0','a');for(int i=0;i<60;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5));b.append(line);
+  LyricLines big=LyricLines.parse(b.toString()); // 240,000 letters, all the same
+  long t=System.nanoTime();assertEquals("too long",0,LyricSource.agreed(Arrays.asList(big)).size());
+  StringBuilder c=new StringBuilder();for(int i=0;i<40;i++)c.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5));c.append(line);
+  assertEquals("just short enough",1,LyricSource.agreed(Arrays.asList(LyricLines.parse(c.toString()))).size());
+  List<LyricLines> many=new ArrayList<>();for(int i=0;i<40;i++)many.add(ten("satu dua tiga empat lima enam tujuh lapan",i));
+  assertEquals("40 timings",0,LyricSource.agreed(many).size());assertEquals(LyricSource.TIMINGS,LyricSource.agreed(many.subList(0,LyricSource.TIMINGS)).size());
+  assertEquals(0,LyricSource.agreed(many.subList(0,LyricSource.TIMINGS+1)).size());assertTrue(System.nanoTime()-t<5000000000L);
+ }
+
 
 
  @Test public void lyricsAreUpOnlyDuringTheSong(){
@@ -347,7 +382,7 @@ public class LyricsTest{
   assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu (Cover)","",a)+"]","Ana","Lagu").size());
   // Guests may be left out, but two different ones are two recordings.
   assertEquals(1,LyricSource.read("["+row(1,"Ana feat. Budi","Lagu","",a)+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","Ana / Budi","Lagu").size());
-  assertEquals(1,LyricSource.read("["+row(1,"Ana & Cici, Budi Bin X","Lagu","",a)+"]","Ana / BUDI B","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Cici","Lagu","",a)+"]","Ana / Budi","Lagu").size());
+  assertEquals(1,LyricSource.read("["+row(1,"Ana & Cici, Budi Bin X","Lagu","",a)+"]","Ana / BUDI B","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Alice","Lagu","",a)+"]","Ana / Al","Lagu").size());assertEquals(0,LyricSource.read("["+row(1,"Ana & Cici","Lagu","",a)+"]","Ana / Budi","Lagu").size());
   assertEquals("AMAN RA",LyricSource.first("AMAN RA / AMIR MASDI"));assertEquals("Ana",LyricSource.first("Ana ft. Ani"));assertEquals("Lagu (Live)",LyricSource.plain("Lagu (feat. Ani) (Live)"));
  }
 /** A small web server for one answer; it counts what it is asked. */

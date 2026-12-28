@@ -13,6 +13,6 @@ final class LyricGate {
   last=sure>=SHOW?l:null;lastStart=start;return anchor!=null;
  }
  private static boolean same(LyricLines a,long startA,LyricLines b,long startB){
-  return a==b?Math.abs(startA-startB)<=500:LyricTracker.agree(a,startA,b,startB);
+  return a==b?Math.abs(startA-startB)<=500:LyricWords.agree(a,startA,b,startB);
  }
 }

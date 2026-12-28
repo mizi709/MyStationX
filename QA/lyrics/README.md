@@ -7,19 +7,19 @@ It exists in MyStationX Dev only and is off until switched on in Settings. All o
 ## When lyrics are shown
 
 1. The station is one of the ten, and names an artist and a title.
-2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row that disagrees on a line is left out for want of room.
+2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room: more than 12 different timings or 200,000 letters means no lyrics.
 3. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`Lyrics.SHOW`).
-4. Two such fits in a row would show the same words at the same time (`LyricGate`). That place is the anchor. A fit that strays from it by more than half a second, or shows other words in even one line, takes the lyrics down.
+4. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when every word is the same in order (`LyricWords`) and comes within a second; case, punctuation, Latin accents, line breaks and calls such as "oh" are passed over. That place is the anchor. A fit that strays from it by more than half a second, or shows other words in even one line, takes the lyrics down.
 
 They go away at once when the title changes, the sound breaks off or is flushed, the player's position is unknown, eight seconds into the last line, or when the downloaded HLS playlist says that the next song may have begun.
 
-A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
+A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
 The sound alone cannot tell apart two texts with the same rhythm. If LRCLIB has both, neither is shown, unless most rows agree on one. If it has only the wrong one, it will be shown.
 
 ## How it was measured
 
-`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricTracker`, `LyricMatch`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/debug`, `android.jar`, `org.json` and a stub of `Library.read`.
+`Replay.java` plays a recorded broadcast through the app's own classes and prints when each song would have been said to begin and whether the lyrics would be up. It leaves out titles, breaks in the sound and the HLS playlist. `Rows.java` prints which rows of a saved LRCLIB answer the app would accept. Both need `LyricLines`, `LyricEar`, `LyricVoice`, `LyricTracker`, `LyricMatch`, `LyricWords`, `LyricSource`, `LyricCall` and `LyricGate` from `app/src/debug`, `android.jar`, `org.json` and a stub of `Library.read`.
 
     java -cp OUT my.sonar.raya.Replay features FILE.pcm 44100 0 300 OUT.f
     java -cp OUT my.sonar.raya.Replay app/src/debug/assets/voice.bin < jobs.tsv
@@ -36,16 +36,16 @@ Recorded 27 and 28 December 2026 from the ten stations, with the model, the rule
 | Tuned in halfway | 8 of 33 | 12% | all, at most 0.43 s off | 100 s after tuning in |
 | Lyrics of another song on purpose | 3 of 65 | 0.3% | none | |
 
-The rules were tightened after this (see the audits of c086315 and e62b2a4), so the recordings are no longer unheard. With the present rules, which accept rows for one song more: 14 of 33 from the title (at most 0.54 s off), 9 of 34 halfway (at most 0.56 s off), and 1 of 67 with the lyrics of another song.
+The rules were tightened after this (see the audits of c086315, e62b2a4 and dddc2c7), so the recordings are no longer unheard. With the present rules, which accept rows for one song more: 10 of 33 from the title (14% of the checks, at most 0.54 s off), 4 of 34 halfway (8%, at most 0.56 s off), and 1 of 67 with the lyrics of another song. The rules of dddc2c7 showed 14 and 9: the difference is songs whose rows disagree on a word or two.
 
 Cross-validation on 48 songs from earlier recordings, with models trained on fewer songs:
 
 | | Rules of e62b2a4 | Present rules |
 |---|---|---|
-| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 21 of 40, worst 0.6 s off |
-| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 13 of 45, all within 1 s, worst 0.8 s off |
+| From the title | 25 of 40, 97% within 1 s, worst 4 s off | 20 of 40, worst 0.5 s off |
+| Tuned in halfway | 17 of 45, 93% within 1 s, two misplaced by 32 s and 85 s | 12 of 45, all within 1 s, worst 0.7 s off |
 | Lyrics of another song on purpose | not noted | 3 of 85 |
 
-The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. Single fits still pointed 32 s off for one of them; only the need for two that agree kept it hidden. A song placed on a repeat of the wrong part remains the likeliest mistake.
+The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. A song placed on a repeat of the wrong part remains the likeliest mistake.
 
 What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs.

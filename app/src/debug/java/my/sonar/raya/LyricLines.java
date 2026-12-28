@@ -14,6 +14,8 @@ final class LyricLines {
     private static final Pattern INLINE = Pattern.compile("<\\d{1,3}:\\d{2}[^<>]{0,8}>");
     private final long[] times;
     private final String[] lines;
+    /** Kept by LyricWords, which works it out once. */
+    volatile LyricWords words;
 
     private LyricLines(long[] times, String[] lines) {
         this.times = times; this.lines = lines;

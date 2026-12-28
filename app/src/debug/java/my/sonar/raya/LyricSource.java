@@ -24,7 +24,7 @@ final class LyricSource {
  /** False when both name someone beside the first artist and nobody is in both: another recording. Stations often leave guests out. */
  static boolean partners(String a,String b){
   List<String> x=guests(a),y=guests(b);if(x.isEmpty()||y.isEmpty())return true;
-  for(String p:x)for(String q:y)if(p.startsWith(q)||q.startsWith(p))return true;return false;
+  for(String p:x)for(String q:y)if(p.equals(q)||Math.min(p.length(),q.length())>=5&&(p.startsWith(q)||q.startsWith(p)))return true;return false;
  }
  private static List<String> guests(String artist){
   List<String> out=new ArrayList<>();String[] all=artist.split(SPLIT);
@@ -66,22 +66,19 @@ final class LyricSource {
   }
   return agreed(out);
  }
- /** Letters in threes; the second time the same three come they count as another. */
- private static Set<String> pairs(LyricLines l){
-  StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(l.text(i).toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+",""));
-  Set<String> s=new HashSet<>();for(int i=0;i+3<=b.length();i++){String x=b.substring(i,i+3);for(int n=2;!s.add(x);n++)x=b.substring(i,i+3)+n;}return s;
- }
  /**
   * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of
   * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of all rows must have
   * the same words, each with each; else there is no telling. The order of the rows makes no difference.
   */
  static List<LyricLines> agreed(List<LyricLines> all){
-  int n=all.size();List<Set<String>> p=new ArrayList<>();for(LyricLines l:all)p.add(pairs(l));
+  int n=all.size(),letters=0;for(LyricLines l:all)letters+=LyricWords.of(l).all.length();
+  if(letters>LETTERS)return new ArrayList<>();
+  long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(all.get(i)).threes();
   List<Integer> best=new ArrayList<>();
-  for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||alike(p.get(i),p.get(k)))g.add(k);if(g.size()>best.size())best=g;}
+  for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);if(g.size()>best.size())best=g;}
   if(best.size()*2<=n)return new ArrayList<>();
-  for(int i:best)for(int k:best)if(i!=k&&!alike(p.get(i),p.get(k)))return new ArrayList<>();
+  for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
   List<LyricLines> out=new ArrayList<>();
   next:for(int i:best){
    LyricLines l=all.get(i);
@@ -89,11 +86,12 @@ final class LyricSource {
     boolean copy=o.size()==l.size();for(int k=0;copy&&k<l.size();k++)copy=Math.abs(o.time(k)-l.time(k))<400&&LyricTracker.plain(o.text(k)).equals(LyricTracker.plain(l.text(k)));
     if(copy)continue next;
    }
-   out.add(l);                                    // none is left out for want of room: it might be the one that disagrees
+   // More than any song needs. None is left out to make room: it might be the one that disagrees.
+   if(out.size()==TIMINGS)return new ArrayList<>();
+   out.add(l);
   }
   return out;
  }
- private static boolean alike(Set<String> a,Set<String> b){
-  Set<String> both=new HashSet<>(a);both.retainAll(b);return !both.isEmpty()&&both.size()*5>=Math.min(a.size(),b.size())*4;
- }
+ /** Real songs had at most ten timings. These bound the work on a slow device. */
+ static final int TIMINGS=12,LETTERS=200000;
 }
