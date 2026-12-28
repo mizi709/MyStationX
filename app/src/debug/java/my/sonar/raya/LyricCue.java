@@ -6,7 +6,7 @@ import java.util.*;
 import java.util.regex.*;
 /** Triton's public log of what Suria FM played. It helps when tuning in to the middle of a song. */
 final class LyricCue {
- private static final Pattern FIELD=Pattern.compile("name=\"(\\w+)\"><!\\[CDATA\\[(.*?)\\]\\]>",Pattern.DOTALL);
+ private static final Pattern FIELD=Pattern.compile("name=\"(\\w+)\"><!\\[CDATA\\[(.{0,1000}?)\\]\\]>",Pattern.DOTALL);
  /** The song's cue time on SystemClock.elapsedRealtime. It goes by the server's clock, so the device's may be wrong. 0: the log does not say. */
  static long began(String mount,String artist,String title,LyricCall c)throws Exception{
   try{

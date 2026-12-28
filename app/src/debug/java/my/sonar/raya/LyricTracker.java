@@ -80,10 +80,11 @@ final class LyricTracker {
   double best=-1,near=0;for(int s=-5;s<steps;s++){if(s+5<steps)near+=q[bv][s+5];if(s-6>=0)near-=q[bv][s-6];if(s>=0&&near>best){best=near;bs=s;}}
   double w=0,c=0;for(int s=Math.max(0,bs-5);s<=Math.min(steps-1,bs+5);s++){w+=q[bv][s];c+=q[bv][s]*s;}
   long start=r.lo+Math.round(c/w*STEP);double rest=all[bv];
-  // Lyrics that would show something else count against these; the same words at the same time do not.
-  for(int v=0;v<q.length;v++)if(v!=bv&&all[v]>1e-3*all[bv]){
+  // Lyrics that would show something else count against these; the same words at the same time do not. The rhythm of a line
+  // or two is little to choose between texts by, so odds of 100 to 1 for the singing count as 10 to 1.
+  for(int v=0;v<q.length;v++)if(v!=bv&&all[v]>1e-6*all[bv]){
    int k=0;for(int s=0;s<steps;s++)if(q[v][s]>q[v][k])k=s;
-   if(!LyricWords.agree(lines.get(bv),start,lines.get(v),r.lo+k*(long)STEP))rest+=all[v];
+   if(!LyricWords.agree(lines.get(bv),start,lines.get(v),r.lo+k*(long)STEP))rest+=Math.sqrt(all[v]*all[bv]);
   }
   float[] m=songs.get(bv);int o=(int)Math.round((at-start)/(double)STEP);double em=0,ee=1e-9,mm=1e-9;
   for(int i=Math.max(0,-o),z=Math.min(n,m.length-o);i<z;i++){em+=e[i]*m[o+i];ee+=e[i]*e[i];mm+=m[o+i]*m[o+i];}

@@ -189,13 +189,85 @@ public class LyricsTest{
    assertEquals(1-over,LyricSource.agreed(Arrays.asList(LyricLines.parse(c.toString()))).size());
   }
  }
+ /** Two texts at one time are kept as two lines, so a text can look like the next cue. It is not. */
+ @Test public void onlyTrueCopiesAreDropped()throws Exception{
+  String rest="[00:30]satu dua\n[00:40]tiga empat\n[00:50]lima enam\n[01:00]tujuh lapan\n[01:10]sembilan sepuluh\n[01:20]sebelas dua belas tiga belas empat belas\n";
+  String a="[00:10]alpha\n[00:10]20000 beta\n"+rest,b="[00:10]alpha\n[00:20]beta\n"+rest;LyricLines x=LyricLines.parse(a),y=LyricLines.parse(b);
+  both(false,x,y);assertTrue(LyricSource.compare(x,y)!=0);assertEquals(0,LyricSource.compare(x,LyricLines.parse(a)));
+  assertTrue(LyricSource.compare(x,y)<0!=LyricSource.compare(y,x)<0);
+  List<LyricLines> one=LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","",b)+"]","Ana","Lagu"),two=LyricSource.read("["+row(1,"Ana","Lagu","",b)+","+row(2,"Ana","Lagu","",a)+"]","Ana","Lagu");
+  assertEquals(2,one.size());assertEquals(2,two.size());for(int i=0;i<2;i++)assertEquals(0,LyricSource.compare(one.get(i),two.get(i)));
+  for(int seed=0;seed<20;seed++){ // a line moved into the one before it, with its own time as text
+   LyricLines base=song(seed,40);StringBuilder p=new StringBuilder(),q=new StringBuilder();
+   for(int i=0;i<40;i++){String t=stamp(base.time(i)),w=base.text(i)+"\n";q.append(t).append(w);p.append(i==6?stamp(base.time(5))+base.time(6)+" ":t).append(w);}
+   List<LyricLines> l=LyricSource.read(("["+row(1,"Ana","Lagu","",p.toString())+","+row(2,"Ana","Lagu","",q.toString())+"]").replace("\"duration\":200","\"duration\":900"),"Ana","Lagu");assertEquals(2,l.size());
+   for(LyricLines z:l)for(int i=0;i<z.size();i++)if(!z.shown(i).isEmpty()){int k=0;while(k<40&&base.time(k)!=z.time(i))k++;assertTrue("nothing wrong may be shown",k<40&&base.text(k).equals(z.shown(i)));}
+   // Were they rivals, the wrong one must not win.
+   l=Arrays.asList(LyricLines.parse(p.toString()),LyricLines.parse(q.toString()));
+   LyricTracker.Fit f=LyricTracker.fit(heard(base,0,130,seed),50000,Arrays.asList(LyricTracker.sung(l.get(0),1200),LyricTracker.sung(l.get(1),1200)),l,new LyricTracker.Range(10000,90000,46000,55000,1000));
+   assertTrue("the wrong one is not sure",f.sure()<LyricGate.SHOW||f.lyrics==1);
+  }
+ }
+ private static String stamp(long t){return String.format(Locale.ROOT,"[%02d:%02d.%03d]",t/60000,t/1000%60,t%1000);}
+ /** An answer that names a row twice is refused, whatever the order and however the row reads. */
+ @Test public void aRowNamedTwiceSpoilsTheAnswer()throws Exception{
+  StringBuilder g=new StringBuilder(),o=new StringBuilder();LyricLines l=ten("satu dua tiga empat lima enam tujuh",0);for(int i=0;i<l.size();i++){g.append(stamp(l.time(i))).append(l.text(i)).append('\n');o.append(stamp(l.time(i)+500)).append(l.text(i)).append('\n');}
+  String good=row(1,"Ana","Lagu","",g.toString());assertEquals(1,LyricSource.read("["+good+"]","Ana","Lagu").size());
+  for(String bad:new String[]{row(1,"Ana","Lagu","",o.toString()),row(1,"Ana","Lagu","","[00:60]rosak"),row(1,"Lain","Lagu","",g.toString()),good})for(String two:new String[]{good+","+bad,bad+","+good})assertEquals(0,LyricSource.read("["+two+"]","Ana","Lagu").size());
+ }
+ /** Work grows with the length of a text, not with its square. Ten times what it takes here is still far below the square. */
+ @Test(timeout=20000)public void longRunsOfMarksAreShortWork(){
+  for(String fill:new String[]{"'","’"," ","-","\u0301"}){
+   StringBuilder b=new StringBuilder();for(int i=0;i<25;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5));b.append('a').append(new String(new char[3998]).replace("\0",fill)).append('b');
+   LyricLines l=LyricLines.parse(b.toString());long t=System.nanoTime();assertEquals(1,LyricSource.agreed(Arrays.asList(l)).size());assertTrue(fill,System.nanoTime()-t<1500000000L);
+  }
+  StringBuilder x=new StringBuilder("<nowplaying-info type=\"track\">");while(x.length()<65000)x.append("name=\"a\"><![CDATA[");
+  long t=System.nanoTime();assertEquals(0,LyricCue.read(x.toString(),"Ana","Lagu",1));assertTrue(System.nanoTime()-t<1500000000L);
+  both(true,at("[00:10]' - satu -"),at("[00:10]satu"));both(true,at("[00:10]rock 'n' roll's ''end''"),at("[00:10]rock n roll’s end"));both(false,at("[00:10]we're"),at("[00:10]were"));both(false,at("[00:10]we're"),at("[00:10]we re"));
+ }
+ private static String[] tenLines(int moved,long by,int changed,String to){
+  String[] r=new String[10];for(int i=0;i<10;i++)r[i]=stamp(10000+i*6000+(i==moved?by:0))+(i==changed?to:"baris nombor "+(char)('a'+i)+" di sini");return r;
+ }
+ private static boolean same(LyricLines a,LyricLines b){return LyricSource.compare(a,b)==0&&hidden(a).equals(hidden(b));}
+ private static void same(List<LyricLines> a,List<LyricLines> b){assertEquals(a.size(),b.size());for(int i=0;i<a.size();i++)assertTrue("row "+i,same(a.get(i),b.get(i)));}
+ private static boolean has(List<LyricLines> l,LyricLines x){for(LyricLines y:l)if(LyricSource.compare(x,y)==0)return true;return false;}
+ private static BitSet hidden(LyricLines l){BitSet b=new BitSet();for(int i=0;i<l.size();i++)if(l.shown(i).isEmpty()&&!l.text(i).isEmpty())b.set(i);return b;}
+ /** A line that rows disagree on is hidden in all of them; the rest may be shown. */
+ @Test public void onlyTheLinesInDispute(){
+  LyricLines a=at(tenLines(-1,0,-1,""));
+  for(LyricLines b:new LyricLines[]{at(tenLines(-1,0,4,"baris nombor lain di sini")),at(tenLines(4,701,-1,"")),at(tenLines(4,-701,-1,""))}){
+   List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertEquals(2,l.size());
+   for(LyricLines x:l){assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));assertEquals(3,LyricWords.of(x).at(35000));assertEquals("the hidden line is never the current one",-1,LyricWords.of(x).at(38500));assertEquals(5,LyricWords.of(x).at(40500));}
+   assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
+  }
+  for(long by:new long[]{700,-700})for(LyricLines x:LyricWords.settle(Arrays.asList(a,at(tenLines(4,by,-1,"")))))assertTrue(hidden(x).isEmpty());
+  // One start for all lines is not a difference: each row's start is found on its own.
+  String[] later=new String[10];for(int i=0;i<10;i++)later[i]=stamp(15000+i*6000)+(i==4?"baris lain":a.text(i));
+  for(LyricLines x:LyricWords.settle(Arrays.asList(a,at(later))))assertEquals(BitSet.valueOf(new long[]{1<<4}),hidden(x));
+  // A line that only one has, and one line split in two.
+  String[] more=new String[11],t=tenLines(-1,0,-1,"");System.arraycopy(t,0,more,0,5);more[5]=stamp(37000)+"tambahan";System.arraycopy(t,5,more,6,5);
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,at(more)));assertTrue(hidden(l.get(0)).isEmpty());assertEquals(BitSet.valueOf(new long[]{1<<5}),hidden(l.get(1)));assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));
+ }
+ /** Rows that disagree on more than a quarter of the lines are rivals: none is dropped, and nothing in them is settled. */
+ @Test public void rowsFarApartStayRivals(){
+  String[] t=tenLines(-1,0,-1,"");LyricLines a=at(t);for(int i=0;i<3;i++)t[i]=stamp(10000+i*6000)+"lain sama sekali "+(char)('p'+i);LyricLines b=at(t),c=at(tenLines(-1,0,9,"penutup lain"));
+  List<LyricLines> l=LyricWords.settle(Arrays.asList(a,b));assertSame(a,l.get(0));assertSame(b,l.get(1));both(false,l.get(0),l.get(1));
+  l=LyricWords.settle(Arrays.asList(a,b,c));assertEquals(3,l.size());assertTrue(LyricWords.agree(l.get(0),0,l.get(1),0));assertSame(b,l.get(2));assertFalse(LyricWords.agree(l.get(0),0,b,0));
+  // Each alone is near a, but together they would hide too much.
+  List<LyricLines> many=new ArrayList<>();for(int i=0;i<4;i++)many.add(at(tenLines(-1,0,i,"lain sama sekali")));
+  l=LyricWords.settle(many);assertEquals(4,l.size());for(LyricLines x:l)assertTrue(hidden(x).cardinality()<=2);
+ }
+ @Test(timeout=20000)public void settlingTwentyLongRowsIsShortWork(){
+  List<LyricLines> l=new ArrayList<>();for(int r=0;r<20;r++){StringBuilder b=new StringBuilder();for(int i=0;i<400;i++)b.append(stamp(i*2000L)).append(i%20==r&&i<100?"lain ":"kata ").append((char)('a'+i%7)).append('\n');l.add(LyricLines.parse(b.toString()));}
+  long t=System.nanoTime();assertEquals(20,LyricWords.settle(l).size());assertTrue(System.nanoTime()-t<4000000000L);
+ }
  /** Any order of the rows gives the same rows in the same order, also when times are close; too many are refused whole. */
  @Test public void theOrderOfRowsMakesNoDifference()throws Exception{
   String text="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh";
   List<LyricLines> l=new ArrayList<>();for(int i=0;i<LyricSource.TIMINGS;i++){StringBuilder b=new StringBuilder();LyricLines x=ten(text,0);for(int k=0;k<x.size();k++){long t=x.time(k)+i*200;b.append(String.format(Locale.ROOT,"[%02d:%02d.%03d]%s\n",t/60000,t/1000%60,t%1000,x.text(k)));}l.add(LyricLines.parse(b.toString()));}
   l.add(l.get(3));l.add(ten(text.replace("tiga","merah"),1));l.remove(5);
   List<LyricLines> want=LyricSource.agreed(l);assertEquals(LyricSource.TIMINGS,want.size());
-  for(int seed=0;seed<30;seed++){Collections.shuffle(l,new Random(seed));assertEquals(want,LyricSource.agreed(l));}
+  for(int seed=0;seed<30;seed++){Collections.shuffle(l,new Random(seed));same(want,LyricSource.agreed(l));}
   l.add(ten(text,50));for(int seed=0;seed<30;seed++){Collections.shuffle(l,new Random(seed));assertEquals(0,LyricSource.agreed(l).size());}
   // Never a part of an answer: 41 rows are not read as 40.
   StringBuilder lrc=new StringBuilder();LyricLines x=ten(text,0);for(int k=0;k<x.size();k++)lrc.append(String.format(Locale.ROOT,"[%02d:%02d]%s\n",x.time(k)/60000,x.time(k)/1000%60,x.text(k)));
@@ -266,11 +338,11 @@ public class LyricsTest{
  @Test public void noRivalIsEverDropped(){
   String base="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh sebelas belas puluh ratus ribu juta";
   LyricLines a=ten(base,0),b=ten(base.replace("satu","merah"),0);
-  List<LyricLines> two=LyricSource.agreed(Arrays.asList(a,b));assertEquals(2,two.size());assertTrue(two.contains(a)&&two.contains(b));assertEquals(two,LyricSource.agreed(Arrays.asList(b,a)));
+  List<LyricLines> two=LyricSource.agreed(Arrays.asList(a,b));assertEquals(2,two.size());assertTrue(has(two,a)&&has(two,b));same(two,LyricSource.agreed(Arrays.asList(b,a)));
   assertEquals("a true copy",1,LyricSource.agreed(Arrays.asList(a,ten(base,0))).size());both(true,a,ten(base.replace("satu","SATU,"),0));assertEquals("two seconds apart",2,LyricSource.agreed(Arrays.asList(a,ten(base,2))).size());
   for(int at=0;at<9;at++){
    List<LyricLines> many=new ArrayList<>();for(int i=0;i<9;i++)many.add(ten(base,2*i));LyricLines rival=ten(base.replace("satu","merah"),2*at);
-   many.add(rival);assertEquals(10,LyricSource.agreed(many).size());Collections.reverse(many);assertTrue(LyricSource.agreed(many).contains(rival));
+   many.add(rival);assertEquals(10,LyricSource.agreed(many).size());Collections.reverse(many);assertTrue(has(LyricSource.agreed(many),rival));
   }
   // Six against six, with a refrain in common: no telling, whichever comes first.
   String[] x={"satu dua tiga empat lima enam refrain refrain refrain refrain","merah hijau biru putih hitam jingga refrain refrain refrain refrain"};
@@ -485,6 +557,17 @@ public class LyricsTest{
   Context c=RuntimeEnvironment.getApplication();assertFalse(Trial.on(c));
   Context release=new android.content.ContextWrapper(c){@Override public String getPackageName(){return "my.sonar.raya.direct.test";}};
   c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertTrue(Trial.on(c));assertFalse(Trial.on(release));
+ }
+ /** In a pause no line is bright, and the lines around stay, dim. */
+ @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void aPauseDimsTheLineButKeepsIt(){
+  LyricPanel p=new LyricPanel(RuntimeEnvironment.getApplication(),40);p.layout(0,0,900,500);p.lines(at("[00:10]MMMM MMMM","[00:30]MMMM"));
+  int[] top=new int[2];for(int k=0;k<2;k++){p.line(k==0?0:-1);shadowOf(1000);android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(900,500,android.graphics.Bitmap.Config.ARGB_8888);p.draw(new android.graphics.Canvas(b));int[] x=new int[900*500];b.getPixels(x,0,900,0,0,900,500);for(int v:x)top[k]=Math.max(top[k],v>>>24);}
+  assertTrue(""+top[0],top[0]>240);assertTrue(""+top[1],top[1]>60&&top[1]<120);
+ }
+ @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void aLineInDoubtIsNeverDrawn(){
+  LyricLines l=at("[00:10]satu","[00:20]dua","[00:30]tiga").doubting(BitSet.valueOf(new long[]{2}));LyricPanel p=new LyricPanel(RuntimeEnvironment.getApplication(),40);p.layout(0,0,900,500);p.lines(l);
+  for(long t=0;t<45000;t+=1000){p.line(LyricWords.of(l).at(t));p.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(900,500,android.graphics.Bitmap.Config.ARGB_8888)));}
+  assertNotNull(p.rows[0]);assertNull(p.rows[1]);assertNotNull(p.rows[2]);
  }
  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) public void thePanelShowsTheLineAndTakesNoInput(){
   LyricPanel p=new LyricPanel(RuntimeEnvironment.getApplication(),40);p.layout(0,0,800,400);

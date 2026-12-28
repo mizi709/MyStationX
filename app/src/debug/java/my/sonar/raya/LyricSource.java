@@ -60,12 +60,15 @@ final class LyricSource {
   List<LyricLines> out=new ArrayList<>();Set<Long> ids=new HashSet<>();JSONArray rows=new JSONArray(json);
   int left=LETTERS;
   if(rows.length()>ROWS)return out;               // LRCLIB gives 20. Never a part of an answer
+  for(int i=0;i<rows.length();i++){               // an answer that names a row twice contradicts itself, or may
+   JSONObject x=rows.optJSONObject(i);long id=x==null?0:x.optLong("id");if(id>0&&!ids.add(id))return out;
+  }
   for(int i=0;i<rows.length();i++){
    JSONObject x=rows.optJSONObject(i);if(x==null||x.optBoolean("instrumental")||x.isNull("syncedLyrics"))continue;
    // Names this long are not of this song, and must not be worked on.
    if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)continue;
    LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
-   if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName"))||!ids.add(s.id))continue;
+   if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName")))continue;
    try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0)return new ArrayList<>();out.add(l);}}catch(IllegalArgumentException unusable){}
   }
   return agreed(out);
@@ -77,19 +80,24 @@ final class LyricSource {
   */
  static List<LyricLines> agreed(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
-  // In an order of their own, so that the server's makes no difference.
-  TreeMap<String,List<LyricLines>> order=new TreeMap<>();for(LyricLines l:rows){String k=raw(l);List<LyricLines> same=order.get(k);if(same==null)order.put(k,same=new ArrayList<>());same.add(l);}
-  List<LyricLines> all=new ArrayList<>();for(List<LyricLines> l:order.values())all.addAll(l);
+  // In an order of their own, so that the server's makes no difference. Copies come side by side.
+  List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
   long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(all.get(i)).threes();
   List<Integer> best=new ArrayList<>();
   for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);if(g.size()>best.size())best=g;}
   if(best.size()*2<=n)return new ArrayList<>();
   for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
-  Map<String,LyricLines> out=new LinkedHashMap<>();for(int i:best){String k=raw(all.get(i));if(!out.containsKey(k))out.put(k,all.get(i));}
+  List<LyricLines> out=new ArrayList<>();for(int i:best)if(out.isEmpty()||compare(out.get(out.size()-1),all.get(i))!=0)out.add(all.get(i));
   // More than any song needs. None is left out to make room: it might be the one that disagrees.
-  return out.size()>TIMINGS?new ArrayList<>():new ArrayList<>(out.values());
+  return out.size()>TIMINGS?new ArrayList<>():LyricWords.settle(out);
  }
- private static String raw(LyricLines l){StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(l.time(i)).append(' ').append(l.text(i)).append('\n');return b.toString();}
+ /** Zero only for the same times with the same texts, cue by cue. */
+ static int compare(LyricLines a,LyricLines b){
+  if(a.size()!=b.size())return a.size()<b.size()?-1:1;
+  for(int i=0;i<a.size();i++)if(a.time(i)!=b.time(i))return a.time(i)<b.time(i)?-1:1;
+  for(int i=0,c;i<a.size();i++)if((c=a.text(i).compareTo(b.text(i)))!=0)return c;
+  return 0;
+ }
  private static int letters(LyricLines l){int n=0;for(int i=0;i<l.size();i++)n+=l.text(i).length();return n;}
  /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows and real songs at most 4,200 letters. */
  static final int ROWS=40,TIMINGS=20,LETTERS=100000,NAME=300;

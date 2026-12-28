@@ -24,10 +24,10 @@ final class LyricPanel extends View {
   now=i;invalidate();
  }
  @SuppressWarnings("deprecation") private StaticLayout row(int i){
-  if(rows[i]==null)rows[i]=new StaticLayout(lines.text(i),paint,wide(),Layout.Alignment.ALIGN_NORMAL,1.1f,0,false);return rows[i];
+  if(rows[i]==null)rows[i]=new StaticLayout(lines.shown(i),paint,wide(),Layout.Alignment.ALIGN_NORMAL,1.1f,0,false);return rows[i];
  }
  /** The room a line takes with the gap below it. Lines without words take none. */
- private float room(int i){return lines.text(i).isEmpty()?0:row(i).getHeight()+Math.round(paint.getTextSize()*.6f);}
+ private float room(int i){return lines.shown(i).isEmpty()?0:row(i).getHeight()+Math.round(paint.getTextSize()*.6f);}
  private float way(int a,int b){
   float d=0;for(int i=Math.min(a,b);i<Math.max(a,b);i++)d+=room(i);
   return (b>a?d:-d)+(row(b).getHeight()-row(a).getHeight())/2f;
@@ -40,7 +40,7 @@ final class LyricPanel extends View {
   float y=last<0?0:h*.42f-row(i).getHeight()/2f+drift();
   while(i>0&&y>0)y-=room(--i);
   for(;i<rows.length&&y<h;y+=room(i++)){
-   if(lines.text(i).isEmpty())continue;
+   if(lines.shown(i).isEmpty())continue;
    float end=y+row(i).getHeight(),edge=Math.max(0,Math.min(1,Math.min(end,h-y)/(paint.getTextSize()*1.5f)));
    paint.setAlpha(Math.round(255*edge*(i==now?1:.36f)));
    c.save();c.translate(getPaddingLeft(),y);row(i).draw(c);c.restore();

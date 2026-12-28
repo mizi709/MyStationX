@@ -17,10 +17,15 @@ final class LyricLines {
     private final String[] lines;
     /** Kept by LyricWords, which works it out once. */
     volatile LyricWords words;
+    /** Cues whose words are in doubt: sung, but never shown. */
+    private final BitSet doubt;
 
-    private LyricLines(long[] times, String[] lines) {
-        this.times = times; this.lines = lines;
+    private LyricLines(long[] times, String[] lines, BitSet doubt) {
+        this.times = times; this.lines = lines; this.doubt = doubt;
     }
+    LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
+    /** What may be on screen for this cue. */
+    String shown(int i) {return doubt.get(i) ? "" : lines[i];}
     public static LyricLines parse(String lrc) {
         if (lrc == null || lrc.length() > MAX_CHARS) throw new IllegalArgumentException("size");
         String[] rows = lrc.replace("\uFEFF", "").split("\\r\\n|\\n|\\r", -1);
@@ -85,7 +90,7 @@ final class LyricLines {
             for(String v:e.getValue())if(!v.isEmpty()){if(b.length()!=0)b.append('\n');b.append(v);}
             s[n++]=b.toString();
         }
-        return new LyricLines(t,s);
+        return new LyricLines(t,s,new BitSet());
     }
     public int size(){return times.length;}
     public long time(int i){return times[i];}
