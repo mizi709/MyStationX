@@ -76,10 +76,12 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_STOPPED,0,0).build());
     }
     public BrowserRoot onGetRoot(String pkg,int uid,Bundle extras){
-        if("com.google.android.projection.gearhead".equals(pkg)){lyricCar.car=true;changed();}
+        if("com.google.android.projection.gearhead".equals(pkg))lyricCar.opened();
         if(uid==getApplicationInfo().uid||uid==1000||"com.google.android.projection.gearhead".equals(pkg)||"com.google.android.googlequicksearchbox".equals(pkg)||"com.google.android.carassistant".equals(pkg)||"com.google.android.apps.automotive.templates.host".equals(pkg))return new BrowserRoot("home",grid());
         return null;
     }
+    /** The last one that used the station list has left, such as Android Auto. */
+    public boolean onUnbind(Intent intent){lyricCar.closed();return super.onUnbind(intent);}
     List<Item> stations(String id){
         if(id.equals("radio"))return CarRadio.groups(base);
         if(id.equals("quick")){

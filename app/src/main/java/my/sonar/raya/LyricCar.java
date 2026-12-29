@@ -2,14 +2,14 @@ package my.sonar.raya;
 import android.os.*;
 /**
  * One line of the lyrics on Android Auto, where the artist's name stands. Only while the listener says that the car is parked: the app
- * cannot see that for itself. The word holds for twenty minutes and ends with the radio; after that it is asked for again.
+ * cannot see that for itself. The word holds until the app is closed in the car; opened again, it asks again.
  */
 final class LyricCar implements Lyrics.Screen {
- static final int OFF=0,ASKED=1,ON=2,ANSWER=15000,PARKED=20*60000,LOOK=2000,REST=1500,TELL=10000;
+ static final int OFF=0,ASKED=1,ON=2,ANSWER=15000,LOOK=2000,REST=1500,TELL=10000;
  final Audio a;private final Handler h=new Handler(Looper.getMainLooper());
  int state=OFF;String line="";                  // what stands in the artist's place; empty: the artist
  boolean car;                                    // Android Auto has asked for the stations since the service began
- private boolean told;private Lyrics follow;private long until,shown;
+ private boolean told;private Lyrics follow;private long shown;
  private LyricLines lyrics;private int how=-1,at=-1;private String said="";private long free;
  private final Runnable look=this::look,put=this::put,unanswered=()->{if(state==ASKED)set(OFF);};
  LyricCar(Audio service){a=service;}
@@ -20,13 +20,17 @@ final class LyricCar implements Lyrics.Screen {
  String label(){return state==ON?t("Hide lyrics","Tutup lirik"):t("Car is parked: show lyrics","Kereta parkir: tunjuk lirik");}
  /** The radio plays: the first time in the car, say what the button is for. */
  void playing(){if(!told&&state==OFF&&offered()){told=true;ask();}}
+ /** Android Auto opens the app: whatever was said before is over. */
+ void opened(){car=true;told=false;if(state==ON)set(OFF);else a.changed();if(a.p.isPlaying())playing();}
+ /** The app was closed there. */
+ void closed(){car=false;h.removeCallbacks(unanswered);set(OFF);}
  private void ask(){set(ASKED);h.removeCallbacks(unanswered);h.postDelayed(unanswered,ANSWER);}
  /** Without the question on the screen a press only brings it up, so that one stray touch does not start the lyrics. */
  void press(){
   if(state==ON){set(OFF);return;}
   if(!offered())return;
   if(state==OFF){ask();return;}
-  h.removeCallbacks(unanswered);until=SystemClock.elapsedRealtime()+PARKED;set(ON);
+  h.removeCallbacks(unanswered);set(ON);
  }
  private void set(int s){
   if(s==state)return;boolean was=state==ON;state=s;
@@ -41,7 +45,7 @@ final class LyricCar implements Lyrics.Screen {
  }
  private void look(){
   if(state!=ON)return;
-  if(Audio.live!=a||a.item==null||!a.desired||!LyricMode.on(a)||SystemClock.elapsedRealtime()>=until){set(OFF);return;}
+  if(Audio.live!=a||a.item==null||!LyricMode.on(a)){set(OFF);return;}
   put();h.postDelayed(look,LOOK);
  }
  void close(){state=OFF;h.removeCallbacksAndMessages(null);Lyrics f=follow;follow=null;if(f!=null)f.close();}

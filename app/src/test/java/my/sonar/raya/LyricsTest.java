@@ -936,14 +936,16 @@ public class LyricsTest{
   a=inCar("https://stream.example/lain");assertFalse("a station without lyrics",a.lyricCar.offered());a.lyricCar.playing();a.lyricCar.press();assertEquals(LyricCar.OFF,a.lyricCar.state);a.onDestroy();
   a=inCar(ERA);RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();assertFalse("lyrics are off in Settings",a.lyricCar.offered());a.onDestroy();
  }
- /** The word that the car is parked ends by itself. */
+ /** The word that the car is parked holds while the app is open, also through a pause, and never longer. */
  @Test @Config(sdk={21,35}) public void parkedDoesNotLastForEver()throws Exception{
-  for(String how:new String[]{"time","pause","end","settings","service"}){
-   Audio a=inCar(ERA);LyricCar c=a.lyricCar;c.press();c.press();assertEquals(LyricCar.ON,c.state);shadowOf(LyricCar.PARKED-10000);assertEquals(how,LyricCar.ON,c.state);
-   if(how.equals("time"))shadowOf(12000);if(how.equals("pause")){a.pause();shadowOf(LyricCar.LOOK+100);}if(how.equals("end")){a.end();shadowOf(LyricCar.LOOK+100);}
+  for(String how:new String[]{"reopened","unbound","end","settings","service"}){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;c.press();c.press();assertEquals(LyricCar.ON,c.state);shadowOf(3*3600000);assertEquals(how,LyricCar.ON,c.state);a.pause();shadowOf(60000);assertEquals(how+" paused",LyricCar.ON,c.state);a.resume();shadowOf(100);assertEquals(how,LyricCar.ON,c.state);
+   if(how.equals("reopened"))a.onGetRoot("com.google.android.projection.gearhead",12345,null);if(how.equals("unbound"))a.onUnbind(new android.content.Intent());if(how.equals("end")){a.end();shadowOf(LyricCar.LOOK+100);}
    if(how.equals("settings")){RuntimeEnvironment.getApplication().getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();shadowOf(LyricCar.LOOK+100);}
    if(how.equals("service"))a.onDestroy();
-   assertEquals(how,LyricCar.OFF,c.state);assertNull(how,a.lyricMode.ear.out);if(!how.equals("service")){assertEquals(how,"",c.line);a.onDestroy();}
+   assertEquals(how,LyricCar.OFF,c.state);assertNull(how,a.lyricMode.ear.out);if(!how.equals("service")){assertEquals(how,"",c.line);
+    if(how.equals("reopened")){assertTrue(c.offered());c.playing();assertEquals("asked again",LyricCar.ASKED,c.state);assertNull(a.lyricMode.ear.out);c.press();assertEquals(LyricCar.ON,c.state);}
+    if(how.equals("unbound"))assertFalse(c.offered());a.onDestroy();}
   }
  }
  /** One line at a time, on the beat of the lyrics; between songs the artist is back. */
