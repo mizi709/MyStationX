@@ -979,18 +979,24 @@ public class LyricsTest{
    c.press();assertEquals("the ordinary words are back at once","Ana  •  Lagu Satu",artist(a));assertNull(a.shown().getString("android.media.metadata.ALBUM"));a.onDestroy();
   }
  }
+ /** Every metadata that goes out, also those that are replaced a moment later. */
+ @org.robolectric.annotation.Implements(android.media.session.MediaSession.class) public static class Sent extends org.robolectric.shadows.ShadowMediaSession {
+  static final List<String> all=Collections.synchronizedList(new ArrayList<>());
+  @org.robolectric.annotation.Implementation protected void setMetadata(android.media.MediaMetadata m){all.add(m==null?"null":m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM"));}
+ }
  /** What Dot found: nothing of the song or station before may go out with the name of the next, not even for a moment. */
- @Test @Config(sdk={21,35}) public void nothingOfTheSongBeforeIsLeft()throws Exception{
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void nothingOfTheSongBeforeIsLeft()throws Exception{
   try(Web w=songs()){
    for(String how:new String[]{"song","station","plain","reconnect","stop","talk"}){
     Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
     for(int gap:new int[]{0,30,700}){ // since the last line went out
-     a.lyricMode.ear.cursor+=4_000_000;shadowOf(LyricCar.REST+600);a.lyricMode.ear.cursor+=4_000_000;shadowOf(600+gap);assertTrue(how,c.line.contains("satu"));
+     a.lyricMode.ear.cursor+=4_000_000;shadowOf(LyricCar.REST+600);a.lyricMode.ear.cursor+=4_000_000;shadowOf(600+gap);assertTrue(how,c.line.contains("satu"));assertTrue("recorded",Sent.all.get(Sent.all.size()-1).contains("≈ satu"));Sent.all.clear();
      if(how.equals("song")){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle("Lagu Dua").build();a.onMediaMetadataChanged(m);assertEquals("Ana  •  Lagu Dua",artist(a));a.lyricMode.titles.onMediaMetadataChanged(m);}
      else if(how.equals("station"))station(a,"HITZ",HITZ);else if(how.equals("plain"))station(a,"Lain",NONE);
      else if(how.equals("reconnect")){a.prepare();}else if(how.equals("stop"))a.end();
      else name(a,"","DJ bercakap");
      for(int i=0;i<200;i++){assertFalse(how+" "+gap+" after "+i*10+" ms: "+c.line,c.line.contains("satu"));if(a.item!=null)assertFalse(how,String.valueOf(artist(a)).contains("≈ satu"));shadowOf(10);}
+     assertFalse(how,Sent.all.isEmpty());for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
      if(how.equals("plain")){assertNull(c.follow);assertFalse(c.offered());}
      if(how.equals("stop"))a.desired=true;
      station(a,"ERA",ERA);a.desired=true;a.changed();shadowOf(1);assertNotNull(how+" the choice stays",c.follow);singing(a,2+gap);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
