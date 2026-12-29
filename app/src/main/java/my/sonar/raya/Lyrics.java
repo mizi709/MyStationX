@@ -3,7 +3,7 @@ import android.os.*;
 import java.util.*;
 import java.util.concurrent.*;
 /**
- * Lyrics with the radio, for Ambient mode and, while parked, Android Auto. They are up as soon as they are found, four lines at a time. The title says
+ * Lyrics with the radio, for Ambient mode and Android Auto. They are up as soon as they are found, four lines at a time. The title says
  * which song and roughly when it began, or the listener points at the line that is sung; how well the lyric lines fit the
  * singing may later say exactly when. Not knowing the time, it shows all lines and lets the listener scroll.
  * It listens to the audio on its way to the speaker, never the microphone, and leaves the player alone.
@@ -45,6 +45,8 @@ final class Lyrics {
   worker.execute(()->{try{if(model==null)model=Library.read(a.getAssets().open("voice.bin"),65536);voice=new LyricVoice(model);}catch(Exception e){voice=null;}});
   tick();
  }
+ /** Looks now, not at the next tick. */
+ void look(){if(open)tick();}
  void close(){
   if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
   if(call!=null)call.cancel();net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");

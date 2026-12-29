@@ -59,6 +59,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void monitorStart(){h.removeCallbacks(monitor);if(desired&&!recovering)h.post(monitor);}
     boolean requested(){return desired&&item!=null;}
     void end(){
+        lyricCar.drop();
         tools.stop();song.clear();artwork=null;track="";
         version++;desired=recovering=false;health.interrupt();item=null;queue.clear();track=program=error="";
         h.removeCallbacksAndMessages(null);guideTimer.removeCallbacksAndMessages(null);
@@ -76,12 +77,9 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_STOPPED,0,0).build());
     }
     public BrowserRoot onGetRoot(String pkg,int uid,Bundle extras){
-        if("com.google.android.projection.gearhead".equals(pkg))lyricCar.opened();
         if(uid==getApplicationInfo().uid||uid==1000||"com.google.android.projection.gearhead".equals(pkg)||"com.google.android.googlequicksearchbox".equals(pkg)||"com.google.android.carassistant".equals(pkg)||"com.google.android.apps.automotive.templates.host".equals(pkg))return new BrowserRoot("home",grid());
         return null;
     }
-    /** The last one that used the station list has left, such as Android Auto. */
-    public boolean onUnbind(Intent intent){lyricCar.closed();return super.onUnbind(intent);}
     List<Item> stations(String id){
         if(id.equals("radio"))return CarRadio.groups(base);
         if(id.equals("quick")){
@@ -194,7 +192,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void select(Item x){
         if(x==null||x.u.isEmpty())return;
-        history.last="";history.previous=null;
+        lyricCar.drop();history.last="";history.previous=null;
         tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
         version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
@@ -214,7 +212,17 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     });});}
     android.graphics.Bitmap artwork;
     void metadata(){
-        if(item!=null&&session!=null)session.setMetadata(described());
+        if(item==null||session==null)return;
+        ordinary=described();line();
+    }
+    private MediaMetadata ordinary; // the radio's own, with the cover that is already there
+    /** Sends what is on, with a line of the lyrics in the artist's place while the car has one. */
+    void line(){if(item!=null&&session!=null&&ordinary!=null)session.setMetadata(shown());}
+    MediaMetadata shown(){
+        if(lyricCar.line.isEmpty())return ordinary;
+        MediaMetadata.Builder b=new MediaMetadata.Builder(ordinary).putString(MediaMetadata.METADATA_KEY_ARTIST,lyricCar.line);
+        if(!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ALBUM,track);
+        return b.build();
     }
     MediaMetadata described(){
         MediaMetadata.Builder b=new MediaMetadata.Builder();
@@ -223,14 +231,14 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         b.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI,artUri);
         b.putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,artUri);
         b.putString(MediaMetadata.METADATA_KEY_ART_URI,artUri);
-        if(!lyricCar.line.isEmpty()&&!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ALBUM,track); // the song gives up its place to the line
-        return b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,song.cover==null?artwork:song.cover).putString(MediaMetadata.METADATA_KEY_MEDIA_ID,item.id()).putString(MediaMetadata.METADATA_KEY_TITLE,item.t).putString(MediaMetadata.METADATA_KEY_ARTIST,!lyricCar.line.isEmpty()?lyricCar.line:!track.isEmpty()?track:!program.isEmpty()?program:item.meta()).build();
+        return b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,song.cover==null?artwork:song.cover).putString(MediaMetadata.METADATA_KEY_MEDIA_ID,item.id()).putString(MediaMetadata.METADATA_KEY_TITLE,item.t).putString(MediaMetadata.METADATA_KEY_ARTIST,!track.isEmpty()?track:!program.isEmpty()?program:item.meta()).build();
     }
     public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata m){
         if(item==null||item.k!=0)return;
         song.update(m);
         history.record(this);
         track=!song.label.isEmpty()?song.label:m.title==null?"":join(m.artist==null?"":m.artist.toString(),m.title.toString());
+        lyricCar.song(track);
         metadata();changed();
     }
     void skip(int d){if(queue.size()>1)select(queue.get((idx+d+queue.size())%queue.size()));}
@@ -261,13 +269,13 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                 for(Item x:items)if((folder+"/"+x.id()).equals(id)){drive(items,x);return;}
             }
             public void onCustomAction(String action,Bundle args){if("my.sonar.FAV".equals(action))toggleCarFavourite();
-                if("my.sonar.LYRICS".equals(action))lyricCar.press();
+                if("my.sonar.LYRICS".equals(action)&&lyricCar.allowed())lyricCar.press();
                 if("my.sonar.SLEEP".equals(action)&&item!=null)tools.sleep(tools.until>0?0:30);}
             public void onSkipToNext(){skip(1);}
             public void onSkipToPrevious(){skip(-1);}
 
         });
-        setSessionToken(session.getSessionToken());idle();session.setActive(true);
+        setSessionToken(session.getSessionToken());idle();session.setActive(true);lyricCar.start();
     }
     void pause(){
         tools.prayer.cancel();
@@ -280,7 +288,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void toggle(){if(requested())pause();else resume();}
     void prepare(){
         if(!desired||item==null||live!=this)return;
-        recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
+        lyricCar.again();recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if(stream.contains(".m3u8")){
             media.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
@@ -331,7 +339,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void changed(){
         if(item==null||live!=this||session==null)return;
-        h.removeCallbacks(publish);h.postDelayed(publish,90);
+        lyricCar.sync();h.removeCallbacks(publish);h.postDelayed(publish,90);
     }
     final Runnable publish=()->publishNow();
     void publishNow(){
@@ -343,7 +351,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         for(Item f:stations("fav"))if(f.id().equals(item.id())){saved=true;break;}
         if(item.k==0)controls.addCustomAction("my.sonar.FAV",saved?(ms?"Buang kegemaran":"Unfavourite"):(ms?"Simpan kegemaran":"Favourite"),saved?R.drawable.car_fav:R.drawable.car_star);
         if(item.k==0)controls.addCustomAction("my.sonar.SLEEP",tools.until==0?(ms?"Tidur 30 min":"Sleep 30 min"):(ms?"Batal pemasa":"Cancel timer"),R.drawable.car_recent);
-        if(lyricCar.offered())controls.addCustomAction("my.sonar.LYRICS",lyricCar.label(),lyricCar.state==LyricCar.ON?R.drawable.car_lyrics_on:R.drawable.car_lyrics);
+        if(lyricCar.offered())controls.addCustomAction("my.sonar.LYRICS",lyricCar.label(),LyricCar.on(this)?R.drawable.car_lyrics_on:R.drawable.car_lyrics);
         session.setPlaybackState(controls.setActions(ACTIONS|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|PlaybackState.ACTION_PLAY_PAUSE|(queue.size()>1?PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS:0))
            .setState(p.isPlaying()?PlaybackState.STATE_PLAYING:desired?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,p.isPlaying()?1:0).build());
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(9,note());if(observer!=null)observer.run();PrayerWidget.radio(this,this);
@@ -389,7 +397,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
-        if(b){history.record(this);lyricCar.playing();}
+        if(b)history.record(this);
         Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);
