@@ -287,7 +287,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void toggle(){if(requested())pause();else resume();}
     void prepare(){
         if(!desired||item==null||live!=this)return;
-        lyricCar.again();recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
+        recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if(stream.contains(".m3u8")){
             media.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()

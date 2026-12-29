@@ -16,8 +16,8 @@ def judge(log,sdk=35):
     pid,who,say,t=m[1],m[2],m[3],int(m[4])
     if who=='HOST':
       if say.startswith('do car') and car is None:car=pid
-      if pid==car and say=='do bye':gone=True
-      if pid==car and say.startswith('GOT '):got.append((say[4:],t))
+      if pid==car and say=='do bye':gone=t
+      if pid==car and not gone and say.startswith('GOT '):got.append((say[4:],t))
       continue
     if say.startswith('FAULT'):bad.append(say)
     elif say.startswith('SONG '):
@@ -39,6 +39,7 @@ def judge(log,sdk=35):
           if all and re.search(r'\|(≈ )?\w+-\d+\|',all[-1][0]):bad.append('engine off, but the last %s is %s'%(name,all[-1][0]))
   for n in ['S1']+['N%d'%i for i in range(1,21)]:
     if not good.get(n):bad.append(n+' never showed a line of its own')
+  if gone and len(sent)==len(got)+1 and gone-sent[-1][1]<200:sent.pop() # still on its way when the other left
   if [x for x,_ in sent]!=[x for x,_ in got]:bad.append('sent %d, received %d, or in another order'%(len(sent),len(got)))
   if seen!=states(sdk):bad.append('states '+str(seen))
   way=sorted(b[1]-a[1] for a,b in zip(sent,got)) or [0]

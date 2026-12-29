@@ -2,20 +2,20 @@ package fake.host;
 import android.app.*;import android.content.*;import android.database.*;import android.media.*;import android.media.browse.MediaBrowser;import android.media.session.*;import android.net.Uri;import android.os.*;import android.util.Log;
 /** Test only: stands in for Android Auto on an emulator. Writes down what a real MediaController receives. */
 public class Host extends Service {
- static MediaBrowser b;static MediaController c;static String was="";
+ static MediaBrowser b;static MediaController c;static MediaController.Callback cb;static String was="";
  static void log(String s){Log.i("HOST",s+" @"+SystemClock.uptimeMillis());}
  public IBinder onBind(Intent i){return null;}
  public int onStartCommand(Intent i,int f,int id){
   String d=i.getStringExtra("do");log("do "+d);
   if("connect".equals(d)){b=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(){
-    public void onConnected(){log("connected");c=new MediaController(Host.this,b.getSessionToken());c.registerCallback(new MediaController.Callback(){
+    public void onConnected(){log("connected");c=new MediaController(Host.this,b.getSessionToken());c.registerCallback(cb=new MediaController.Callback(){
      public void onMetadataChanged(MediaMetadata m){if(m==null){log("GOT null");return;}String s=m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null);log("GOT "+s);}
      public void onPlaybackStateChanged(PlaybackState p){StringBuilder x=new StringBuilder();for(PlaybackState.CustomAction a:p.getCustomActions())x.append(a.getAction()).append("=").append(a.getName()).append(";");if(!x.toString().equals(was)){was=x.toString();log("ACTIONS "+x);}}
     });}public void onConnectionFailed(){log("REFUSED");}},null);b.connect();}
   if("again".equals(d)){for(int k=0;k<20;k++){MediaBrowser x=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(),null);x.connect();new Handler().postDelayed(x::disconnect,1500);}}
   if("lyrics".equals(d)&&c!=null)c.getTransportControls().sendCustomAction("my.sonar.LYRICS",null);
   if("car".equals(d)){getSharedPreferences("s",0).edit().putInt("v",Integer.parseInt(i.getStringExtra("v"))).commit();sendBroadcast(new Intent("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"));}
-  if("bye".equals(d)&&b!=null){b.disconnect();c=null;}
+  if("bye".equals(d)&&b!=null){c.unregisterCallback(cb);b.disconnect();c=null;}
   return START_NOT_STICKY;
  }
  public static class State extends ContentProvider {

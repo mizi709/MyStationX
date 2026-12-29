@@ -21,11 +21,10 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  String line="";                                 // what stands in the artist's place; empty: the artist
  Lyrics follow;private Library.Item of;          // the engine and the station it was started for
  private Side side;
- private boolean held;                           // the sound broke off and the engine has not looked yet
  private long shown,free;private int asked;
  private LyricLines lyrics;private int how=-1,at=-1;private String said="";
  private AsyncQueryHandler query;private BroadcastReceiver updates;
- private final Runnable put=this::put,settle=this::settle,look=()->{held=false;Lyrics f=follow;if(f!=null)f.look();put();};
+ private final Runnable put=this::put,settle=this::settle,look=()->{Lyrics f=follow;if(f!=null)f.look();put();};
  LyricCar(Audio service){a=service;}
  private static String t(String en,String bm){return Library.ms?bm:en;}
  private SharedPreferences prefs(){return a.getSharedPreferences("sona",0);}
@@ -90,24 +89,22 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   LyricMode.Page page=a.lyricMode.page;
   if(!wanted()){if(page!=null)page.start();return;}
   if(page!=null)page.rest();                     // one engine, and the car goes first
-  of=a.item;held=false;side=new Side();follow=a.lyricMode.take(a,side);
+  of=a.item;side=new Side();follow=a.lyricMode.take(a,side);
  }
  /** The radio stops, another station comes, the car is gone or it was turned off. The choice itself stays. */
  void drop(){
-  Lyrics f=follow;follow=null;side=null;of=null;held=false;lyrics=null;how=at=-1;said="";h.removeCallbacks(put);h.removeCallbacks(look);
+  Lyrics f=follow;follow=null;side=null;of=null;lyrics=null;how=at=-1;said="";h.removeCallbacks(put);h.removeCallbacks(look);
   if(f!=null)a.lyricMode.drop(f);blank();
  }
  /** What the player says, before it goes out. The titles are read in one place only, for the engine and for this. */
  void song(androidx.media3.common.MediaMetadata m){a.lyricMode.titles.onMediaMetadataChanged(m);}
- /** Another title, or half of one: the line belongs to the song before. */
+ /** Another title, half of one, or none because the sound was started anew: the line belongs to the song before. */
  void moved(){if(follow==null)return;if(!same())blank();h.removeCallbacks(look);h.post(look);}
  /** Whether the engine is at the very title that the station gave last: the same object, not a name that looks like it. */
  private boolean same(){
   LyricTitles.Title s=follow.song;if(s==null||!s.song())return lyrics==null;
   return s==a.lyricMode.titles.now&&a.lyricMode.titles.whole;
  }
- /** The sound breaks off: nothing until the engine has looked again. */
- void again(){if(follow==null)return;held=true;blank();h.removeCallbacks(look);h.post(look);}
  void close(){
   prefs().unregisterOnSharedPreferenceChangeListener(this);if(updates!=null)a.unregisterReceiver(updates);updates=null;if(query!=null)query.cancelOperation(1);query=null;
   drop();connected=0;h.removeCallbacksAndMessages(null);
@@ -122,7 +119,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   public void state(String s){if(gone())return;said=s;put();}
  }
  private String now(){
-  if(follow==null||held||!same())return "";
+  if(follow==null||!same())return "";
   if(lyrics==null)return said;
   if(how==LyricSheet.FREE)return SystemClock.elapsedRealtime()-free<TELL?t("Lyrics found, but not their time yet","Lirik ada, tapi masanya belum diketahui"):"";
   String s=at<0||at>=lyrics.size()?"":lyrics.shown(at).replace('\n',' ').trim();
