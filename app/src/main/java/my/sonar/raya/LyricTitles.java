@@ -58,9 +58,14 @@ final class LyricTitles implements Player.Listener {
  /** False while the station gives half a name only: something changed, but nobody knows to what. */
  boolean whole;
  Runnable moved=()->{};                          // told when either changes
- private String line="";                         // the plain stream's "Artist - Title" as it came
+ /**
+  * An artist beside a title such as "Ana - Song" can be read in two ways: that is the title, or the plain stream names both in it
+  * and the player kept the artist of some song before. ExoPlayer tells its merged names first and what came in the stream right
+  * after, in one go. So it waits for that, and without it takes the names as they stand. What an earlier song said proves nothing.
+  */
+ private String[] both,meant;private boolean open; // as the player wrote them; what that turned out to be; not known yet
  LyricTitles(Clock c){clock=c;}
- void clear(){line="";set(null,false);}
+ void clear(){both=meant=null;open=false;set(null,false);}
  private void set(Title t,boolean w){if(t==now&&w==whole)return;now=t;whole=w;moved.run();}
  /** The same song, but its place in the sound must be found again. */
  void restart(){if(now!=null)set(new Title(now.artist,now.title,Long.MIN_VALUE,false,now.seen),whole);}
@@ -71,7 +76,7 @@ final class LyricTitles implements Player.Listener {
   for(int i=0;i<m.length();i++){
    Metadata.Entry e=m.get(i);
    if(e instanceof IcyInfo){
-    String s=((IcyInfo)e).title;if(s==null)continue;line=s;
+    String s=((IcyInfo)e).title;if(s==null)continue;
     String[] pair=control(s)?null:Smart.song("",s);
     // ICY is a complete update, including talk/ad metadata that must clear the old track.
     artist=pair==null?"":pair[0];title=pair==null?"":pair[1];
@@ -84,17 +89,26 @@ final class LyricTitles implements Player.Listener {
   // is the same source used by the main UI; never erase its complete pair on a partial frame.
   if(title==null||artist==null)return;
   // Written the same way as the merged pair, or one song would count as two and the second as just begun.
-  String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);if(pair==null)put(artist.trim(),title.trim());else put(pair[0],pair[1]);
+  String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);if(pair==null)pair=new String[]{artist.trim(),title.trim()};
+  if(both!=null)meant=pair;open=false;put(pair[0],pair[1]);
  }
  @Override public void onMediaMetadataChanged(MediaMetadata m){
   String artist=m.artist==null?"":m.artist.toString(),title=m.title==null?"":m.title.toString();
-  if(title.equals(line)&&!title.isEmpty())artist="";   // the player kept the artist of some song before; the plain stream names both in one
   String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);
+  if(pair!=null&&!artist.trim().isEmpty()&&Smart.song("",title)!=null){
+   if(both==null||!both[0].equals(artist)||!both[1].equals(title)){both=new String[]{artist,title};meant=null;}
+   if(meant==null){open=true;set(now,false);}else put(meant[0],meant[1]); // the same words again, such as with a new cover
+   return;
+  }
+  both=meant=null;open=false;
   if(pair!=null)put(pair[0],pair[1]);
   else if(!title.isEmpty()&&title.toLowerCase(Locale.ROOT).startsWith("adbreak"))put("","");
   else if(artist.isEmpty()&&!title.isEmpty()&&!title.equals(now==null?"":now.title))put("","");
   else set(now,false);
  }
+ /** The player has told all that belongs together. */
+ @Override public void onEvents(Player p,Player.Events e){settle();}
+ void settle(){if(!open)return;open=false;meant=Smart.song(both[0],both[1]);put(meant[0],meant[1]);}
  private static boolean control(String s){for(int i=0;i<s.length();i++)if(Character.isISOControl(s.charAt(i)))return true;return false;}
  void put(String artist,String title){
   set(now!=null&&one(now.artist,artist,true)&&one(now.title,title,false)?now:new Title(artist,title,clock.heard(),now!=null),true);

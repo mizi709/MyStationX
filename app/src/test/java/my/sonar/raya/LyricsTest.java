@@ -1091,12 +1091,48 @@ public class LyricsTest{
   Object[][] all={{"Ana","Caf\u00e9",icy("Ana - Cafe\u0301")},{"Ana","Cafe\u0301",icy("Ana - Caf\u00e9")},{"UK'S","Lagu",icy("Ukays - Lagu")},{"Ukays","Lagu",icy("U.K.'s - Lagu")},{"Ana","Budi - Lagu Baru",icy("Budi - Lagu Baru")},{null,"Ana - Lagu Biasa",icy("Ana - Lagu Biasa")},{"ANA","LAGU, KITA!",icy("Ana - Lagu Kita")}};
   for(Object[] x:all)try(Web w=only("Ana","Café","satu","Ukays","Lagu","satu","Budi","Lagu Baru","satu","Ana","Lagu Biasa","satu","Ana","Lagu Kita","satu")){
    String how=x[0]+" / "+x[1];Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
-   androidx.media3.common.MediaMetadata m=merged((String)x[0],(String)x[1]);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);a.lyricMode.titles.onMetadata((androidx.media3.common.Metadata)x[2]);
+   androidx.media3.common.MediaMetadata m=merged((String)x[0],(String)x[1]);round(a,m,(androidx.media3.common.Metadata)x[2]);
    until(()->c.line.contains("satu"));LyricTitles.Title one=a.lyricMode.titles.now;String line=c.line;
    for(int i=0;i<5;i++){ // both again, as when a cover comes or the stream repeats itself
-    a.onMediaMetadataChanged(m);assertEquals(how,line,c.line);a.lyricMode.titles.onMediaMetadataChanged(m);a.lyricMode.titles.onMetadata((androidx.media3.common.Metadata)x[2]);assertSame(how,one,a.lyricMode.titles.now);assertEquals(how,line,c.line);shadowOf(700);assertEquals(how,line,c.line);
+    round(a,m,i%2==0?null:(androidx.media3.common.Metadata)x[2]);assertSame(how,one,a.lyricMode.titles.now);assertEquals(how,line,c.line);shadowOf(700);assertEquals(how,line,c.line);
    }
    a.onDestroy();
+  }
+ }
+ /** As ExoPlayer does it: merged names first if they changed, then what came in the stream, then the end of the round. raw is null when only the names changed. */
+ private static void round(Audio a,androidx.media3.common.MediaMetadata m,androidx.media3.common.Metadata raw){
+  androidx.media3.common.util.ListenerSet<Player.Listener> all=new androidx.media3.common.util.ListenerSet<>(android.os.Looper.getMainLooper(),androidx.media3.common.util.Clock.DEFAULT,(l,flags)->l.onEvents(a.p,new Player.Events(flags)));
+  all.add(a);all.add(a.lyricMode.titles);
+  if(m!=null)all.queueEvent(Player.EVENT_MEDIA_METADATA_CHANGED,l->l.onMediaMetadataChanged(m));if(raw!=null)all.queueEvent(Player.EVENT_METADATA,l->l.onMetadata(raw));all.flushEvents();
+ }
+ private static androidx.media3.common.Metadata id3(String artist,String title){
+  List<androidx.media3.common.Metadata.Entry> l=new ArrayList<>();if(title!=null)l.add(new TextInformationFrame("TIT2",null,com.google.common.collect.ImmutableList.of(title)));if(artist!=null)l.add(new TextInformationFrame("TPE1",null,com.google.common.collect.ImmutableList.of(artist)));return new androidx.media3.common.Metadata(l);
+ }
+ /** What Dot found: the title of the new song is, letter by letter, what the plain stream called the song before. In every order and with nothing in the stream after it. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void whatTheStreamSaidBeforeProvesNothing()throws Exception{
+  for(int way=0;way<5;way++)try(Web w=only("Ana","Song","satu","Budi","Ana - Song","dua","Budi","Lagu Lain","tiga")){
+   String how="way "+way;Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);LyricTitles.Title one=a.lyricMode.titles.now;Sent.all.clear();
+   String word="dua";
+   if(way==0)round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));
+   else if(way==1)round(a,merged("Budi","Ana - Song"),null);                               // nothing in the stream after it
+   else if(way==2){a.onMediaMetadataChanged(merged("Budi","Ana - Song"));assertEquals(how,"",c.line);assertFalse(a.lyricMode.titles.whole);shadowOf(5000);assertEquals("held for as long as it is not known","",c.line);round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));}
+   else if(way==3){round(a,merged("Budi","Ana - Song"),null);round(a,merged("Ana","Budi - Lagu Lain"),icy("Budi - Lagu Lain"));word="tiga";} // and back to the plain stream, with an artist left over
+   else{round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));for(int i=0;i<4;i++)round(a,new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi").setTitle("Ana - Song").setArtworkData(new byte[]{(byte)i},3).build(),null);}
+   for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));a.lyricMode.ear.cursor+=1_000_000;final String want=word;until(()->c.line.contains(want));assertNotSame(one,a.lyricMode.titles.now);
+   assertEquals(how,"Budi",a.lyricMode.titles.now.artist);assertEquals(how,way==3?"Lagu Lain":"Ana - Song",a.lyricMode.titles.now.title);for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
+   a.onDestroy();
+  }
+ }
+ /** Ambient reads the same titles: the lyrics of the song before go, and those of the next come without opening it again. */
+ @Test @Config(sdk={21,35}) public void ambientFollowsTheSameTitles()throws Exception{
+  try(Web w=only("Ana","Song","satu","Budi","Ana - Song","dua","Budi","New Song","tiga")){
+   prefs().edit().putBoolean("lyrics",true).commit();Audio a=radio("ERA",ERA);LyricLines[] up={null};Lyrics f=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines l){up[0]=l;}public void line(int i){}public void state(String s){}});
+   a.lyricMode.ear.cursor=1_000_000_000_000L;f.open();
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->up[0]!=null&&up[0].text(0).contains("satu"));
+   round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));shadowOf(600);assertTrue(up[0]==null||!up[0].text(0).contains("satu"));until(()->up[0]!=null&&up[0].text(0).contains("dua"));
+   round(a,merged("Ana","Budi - New Song"),icy("Budi - New Song"));shadowOf(600);assertTrue(up[0]==null||!up[0].text(0).contains("dua"));until(()->up[0]!=null&&up[0].text(0).contains("tiga"));
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->up[0]!=null&&up[0].text(0).contains("satu"));f.close();a.onDestroy();
   }
  }
  /** The plain stream alone says that the song is over, before the player's merged names do. */

@@ -88,7 +88,7 @@ final class Lyrics {
   boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;titles.restart();}
   // Raw ICY/ID3 is not always delivered as a complete pair. Reuse the same merged
   // player metadata that drives the track and album cover on the ordinary UI.
-  if(g!=null&&titles.now==null)titles.onMediaMetadataChanged(a.p.getMediaMetadata());
+  if(g!=null&&titles.now==null){titles.onMediaMetadataChanged(a.p.getMediaMetadata());titles.settle();}
   LyricTitles.Title t=g==null?null:titles.current();
   if(t!=song){
    if(call!=null)call.cancel();call=null;

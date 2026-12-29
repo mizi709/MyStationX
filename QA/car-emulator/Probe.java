@@ -4,8 +4,9 @@ import android.content.*;import android.os.*;import android.util.Log;import java
 public final class Probe extends BroadcastReceiver {
  static final Handler h=new Handler(Looper.getMainLooper());static int n;static long base;static ServerSocket web;
  static void log(String s){Log.i("PROBE",s+" @"+SystemClock.uptimeMillis());}
- /** run.sh puts a call to this in front of the only setMetadata with something in it, in its copy. */
- static void sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null));}
+ /** run.sh puts this into the only setMetadata with something in it, in its copy. Every metadata gets a number. */
+ static int number;
+ static android.media.MediaMetadata sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+(++number));return new android.media.MediaMetadata.Builder(m).putLong("probe.number",number).build();}
  /** As the player tells its listeners, in the order they were added. */
  static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
  static final Runnable run=new Runnable(){public void run(){Audio a=Audio.live;if(a==null)return;a.lyricMode.ear.cursor=1_000_000_000_000L+(SystemClock.elapsedRealtime()-base)*1000;h.postDelayed(this,20);}};
@@ -25,6 +26,11 @@ public final class Probe extends BroadcastReceiver {
   if(d.equals("off")||d.equals("on")){p.edit().putBoolean("car_lyrics",d.equals("on")).commit();log("choice "+d);}
   if(d.equals("lines")){name(a,"S1");h.postDelayed(()->log("lines done"),32000);}
   if(d.equals("songs")){n=0;songs(a);}
+  if(d.equals("mixed")){ // Dot's case: the next title is, letter by letter, what the plain stream called this song
+   LyricTitles t=a.lyricMode.titles;androidx.media3.common.MediaMetadata one=new androidx.media3.common.MediaMetadata.Builder().setTitle("Ana - M1").build(),two=one.buildUpon().setArtist("Budi").build();
+   log("SONG M1");a.onMediaMetadataChanged(one);t.onMediaMetadataChanged(one);t.onMetadata(new androidx.media3.common.Metadata(new androidx.media3.extractor.metadata.icy.IcyInfo(new byte[0],"Ana - M1",null)));
+   h.postDelayed(()->{log("SONG other");a.onMediaMetadataChanged(two);t.onMediaMetadataChanged(two);t.settle();},7000);
+  }
  }
  /** Only an artist, as Dot described: nothing of the song before may come back in the 2.5 s until the title is there. */
  static void half(Audio a){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi"+n).build();log("SONG half");a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}

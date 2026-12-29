@@ -9,7 +9,7 @@ public class Host extends Service {
   String d=i.getStringExtra("do");log("do "+d);
   if("connect".equals(d)){b=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(){
     public void onConnected(){log("connected");c=new MediaController(Host.this,b.getSessionToken());c.registerCallback(cb=new MediaController.Callback(){
-     public void onMetadataChanged(MediaMetadata m){if(m==null){log("GOT null");return;}String s=m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null);log("GOT "+s);}
+     public void onMetadataChanged(MediaMetadata m){if(m==null){log("GOT null");return;}String s=m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+m.getLong("probe.number");log("GOT "+s);}
      public void onPlaybackStateChanged(PlaybackState p){StringBuilder x=new StringBuilder();for(PlaybackState.CustomAction a:p.getCustomActions())x.append(a.getAction()).append("=").append(a.getName()).append(";");if(!x.toString().equals(was)){was=x.toString();log("ACTIONS "+x);}}
     });}public void onConnectionFailed(){log("REFUSED");}},null);b.connect();}
   if("again".equals(d)){for(int k=0;k<20;k++){MediaBrowser x=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(),null);x.connect();new Handler().postDelayed(x::disconnect,1500);}}
