@@ -7,6 +7,8 @@ set -e
 cd "$(dirname "$0")/../..";Q=$PWD/QA/car-emulator;W=$PWD/build/car-emulator;BT=$ANDROID_HOME/build-tools/35.0.0;J=$ANDROID_HOME/platforms/android-35/android.jar;A="$ANDROID_HOME/platform-tools/adb -e"
 rm -rf "$W";mkdir -p "$W/cls";git clone -q . "$W/app"
 D=$W/app/app/src/debug;mkdir -p "$D/java/my/sonar/raya";cp "$Q/Probe.java" "$D/java/my/sonar/raya/";cp "$Q/probe-manifest.xml" "$D/AndroidManifest.xml"
+sed -i 's/ordinary!=null)session.setMetadata(shown());/ordinary!=null){MediaMetadata m=shown();Probe.sent(m);session.setMetadata(m);}/' "$W/app/app/src/main/java/my/sonar/raya/Audio.java"
+[ "$(git -C "$W/app" diff --numstat|cut -f1,2)" = "$(printf '1\t1')" ] # one line changed, or stop here
 (cd "$W/app";./gradlew -q $GRADLE_ARGS assembleDebug)
 cd "$W";javac -nowarn -source 8 -target 8 -cp "$J" -d cls "$Q/Host.java" 2>/dev/null;"$BT/d8" --lib "$J" --min-api 21 --output . cls/fake/host/*.class
 make(){ # package, file, extra

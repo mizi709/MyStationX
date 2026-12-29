@@ -958,11 +958,13 @@ public class LyricsTest{
  }
  private static android.content.pm.Signature key(String s){return new android.content.pm.Signature(s.getBytes(StandardCharsets.UTF_8));}
  private static String sha(String s)throws Exception{StringBuilder b=new StringBuilder();for(byte x:java.security.MessageDigest.getInstance("SHA-256").digest(key(s).toByteArray()))b.append(String.format("%02x",x));return b.toString();}
+ private static String[] before;
  private static void host(String app,boolean system,String... keys){
   org.robolectric.shadows.ShadowPackageManager m=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());for(String x:new String[]{LyricCar.AUTO,"app.lain","com.android.car"})m.removePackage(x);
   android.content.pm.PackageInfo k=new android.content.pm.PackageInfo();k.packageName=app;k.applicationInfo=new android.content.pm.ApplicationInfo();k.applicationInfo.packageName=app;k.applicationInfo.flags=android.content.pm.ApplicationInfo.FLAG_INSTALLED|(system?android.content.pm.ApplicationInfo.FLAG_SYSTEM:0);
   android.content.pm.ProviderInfo v=new android.content.pm.ProviderInfo();v.packageName=app;v.name="Host";v.authority=LyricCar.HOST;v.applicationInfo=k.applicationInfo;k.providers=new android.content.pm.ProviderInfo[]{v};k.signatures=new android.content.pm.Signature[keys.length];for(int i=0;i<keys.length;i++)k.signatures[i]=key(keys[i]);
-  if(android.os.Build.VERSION.SDK_INT>=28){k.signingInfo=new android.content.pm.SigningInfo();org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setSignatures(k.signatures);}m.installPackage(k);
+  if(android.os.Build.VERSION.SDK_INT>=28){k.signingInfo=new android.content.pm.SigningInfo();org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setSignatures(k.signatures);
+   if(before!=null){android.content.pm.Signature[] q=new android.content.pm.Signature[before.length];for(int i=0;i<q.length;i++)q[i]=key(before[i]);org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setPastSigningCertificates(q);}}m.installPackage(k);
  }
  /** Numbers that mean nothing are no car. */
  @Test public void onlyOneAndTwoAreCars()throws Exception{
@@ -989,7 +991,7 @@ public class LyricsTest{
   for(String[] k:new String[][]{{"lain"},{},{"google","lain"}}){host(LyricCar.AUTO,false,k);a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("the package name with another key",0,a.lyricCar.connected);}
   host(LyricCar.AUTO,false,"google");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
   if(android.os.Build.VERSION.SDK_INT>=28){ // Android Auto has a new key since Android 13; the old one is in its history
-   state[0]=2;host(LyricCar.AUTO,false,"baharu");org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(a.getPackageManager().getPackageInfo(LyricCar.AUTO,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo).setPastSigningCertificates(new android.content.pm.Signature[]{key("google"),key("baharu")});
+   state[0]=2;before=new String[]{"google","baharu"};host(LyricCar.AUTO,false,"baharu");before=null;
    a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
   }
   host("com.android.car",true,"lain");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);

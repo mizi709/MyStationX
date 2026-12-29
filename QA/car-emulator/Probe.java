@@ -2,11 +2,13 @@ package my.sonar.raya;
 import android.content.*;import android.os.*;import android.util.Log;import java.io.*;import java.net.*;import java.util.*;
 /** Emulator only, never in a build that is given out: real service, session and lyric engine; the player's titles, its clock and LRCLIB are made up. */
 public final class Probe extends BroadcastReceiver {
- static final Handler h=new Handler(Looper.getMainLooper());static int n;static long base;static ServerSocket web;static String last="";
+ static final Handler h=new Handler(Looper.getMainLooper());static int n;static long base;static ServerSocket web;
  static void log(String s){Log.i("PROBE",s+" @"+SystemClock.uptimeMillis());}
+ /** run.sh puts a call to this in front of the only setMetadata with something in it, in its copy. */
+ static void sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null));}
  /** As the player tells its listeners, in the order they were added. */
  static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
- static final Runnable run=new Runnable(){public void run(){Audio a=Audio.live;if(a==null)return;a.lyricMode.ear.cursor=1_000_000_000_000L+(SystemClock.elapsedRealtime()-base)*1000;String s=a.lyricCar.line;if(!s.equals(last)){last=s;if(s.contains("-"))log("PUT "+s.replace("≈ ",""));}h.postDelayed(this,20);}};
+ static final Runnable run=new Runnable(){public void run(){Audio a=Audio.live;if(a==null)return;a.lyricMode.ear.cursor=1_000_000_000_000L+(SystemClock.elapsedRealtime()-base)*1000;h.postDelayed(this,20);}};
  static void serve()throws Exception{if(web!=null)return;web=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));LyricSource.base="http://127.0.0.1:"+web.getLocalPort();
   new Thread(()->{while(true)try(Socket c=web.accept()){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,k,"UTF-8"),t=q.substring(q.indexOf("track_name=")+11).split("&")[0];
    StringBuilder l=new StringBuilder();for(int i=0;i<60;i++)l.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s-%d\n",i*2/60,i*2%60,t,i));
