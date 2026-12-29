@@ -15,10 +15,11 @@ public final class Probe extends BroadcastReceiver {
  @Override public void onReceive(Context c,Intent i){try{go(c,i.getStringExtra("do"));}catch(Exception e){log("FAULT "+e);}}
  static void go(Context c,String d)throws Exception{
   Audio a=Audio.live;SharedPreferences p=c.getSharedPreferences("sona",0);
-  if(d.equals("prefs")){serve();p.edit().putBoolean("lyrics",true).putBoolean("ms",true).putBoolean("daily",false).putBoolean("showArt",false).putBoolean("car_lyrics",true).commit();log("prefs");return;}
+  if(d.equals("prefs")){serve();p.edit().putBoolean("lyrics",true).putBoolean("ms",true).putBoolean("daily",false).putBoolean("showArt",true).putBoolean("onlineArt",false).putBoolean("car_lyrics",true).commit();log("prefs");return;}
   if(a==null){log("no service");return;}
-  if(d.equals("radio")){base=SystemClock.elapsedRealtime();h.removeCallbacks(run);run.run();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv"));a.stream=a.item.u;a.desired=true;a.metadata();a.changed();name(a,"Mula");}
+  if(d.equals("radio")){base=SystemClock.elapsedRealtime();h.removeCallbacks(run);run.run();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t","ERA").put("u","https://stream.rcs.revma.com/gs7xxfmbv4uvv"));a.stream=a.item.u;a.desired=true;a.song.cover=SongInfo.card(new String[]{"Ana","Kulit"});a.metadata();a.changed();name(a,"Mula");}
   if(d.equals("status"))log("connected="+a.lyricCar.connected+" engine="+(a.lyricCar.follow!=null)+" choice="+LyricCar.on(a)+" line="+a.lyricCar.line);
+  if(d.equals("trust")){StringBuilder b=new StringBuilder();for(byte y:java.security.MessageDigest.getInstance("SHA-256").digest(c.getPackageManager().getPackageInfo(LyricCar.AUTO,64).signatures[0].toByteArray()))b.append(String.format("%02x",y));LyricCar.KEYS[0]=b.toString();log("trust the stand-in");} // here only: the app itself knows Google's key and nothing else
   if(d.equals("off")||d.equals("on")){p.edit().putBoolean("car_lyrics",d.equals("on")).commit();log("choice "+d);}
   if(d.equals("lines")){name(a,"S1");h.postDelayed(()->log("lines done"),32000);}
   if(d.equals("songs")){n=0;songs(a);}

@@ -956,10 +956,13 @@ public class LyricsTest{
   a.onUnbind(new android.content.Intent());shadowOf(3000);assertSame(one,a.lyricCar.follow);assertTrue(LyricCar.on(a));a.onDestroy();
   prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();a=radio("ERA",ERA);a.onGetRoot("com.google.android.projection.gearhead",10000,null);a.changed();shadowOf(3000);assertNull("a list without a car",a.lyricCar.follow);a.onDestroy();
  }
- private static void host(String app,boolean system){
+ private static android.content.pm.Signature key(String s){return new android.content.pm.Signature(s.getBytes(StandardCharsets.UTF_8));}
+ private static String sha(String s)throws Exception{StringBuilder b=new StringBuilder();for(byte x:java.security.MessageDigest.getInstance("SHA-256").digest(key(s).toByteArray()))b.append(String.format("%02x",x));return b.toString();}
+ private static void host(String app,boolean system,String... keys){
   org.robolectric.shadows.ShadowPackageManager m=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());for(String x:new String[]{LyricCar.AUTO,"app.lain","com.android.car"})m.removePackage(x);
   android.content.pm.PackageInfo k=new android.content.pm.PackageInfo();k.packageName=app;k.applicationInfo=new android.content.pm.ApplicationInfo();k.applicationInfo.packageName=app;k.applicationInfo.flags=android.content.pm.ApplicationInfo.FLAG_INSTALLED|(system?android.content.pm.ApplicationInfo.FLAG_SYSTEM:0);
-  android.content.pm.ProviderInfo v=new android.content.pm.ProviderInfo();v.packageName=app;v.name="Host";v.authority=LyricCar.HOST;v.applicationInfo=k.applicationInfo;k.providers=new android.content.pm.ProviderInfo[]{v};m.installPackage(k);
+  android.content.pm.ProviderInfo v=new android.content.pm.ProviderInfo();v.packageName=app;v.name="Host";v.authority=LyricCar.HOST;v.applicationInfo=k.applicationInfo;k.providers=new android.content.pm.ProviderInfo[]{v};k.signatures=new android.content.pm.Signature[keys.length];for(int i=0;i<keys.length;i++)k.signatures[i]=key(keys[i]);
+  if(android.os.Build.VERSION.SDK_INT>=28){k.signingInfo=new android.content.pm.SigningInfo();org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setSignatures(k.signatures);}m.installPackage(k);
  }
  /** Numbers that mean nothing are no car. */
  @Test public void onlyOneAndTwoAreCars()throws Exception{
@@ -978,13 +981,20 @@ public class LyricsTest{
    public android.database.Cursor query(android.net.Uri u,String[] p,String w,String[] x,String o){if(state[0]==-1)return null;android.database.MatrixCursor c=new android.database.MatrixCursor(new String[]{state[0]==-7?"other":LyricCar.STATE});c.addRow(new Object[]{state[0]});return c;}
   }
   org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,new Host());prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
-  host(LyricCar.AUTO,false);
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");try{
   final Audio a=radio("ERA",ERA);until(()->a.lyricCar.connected==2);
   for(int[] x:new int[][]{{0,0},{1,1},{-1,0},{2,2},{9,0},{2,2},{3,0},{1,1},{-7,0},{2,2}}){state[0]=x[0];a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));final int want=x[1];until(()->a.lyricCar.connected==want);}
   for(int i=0;i<30;i++){state[0]=i%2==0?2:0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));}until(()->a.lyricCar.connected==0);for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);assertEquals("the last word counts",0,a.lyricCar.connected);}
-  state[0]=2;host("app.lain",false);a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("another app took the name",0,a.lyricCar.connected);
-  host("com.android.car",true);a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);
+  state[0]=2;host("app.lain",false,"google");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("another app took the name",0,a.lyricCar.connected);
+  for(String[] k:new String[][]{{"lain"},{},{"google","lain"}}){host(LyricCar.AUTO,false,k);a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("the package name with another key",0,a.lyricCar.connected);}
+  host(LyricCar.AUTO,false,"google");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
+  if(android.os.Build.VERSION.SDK_INT>=28){ // Android Auto has a new key since Android 13; the old one is in its history
+   state[0]=2;host(LyricCar.AUTO,false,"baharu");org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(a.getPackageManager().getPackageInfo(LyricCar.AUTO,android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo).setPastSigningCertificates(new android.content.pm.Signature[]{key("google"),key("baharu")});
+   a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
+  }
+  host("com.android.car",true,"lain");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);
   a.onDestroy();state[0]=2;RuntimeEnvironment.getApplication().sendBroadcast(new android.content.Intent(LyricCar.UPDATED));shadowOf(500);assertEquals("nobody listens any more",0,a.lyricCar.connected);
+  }finally{LyricCar.KEYS[0]=google;}
  }
  /** One line at a time, on the beat of the lyrics; between songs the artist is back. */
  @Test @Config(sdk={21,35}) public void theLineTakesTheArtistsPlace()throws Exception{
@@ -1063,13 +1073,35 @@ public class LyricsTest{
    a.onDestroy();side.lyrics(LyricLines.parse(lrc(3)));side.line(1);assertEquals("",c.line);
   }
  }
- /** The player names another song while the engine is still at the one before, for however long. */
- @Test public void theEngineMayBeBehind()throws Exception{
+ private static androidx.media3.common.MediaMetadata merged(String artist,String title){return new androidx.media3.common.MediaMetadata.Builder().setArtist(artist).setTitle(title).build();}
+ private static Web only(String... names)throws IOException{StringBuilder b=new StringBuilder("[");for(int i=0;i<names.length;i+=3)b.append(i==0?"":",").append(row(i+1,names[i],names[i+1],"",lines(names[i+2])));return new Web("200 OK\r\nContent-Type: application/json",b.append("]").toString().getBytes(StandardCharsets.UTF_8));}
+ /** Names that look alike once the spaces and marks are gone are still two songs. Not one metadata may carry the line of the first with the name of the second. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void namesThatLookAlikeAreTwoSongs()throws Exception{
+  String[][] all={{"Artist","Now Here","Artist","Nowhere"},{"Ana Is","Lagu","Anais","Lagu"},{"Artist","Lagu Kita","Artist","Lagu Kita (Live)"},{"Penyanyi","Lagu Kita (Live)","Penyanyi","Lagu Kita (Akustik)"},{"Artist","Re-Cover","Artist","Recover"},{"Artist","Lagu 1 1","Artist","Lagu 11"},{"A B","Sama","AB","Sama"}};
+  for(String[] x:all)try(Web w=only(x[0],x[1],"satu",x[2],x[3],"dua")){
+   String how=Arrays.toString(x);Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,x[0],x[1]);until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);Sent.all.clear();
+   name(a,x[2],x[3]);assertFalse(how,Sent.all.isEmpty());assertEquals(how,"",c.line);a.lyricMode.ear.cursor+=1_000_000;until(()->c.line.contains("dua"));for(String y:Sent.all)assertFalse(how+" sent "+y,y.contains("≈ satu"));
+   a.onDestroy();
+  }
+ }
+ /** The other way round: one song that the player and the plain stream write differently keeps its lyrics, and its place. In the order of ExoPlayer: merged first, raw after. */
+ @Test @Config(sdk={21,35}) public void oneSongInTwoSpellingsIsOneSong()throws Exception{
+  Object[][] all={{"Ana","Caf\u00e9",icy("Ana - Cafe\u0301")},{"Ana","Cafe\u0301",icy("Ana - Caf\u00e9")},{"UK'S","Lagu",icy("Ukays - Lagu")},{"Ukays","Lagu",icy("U.K.'s - Lagu")},{"Ana","Budi - Lagu Baru",icy("Budi - Lagu Baru")},{null,"Ana - Lagu Biasa",icy("Ana - Lagu Biasa")},{"ANA","LAGU, KITA!",icy("Ana - Lagu Kita")}};
+  for(Object[] x:all)try(Web w=only("Ana","Café","satu","Ukays","Lagu","satu","Budi","Lagu Baru","satu","Ana","Lagu Biasa","satu","Ana","Lagu Kita","satu")){
+   String how=x[0]+" / "+x[1];Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
+   androidx.media3.common.MediaMetadata m=merged((String)x[0],(String)x[1]);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);a.lyricMode.titles.onMetadata((androidx.media3.common.Metadata)x[2]);
+   until(()->c.line.contains("satu"));LyricTitles.Title one=a.lyricMode.titles.now;String line=c.line;
+   for(int i=0;i<5;i++){ // both again, as when a cover comes or the stream repeats itself
+    a.onMediaMetadataChanged(m);assertEquals(how,line,c.line);a.lyricMode.titles.onMediaMetadataChanged(m);a.lyricMode.titles.onMetadata((androidx.media3.common.Metadata)x[2]);assertSame(how,one,a.lyricMode.titles.now);assertEquals(how,line,c.line);shadowOf(700);assertEquals(how,line,c.line);
+   }
+   a.onDestroy();
+  }
+ }
+ /** The plain stream alone says that the song is over, before the player's merged names do. */
+ @Test public void thePlainStreamAloneTakesTheLineAway()throws Exception{
   try(Web w=songs()){
-   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
-   for(String[] x:new String[][]{{"Budi","Lagu Satu"},{"Ana","Lagu Satu (Live)"},{"Ana","Lagu Dua"}}){
-    a.onMediaMetadataChanged(new androidx.media3.common.MediaMetadata.Builder().setArtist(x[0]).setTitle(x[1]).build());for(int i=0;i<300;i++){assertEquals(Arrays.toString(x),"",c.line);shadowOf(10);}
-    name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;for(String next:new String[]{"","Iklan","Budi - Lain"}){
+    singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));a.lyricMode.titles.onMetadata(icy(next));assertEquals(next,"",c.line);for(int i=0;i<200;i++){shadowOf(10);assertFalse(c.line,c.line.contains("satu"));}
    }
    a.onDestroy();
   }

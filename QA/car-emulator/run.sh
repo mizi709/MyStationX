@@ -1,7 +1,7 @@
 #!/bin/bash
 # Android Auto's place is taken by a second app, in a process of its own, with a real MediaBrowser and MediaController.
 # Real: service, media session, lyric engine, connection query and broadcast. Made up: Android Auto, the player's titles
-# and clock, LRCLIB. There is no sound and no cover. Never on a phone with Android Auto: the second app takes its name.
+# and clock, LRCLIB. There is no sound. Never on a phone with Android Auto: the second app takes its name.
 # Needs a running emulator, ANDROID_HOME with platform 35 and build-tools 35.0.0, and git. Works in a copy under build/.
 set -e
 cd "$(dirname "$0")/../..";Q=$PWD/QA/car-emulator;W=$PWD/build/car-emulator;BT=$ANDROID_HOME/build-tools/35.0.0;J=$ANDROID_HOME/platforms/android-35/android.jar;A="$ANDROID_HOME/platform-tools/adb -e"
@@ -21,11 +21,13 @@ $A install -r -g app/app/build/outputs/apk/debug/app-debug.apk;$A install -r $LO
 h(){ $A shell am startservice -n $1/fake.host.Host --es do $2 ${3:+--es v $3} >/dev/null 2>&1;sleep 3;}
 p(){ $A shell am broadcast -n my.sonar.raya.direct.test.dev/my.sonar.raya.Probe --es do $1 >/dev/null;sleep ${2:-3};}
 $A logcat -G 4M||true;$A logcat -c
-p prefs;h $G car 0;h $G connect;sleep 6;p radio;p status;h $G car 2;p status
+p prefs;h $G car 0;h $G connect;sleep 6;p radio;p status
+h $G car 2;p status                # the package name alone is not enough
+p trust;h $G car 2;p status
 h $G again;p status                # twenty more browsers come and go
 p lines 40;p songs 190             # twenty songs, each after 2.5 s with an artist only
 h $O connect;h $O lyrics;p status  # another app presses the button: nothing
 h $G lyrics;p status;h $G lyrics;p status 5
 h $G car 9;p status;h $G car 2;p status 5;h $G car 0;p status;h $G car 2;p status;h $G bye;p status
 $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log.txt
-grep -v 'GOT\|PUT\|SONG' log.txt;python3 "$Q/judge.py" log.txt
+grep -v 'GOT\|PUT\|SONG' log.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK

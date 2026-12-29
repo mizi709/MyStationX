@@ -15,7 +15,7 @@ final class LyricMode {
  /** The only way to an engine, so that there is never more than one. */
  Lyrics take(Audio a,Lyrics.Screen s){if(engine!=null)engine.close();engine=new Lyrics(a,s);engine.open();return engine;}
  void drop(Lyrics l){l.close();if(engine==l)engine=null;}
- void start(Audio a){titles=new LyricTitles(ear::heard);a.p.addListener(titles);}
+ void start(Audio a){titles=new LyricTitles(ear::heard);titles.moved=a.lyricCar::moved;a.p.addListener(titles);}
  private static String t(String en,String bm){return Library.ms?bm:en;}
  static boolean on(Context c){return c.getSharedPreferences("sona",0).getBoolean("lyrics",true);}
 

@@ -1,6 +1,7 @@
 package my.sonar.raya;
 import android.app.AlertDialog;
 import android.content.*;
+import android.content.pm.*;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
@@ -21,7 +22,6 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  Lyrics follow;private Library.Item of;          // the engine and the station it was started for
  private Side side;
  private boolean held;                           // the sound broke off and the engine has not looked yet
- private String[] named;                         // artist and title as the player gives them now; null while it does not give both
  private long shown,free;private int asked;
  private LyricLines lyrics;private int how=-1,at=-1;private String said="";
  private AsyncQueryHandler query;private BroadcastReceiver updates;
@@ -47,10 +47,20 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   ask();
  }
  private void ask(){AsyncQueryHandler q=query;if(q==null)return;q.cancelOperation(asked++);if(!host()){connection(0);return;}q.startQuery(asked,null,new Uri.Builder().scheme("content").authority(HOST).build(),new String[]{STATE},null,null,null);}
- /** Android Auto itself, or a part of the system as in cars that run Android; no other app that took the name. */
+ /** Google's certificate for Android Auto, SHA-256, as in androidx.car.app's list of hosts. */
+ static final String[] KEYS={"fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf"};
+ /** Android Auto by its certificate, or a part of the system as in cars that run Android; no other app that took the name. */
  private boolean host(){
-  android.content.pm.ProviderInfo p=a.getPackageManager().resolveContentProvider(HOST,0);
-  return p!=null&&(p.packageName.equals(AUTO)||p.applicationInfo!=null&&(p.applicationInfo.flags&android.content.pm.ApplicationInfo.FLAG_SYSTEM)!=0);
+  PackageManager m=a.getPackageManager();ProviderInfo p=m.resolveContentProvider(HOST,0);if(p==null)return false;
+  if(p.applicationInfo!=null&&(p.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0)return true;
+  if(!p.packageName.equals(AUTO))return false;
+  try{
+   Signature[] all;
+   if(Build.VERSION.SDK_INT>=28){SigningInfo k=m.getPackageInfo(AUTO,PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;all=k.hasMultipleSigners()?null:k.getSigningCertificateHistory();} // with the keys it had before, which Android has checked
+   else{all=m.getPackageInfo(AUTO,PackageManager.GET_SIGNATURES).signatures;if(all.length!=1)all=null;}
+   if(all!=null)for(Signature x:all){StringBuilder b=new StringBuilder();for(byte y:java.security.MessageDigest.getInstance("SHA-256").digest(x.toByteArray()))b.append(String.format("%02x",y));if(b.toString().equals(KEYS[0]))return true;}
+   return false;
+  }catch(Exception unknown){return false;}
  }
  /** 1: a car that runs Android, 2: Android Auto. Whatever else it says is no car. */
  void connection(int state){if(state!=1&&state!=2)state=0;if(state==connected||Audio.live!=a)return;connected=state;sync();a.changed();}
@@ -87,18 +97,14 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   Lyrics f=follow;follow=null;side=null;of=null;held=false;lyrics=null;how=at=-1;said="";h.removeCallbacks(put);h.removeCallbacks(look);
   if(f!=null)a.lyricMode.drop(f);blank();
  }
- /** Another station, or none: the name before counts no more either. */
- void forget(){named=null;drop();}
- /** What the player names, called before it goes out. Unless it is the same song, the line belongs to the one before. */
- void song(CharSequence artist,CharSequence title){
-  String x=artist==null?"":artist.toString(),y=title==null?"":title.toString();String[] n=Smart.song(x,y);
-  if(n==null?named==null:named!=null&&Smart.key(n[0]).equals(Smart.key(named[0]))&&Smart.key(n[1]).equals(Smart.key(named[1])))return;
-  named=n;if(follow==null)return;blank();h.removeCallbacks(look);h.post(look);
- }
- /** Whether the engine is at the song that the player names. However long either takes, until then nothing of a song is shown. */
+ /** What the player says, before it goes out. The titles are read in one place only, for the engine and for this. */
+ void song(androidx.media3.common.MediaMetadata m){a.lyricMode.titles.onMediaMetadataChanged(m);}
+ /** Another title, or half of one: the line belongs to the song before. */
+ void moved(){if(follow==null)return;if(!same())blank();h.removeCallbacks(look);h.post(look);}
+ /** Whether the engine is at the very title that the station gave last: the same object, not a name that looks like it. */
  private boolean same(){
   LyricTitles.Title s=follow.song;if(s==null||!s.song())return lyrics==null;
-  return named!=null&&Smart.key(s.artist).equals(Smart.key(named[0]))&&Smart.key(s.title).equals(Smart.key(named[1]));
+  return s==a.lyricMode.titles.now&&a.lyricMode.titles.whole;
  }
  /** The sound breaks off: nothing until the engine has looked again. */
  void again(){if(follow==null)return;held=true;blank();h.removeCallbacks(look);h.post(look);}

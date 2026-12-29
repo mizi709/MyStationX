@@ -59,7 +59,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void monitorStart(){h.removeCallbacks(monitor);if(desired&&!recovering)h.post(monitor);}
     boolean requested(){return desired&&item!=null;}
     void end(){
-        lyricCar.forget();
+        lyricCar.drop();
         tools.stop();song.clear();artwork=null;track="";
         version++;desired=recovering=false;health.interrupt();item=null;queue.clear();track=program=error="";
         h.removeCallbacksAndMessages(null);guideTimer.removeCallbacksAndMessages(null);
@@ -192,7 +192,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void select(Item x){
         if(x==null||x.u.isEmpty())return;
-        lyricCar.forget();history.last="";history.previous=null;
+        lyricCar.drop();history.last="";history.previous=null;
         tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
         version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
@@ -235,10 +235,9 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata m){
         if(item==null||item.k!=0)return;
-        song.update(m);
+        lyricCar.song(m);song.update(m);
         history.record(this);
         track=!song.label.isEmpty()?song.label:m.title==null?"":join(m.artist==null?"":m.artist.toString(),m.title.toString());
-        lyricCar.song(m.artist,m.title);
         metadata();changed();
     }
     void skip(int d){if(queue.size()>1)select(queue.get((idx+d+queue.size())%queue.size()));}

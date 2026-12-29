@@ -15,7 +15,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **What:** on the ten stations with lyrics, one line at a time takes the artist's place on the playback screen. "≈" says that its time is estimated and can be off by some lines.
 - **On or off:** off until turned on once in Settings; the choice then stays. The lyrics button on the playback screen switches it as well, from Android 9; before that the app cannot tell who pressed it, so it is Settings only. Lyrics run only while Android Auto says that a car is connected and the radio plays. While connected, the line is also on the phone's lock screen and notification, because the media session is one for all.
 - **For passengers.** The app cannot tell whether the car moves. The driver must not read lyrics, and Google's rules for media apps in cars (ST-1) do not allow text that scrolls by itself. Android Auto decides what it shows.
-- **Songs:** the line is taken away before the name of the next song or station goes out, and comes only while the lyrics are of the song that the station names, artist and title both.
+- **Songs:** the line is taken away before the name of the next song or station goes out, and comes only while the lyrics are of the very title that the station gave last, artist and title both.
 - **Prayer:** the names stand in the middle above their times.
 - **Not tested on a head unit yet.**
 

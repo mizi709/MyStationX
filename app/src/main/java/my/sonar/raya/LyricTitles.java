@@ -55,10 +55,15 @@ final class LyricTitles implements Player.Listener {
  }
  interface Clock {long heard();}
  final Clock clock;Title now;
+ /** False while the station gives half a name only: something changed, but nobody knows to what. */
+ boolean whole;
+ Runnable moved=()->{};                          // told when either changes
+ private String line="";                         // the plain stream's "Artist - Title" as it came
  LyricTitles(Clock c){clock=c;}
- void clear(){now=null;}
+ void clear(){line="";set(null,false);}
+ private void set(Title t,boolean w){if(t==now&&w==whole)return;now=t;whole=w;moved.run();}
  /** The same song, but its place in the sound must be found again. */
- void restart(){if(now!=null)now=new Title(now.artist,now.title,Long.MIN_VALUE,false,now.seen);}
+ void restart(){if(now!=null)set(new Title(now.artist,now.title,Long.MIN_VALUE,false,now.seen),whole);}
  @Override public void onMediaItemTransition(MediaItem item,int why){clear();}
  @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_IDLE)clear();}
  @Override public void onMetadata(Metadata m){
@@ -66,7 +71,7 @@ final class LyricTitles implements Player.Listener {
   for(int i=0;i<m.length();i++){
    Metadata.Entry e=m.get(i);
    if(e instanceof IcyInfo){
-    String s=((IcyInfo)e).title;if(s==null)continue;
+    String s=((IcyInfo)e).title;if(s==null)continue;line=s;
     String[] pair=control(s)?null:Smart.song("",s);
     // ICY is a complete update, including talk/ad metadata that must clear the old track.
     artist=pair==null?"":pair[0];title=pair==null?"":pair[1];
@@ -83,15 +88,20 @@ final class LyricTitles implements Player.Listener {
  }
  @Override public void onMediaMetadataChanged(MediaMetadata m){
   String artist=m.artist==null?"":m.artist.toString(),title=m.title==null?"":m.title.toString();
+  if(title.equals(line)&&!title.isEmpty())artist="";   // the player kept the artist of some song before; the plain stream names both in one
   String[] pair=control(artist)||control(title)?null:Smart.song(artist,title);
   if(pair!=null)put(pair[0],pair[1]);
   else if(!title.isEmpty()&&title.toLowerCase(Locale.ROOT).startsWith("adbreak"))put("","");
   else if(artist.isEmpty()&&!title.isEmpty()&&!title.equals(now==null?"":now.title))put("","");
+  else set(now,false);
  }
  private static boolean control(String s){for(int i=0;i<s.length();i++)if(Character.isISOControl(s.charAt(i)))return true;return false;}
  void put(String artist,String title){
-  if(now!=null&&now.artist.equals(artist)&&now.title.equals(title))return;
-  now=new Title(artist,title,clock.heard(),now!=null);
+  set(now!=null&&one(now.artist,artist,true)&&one(now.title,title,false)?now:new Title(artist,title,clock.heard(),now!=null),true);
+ }
+ /** The same name in another spelling, as the catalogue judges it: accents, capitals and marks, never where a word ends. */
+ private static boolean one(String a,String b,boolean artist){
+  return a.equals(b)||!a.isEmpty()&&!b.isEmpty()&&(artist?LyricMatch.artistKey(a).equals(LyricMatch.artistKey(b)):same(a,b));
  }
  /** What is on, once it can be placed in the audio. */
  Title current(){
