@@ -927,9 +927,9 @@ public class LyricsTest{
  private static void name(Audio a,String artist,String title){ // as the player tells both of its listeners, the radio first
   androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist(artist).setTitle(title).build();a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);
  }
- /** The next station, up to where the player gets its sound. */
+ /** The next station, the way the listener's choice goes. */
  private static void station(Audio a,String name,String url)throws Exception{
-  a.lyricCar.drop();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url));a.stream=url;a.track="";a.metadata();a.lyricMode.titles.onMediaItemTransition(null,0);a.changed();
+  a.select(new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url)));assertEquals(url,a.stream);
  }
  private static String lines(String word){StringBuilder b=new StringBuilder();for(int i=0;i<48;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s %d\n",i*4/60,i*4%60,word,i));return b.toString();}
  private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}assertTrue(done.call());}
@@ -1012,6 +1012,12 @@ public class LyricsTest{
  @Test public void anOldEngineSpeaksToNobody()throws Exception{
   Audio a=inCar(ERA);LyricCar c=a.lyricCar;Lyrics old=c.follow;Lyrics.Screen side=old.screen;station(a,"HITZ",HITZ);shadowOf(1);assertNotSame(old,c.follow);
   side.lyrics(LyricLines.parse(lrc(3)));side.place(LyricSheet.EXACT);side.line(0);side.state("lama");shadowOf(3000);assertEquals("",c.line);a.onDestroy();side.lyrics(LyricLines.parse(lrc(3)));side.line(1);assertEquals("",c.line);
+ }
+ /** A pause in the singing takes the line away at once; only a new line waits its turn. And a second engine ends the first. */
+ @Test public void onlyANewLineWaits()throws Exception{
+  Audio a=inCar(ERA);LyricCar c=a.lyricCar;Lyrics.Screen s=c.follow.screen;s.lyrics(LyricLines.parse(lrc(3)));s.place(LyricSheet.EXACT);shadowOf(LyricCar.REST);s.line(0);shadowOf(LyricCar.REST);String one=c.line;assertFalse(one.isEmpty());
+  s.line(1);shadowOf(1);s.line(-1);assertEquals("",c.line);assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));shadowOf(LyricCar.REST);assertEquals("nothing put off comes after",""  ,c.line);
+  Lyrics first=c.follow;LyricEar.Out ear=a.lyricMode.ear.out;Lyrics second=a.lyricMode.take(a,blind());assertNotSame(ear,a.lyricMode.ear.out);assertNotNull(a.lyricMode.ear.out);first.look();assertNotSame("the first is closed",ear,a.lyricMode.ear.out);a.lyricMode.drop(second);assertNull(a.lyricMode.ear.out);a.onDestroy();
  }
  /** Stopped and started again within a tenth of a second. */
  @Test @Config(sdk={21,35}) public void stoppedAndStartedAgain()throws Exception{
