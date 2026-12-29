@@ -26,7 +26,7 @@ final class Lyrics {
  private final LyricMemory memory;private Note note;
  private boolean busy;private long next,fittedAt;
  private int breaks;
- private LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
+ LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
