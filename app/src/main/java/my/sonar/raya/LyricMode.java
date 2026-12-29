@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.audio.AudioSink;
 final class LyricMode {
  final LyricEar ear=new LyricEar();
  LyricTitles titles;
+ Page page;                                      // the Ambient screen that is open, if any
  static AudioSink sink(Context c,AudioSink s){return c instanceof Audio?new LyricTap(s,((Audio)c).lyricMode.ear):s;}
  void start(Audio a){titles=new LyricTitles(ear::heard);a.p.addListener(titles);}
  private static String t(String en,String bm){return Library.ms?bm:en;}
@@ -26,10 +27,12 @@ final class LyricMode {
   }
   void start(){
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
+   s.lyricMode.page=this;if(s.lyricCar.state==LyricCar.ON)return; // the car has them; they come back here when it is done
    notice(a.a);
    lyrics.back=a.toggle;follow=new Lyrics(s,this);follow.open();
   }
-  void stop(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
+  void stop(){Audio s=Audio.live;if(s!=null&&s.lyricMode.page==this)s.lyricMode.page=null;rest();}
+  void rest(){Lyrics f=follow;follow=null;if(f!=null)f.close();}
   public void lyrics(LyricLines l){
    boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
    lyrics.lines(l);how=-1;if(change)room(l!=null);label();
@@ -71,8 +74,8 @@ final class LyricMode {
  static void ask(Options o){
   boolean on=on(o.a);
   new AlertDialog.Builder(o.a).setTitle(t("Lyrics in Ambient","Lirik dalam Ambien"))
-   .setMessage(t("On 10 stations: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 and Suria FM. While Ambient is open the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear four lines at a time and their timing is approximate; tap a line to correct it. Many songs have none. To be more exact the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics, and turning this off deletes them.",
-    "Pada 10 stesen: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 dan Suria FM. Semasa Ambien dibuka, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik dipaparkan empat baris pada satu masa dan masanya anggaran; tekan baris yang betul untuk membetulkannya. Banyak lagu tiada lirik. Supaya lebih tepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik, dan dipadam apabila fungsi ini dimatikan."))
+   .setMessage(t("On 10 stations: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 and Suria FM. While Ambient is open, or lyrics are turned on in Android Auto while parked, the app contacts two services over the internet: lrclib.net gets the artist and title of the song, and for Suria FM np.tritondigital.com gets the station's name. Both can see your IP address and the time. No sound leaves the device and the microphone is not used.\n\nLRCLIB lets apps use its service but gives no rights to the lyrics, so please do not share or publish them. Lyrics appear four lines at a time and their timing is approximate; tap a line to correct it. Many songs have none. To be more exact the next time, the app notes about 20 kB of measurements of each such song on this device. They hold no sound and no lyrics, and turning this off deletes them.",
+    "Pada 10 stesen: ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM, Kool 101 dan Suria FM. Semasa Ambien dibuka, atau lirik dihidupkan di Android Auto ketika parkir, app menghubungi dua perkhidmatan melalui internet: lrclib.net menerima artis dan tajuk lagu, dan bagi Suria FM np.tritondigital.com menerima nama stesen. Kedua-duanya boleh melihat alamat IP dan masa anda. Tiada bunyi dihantar keluar dan mikrofon tidak digunakan.\n\nLRCLIB membenarkan app menggunakan perkhidmatannya tetapi tidak memberi hak ke atas lirik, jadi jangan kongsi atau terbitkan lirik itu. Lirik dipaparkan empat baris pada satu masa dan masanya anggaran; tekan baris yang betul untuk membetulkannya. Banyak lagu tiada lirik. Supaya lebih tepat pada masa akan datang, app menyimpan kira-kira 20 kB ukuran bagi setiap lagu itu dalam peranti ini. Ia tidak mengandungi bunyi atau lirik, dan dipadam apabila fungsi ini dimatikan."))
    .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Aktifkan"),(d,n)->{if(on(o.a)==on)toggle(o);}).setNegativeButton(on?t("Keep on","Kekal aktif"):t("Cancel","Batal"),null).show();
  }
 }

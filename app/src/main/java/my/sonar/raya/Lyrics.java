@@ -3,7 +3,7 @@ import android.os.*;
 import java.util.*;
 import java.util.concurrent.*;
 /**
- * Lyrics with the radio, for Ambient mode only. They are up as soon as they are found, four lines at a time. The title says
+ * Lyrics with the radio, for Ambient mode and, while parked, Android Auto. They are up as soon as they are found, four lines at a time. The title says
  * which song and roughly when it began, or the listener points at the line that is sung; how well the lyric lines fit the
  * singing may later say exactly when. Not knowing the time, it shows all lines and lets the listener scroll.
  * It listens to the audio on its way to the speaker, never the microphone, and leaves the player alone.

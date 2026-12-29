@@ -10,6 +10,14 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
+## Next • Lyrics on Android Auto while parked
+
+- **What:** on the ten stations with lyrics, one line at a time takes the artist's place on the playback screen. "≈" says that its time is estimated and can be off by some lines.
+- **Parked only:** the app cannot tell whether the car stands still. When the radio starts in the car it asks; pressing the lyrics button says that the car is parked. That holds for 20 minutes and ends when the radio is paused or stopped.
+- **Do not use it while driving.** Google's rules for media apps in cars (ST-1) do not allow text that scrolls by itself.
+- **Prayer:** the names stand in the middle above their times.
+- **Not tested on a head unit yet.**
+
 ## 0.9.2 • Lyrics stay for every song
 
 - **Fixed:** after ten minutes or more, lyrics of the next songs could stay away until Ambient was opened again. The stations' playlists say 10 seconds for pieces of 9.985, so the app came to take the song before for the next one.

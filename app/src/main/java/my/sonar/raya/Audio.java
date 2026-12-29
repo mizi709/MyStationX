@@ -23,6 +23,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     static Runnable observer;
     final Spectrum meter=new Spectrum();
     final LyricMode lyricMode=new LyricMode();
+    final LyricCar lyricCar=new LyricCar(this);
     PlayerTools tools;
     final SongInfo song=new SongInfo(this);
     final SongLog history=new SongLog();
@@ -75,6 +76,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_STOPPED,0,0).build());
     }
     public BrowserRoot onGetRoot(String pkg,int uid,Bundle extras){
+        if("com.google.android.projection.gearhead".equals(pkg)){lyricCar.car=true;changed();}
         if(uid==getApplicationInfo().uid||uid==1000||"com.google.android.projection.gearhead".equals(pkg)||"com.google.android.googlequicksearchbox".equals(pkg)||"com.google.android.carassistant".equals(pkg)||"com.google.android.apps.automotive.templates.host".equals(pkg))return new BrowserRoot("home",grid());
         return null;
     }
@@ -210,14 +212,17 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     });});}
     android.graphics.Bitmap artwork;
     void metadata(){
-        if(item==null||session==null)return;
+        if(item!=null&&session!=null)session.setMetadata(described());
+    }
+    MediaMetadata described(){
         MediaMetadata.Builder b=new MediaMetadata.Builder();
         String art=CoverProvider.display(this,song.cover);
         String artUri=art==null?logo(item).toString():art;
         b.putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI,artUri);
         b.putString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI,artUri);
         b.putString(MediaMetadata.METADATA_KEY_ART_URI,artUri);
-        session.setMetadata(b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,song.cover==null?artwork:song.cover).putString(MediaMetadata.METADATA_KEY_MEDIA_ID,item.id()).putString(MediaMetadata.METADATA_KEY_TITLE,item.t).putString(MediaMetadata.METADATA_KEY_ARTIST,!track.isEmpty()?track:!program.isEmpty()?program:item.meta()).build());
+        if(!lyricCar.line.isEmpty()&&!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ALBUM,track); // the song gives up its place to the line
+        return b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,song.cover==null?artwork:song.cover).putString(MediaMetadata.METADATA_KEY_MEDIA_ID,item.id()).putString(MediaMetadata.METADATA_KEY_TITLE,item.t).putString(MediaMetadata.METADATA_KEY_ARTIST,!lyricCar.line.isEmpty()?lyricCar.line:!track.isEmpty()?track:!program.isEmpty()?program:item.meta()).build();
     }
     public void onMediaMetadataChanged(androidx.media3.common.MediaMetadata m){
         if(item==null||item.k!=0)return;
@@ -254,6 +259,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                 for(Item x:items)if((folder+"/"+x.id()).equals(id)){drive(items,x);return;}
             }
             public void onCustomAction(String action,Bundle args){if("my.sonar.FAV".equals(action))toggleCarFavourite();
+                if("my.sonar.LYRICS".equals(action))lyricCar.press();
                 if("my.sonar.SLEEP".equals(action)&&item!=null)tools.sleep(tools.until>0?0:30);}
             public void onSkipToNext(){skip(1);}
             public void onSkipToPrevious(){skip(-1);}
@@ -335,6 +341,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         for(Item f:stations("fav"))if(f.id().equals(item.id())){saved=true;break;}
         if(item.k==0)controls.addCustomAction("my.sonar.FAV",saved?(ms?"Buang kegemaran":"Unfavourite"):(ms?"Simpan kegemaran":"Favourite"),saved?R.drawable.car_fav:R.drawable.car_star);
         if(item.k==0)controls.addCustomAction("my.sonar.SLEEP",tools.until==0?(ms?"Tidur 30 min":"Sleep 30 min"):(ms?"Batal pemasa":"Cancel timer"),R.drawable.car_recent);
+        if(lyricCar.offered())controls.addCustomAction("my.sonar.LYRICS",lyricCar.label(),lyricCar.state==LyricCar.ON?R.drawable.car_lyrics_on:R.drawable.car_lyrics);
         session.setPlaybackState(controls.setActions(ACTIONS|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_STOP|PlaybackState.ACTION_PLAY_PAUSE|(queue.size()>1?PlaybackState.ACTION_SKIP_TO_NEXT|PlaybackState.ACTION_SKIP_TO_PREVIOUS:0))
            .setState(p.isPlaying()?PlaybackState.STATE_PLAYING:desired?PlaybackState.STATE_BUFFERING:PlaybackState.STATE_PAUSED,PlaybackState.PLAYBACK_POSITION_UNKNOWN,p.isPlaying()?1:0).build());
         ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(9,note());if(observer!=null)observer.run();PrayerWidget.radio(this,this);
@@ -380,7 +387,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
-        if(b)history.record(this);
+        if(b){history.record(this);lyricCar.playing();}
         Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);
@@ -413,5 +420,5 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         super.onTrimMemory(level);
         if(level>=10)pics.trimToSize(800000);
     }
-    public void onDestroy(){if(tools!=null)tools.close();song.clear();live=null;PrayerWidget.radio(this,null);Updates.activityChanged(this);guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
+    public void onDestroy(){lyricCar.close();if(tools!=null)tools.close();song.clear();live=null;PrayerWidget.radio(this,null);Updates.activityChanged(this);guideTimer.removeCallbacksAndMessages(null);h.removeCallbacksAndMessages(null);p.removeListener(this);session.release();tone.close();p.release();stopForeground(true);if(observer!=null)observer.run();super.onDestroy();}
 }
