@@ -1026,7 +1026,7 @@ public class LyricsTest{
   java.lang.reflect.Field f=LyricCar.class.getDeclaredField("side");f.setAccessible(true);Lyrics.Screen side=(Lyrics.Screen)f.get(c);c.follow.song=a.lyricMode.titles.now;
   side.lyrics(LyricLines.parse(lrc(3)));assertEquals("no line named yet","",c.line);side.place(LyricSheet.EXACT);assertEquals("",c.line);
   side.line(-1);assertEquals(LyricCar.PAUSE,c.line);assertEquals("Ana  •  Lagu Satu",a.shown().getString("android.media.metadata.TITLE"));
-  side.line(0);assertNotEquals("the first line does not wait",LyricCar.PAUSE,c.line);assertFalse(c.line.isEmpty());
+  side.line(0);shadowOf(1);assertNotEquals("the first line does not wait",LyricCar.PAUSE,c.line);assertFalse(c.line.isEmpty());
   side.place(LyricSheet.FREE);assertEquals("",c.line);assertEquals("Ana  •  Lagu Satu",artist(a));side.place(LyricSheet.ABOUT);assertEquals("an old place is forgotten","",c.line);a.onDestroy();
  }
  /** Every metadata that goes out, also those that are replaced a moment later. */
@@ -1173,7 +1173,8 @@ public class LyricsTest{
  /** A pause in the singing takes the line away at once; only a new line waits its turn. And a second engine ends the first. */
  @Test public void onlyANewLineWaits()throws Exception{
   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Tunggu");shadowOf(600);Lyrics.Screen s=c.follow.screen;s.lyrics(LyricLines.parse(lrc(3)));s.place(LyricSheet.EXACT);shadowOf(LyricCar.REST);s.line(0);shadowOf(LyricCar.REST);String one=c.line;assertFalse(one.isEmpty());
-  s.line(1);shadowOf(1);s.line(-1);assertEquals("",c.line);assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));shadowOf(LyricCar.REST);assertEquals("nothing put off comes after",""  ,c.line);
+  s.line(1);shadowOf(LyricCar.REST);String two=c.line;assertNotEquals(one,two);s.line(2);shadowOf(1);assertEquals("not yet its turn",two,c.line);s.line(-1);assertEquals("at once",LyricCar.PAUSE,c.line);assertEquals("Ana  •  Lagu Tunggu",a.shown().getString("android.media.metadata.TITLE"));
+  s.line(3);assertEquals("and a line after it still waits",LyricCar.PAUSE,c.line);s.line(-1);shadowOf(LyricCar.REST);assertEquals("nothing put off comes after",LyricCar.PAUSE,c.line);
   Lyrics first=c.follow;LyricEar.Out ear=a.lyricMode.ear.out;Lyrics second=a.lyricMode.take(a,blind());assertNotSame(ear,a.lyricMode.ear.out);assertNotNull(a.lyricMode.ear.out);first.look();assertNotSame("the first is closed",ear,a.lyricMode.ear.out);a.lyricMode.drop(second);assertNull(a.lyricMode.ear.out);a.onDestroy();
  }
  /** Stopped and started again within a tenth of a second. */

@@ -128,12 +128,12 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   return s.isEmpty()?PAUSE:how==LyricSheet.EXACT?s:"≈ "+s;
  }
  private void blank(){h.removeCallbacks(put);if(line.isEmpty())return;line="";a.line();}
- /** Taking a line away is never put off. A new one waits until the one before could be read, and the same is not sent twice. */
+ /** Taking a line away is never put off, nor is the note in its place. A new one waits until the one before could be read, and the same is not sent twice. */
  private void put(){
   h.removeCallbacks(put);String s=now();if(s.isEmpty()){blank();return;}
   if(s.equals(line))return;long time=SystemClock.elapsedRealtime();
-  long wait=shown+REST-time;if(shown!=0&&wait>0&&!line.equals(PAUSE)){h.postDelayed(put,wait);return;}
-  line=s;shown=time;a.line();
+  if(!s.equals(PAUSE)){long wait=shown+REST-time;if(shown!=0&&wait>0){h.postDelayed(put,wait);return;}shown=time;}
+  line=s;a.line();
  }
 
  /** The row in Settings, on phones and tablets. */
