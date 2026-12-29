@@ -1,7 +1,7 @@
 """Follows the log in time. Every metadata has a number. What the app sent is held against the song that was on at that very
 moment, and what the other process received against the numbers.
 
-Fails when a metadata carries a line of another song, or any line while only half a name is known; when a change sends nothing;
+Fails when a metadata carries a line of another song or without the name of its own above it, or any line while only half a name is known; when a change sends nothing;
 when one of the songs has no line of its own among those sent, or none among those received; when something is received that
 was not sent like that, or an older one after a newer; when one is missing with nothing newer in its place, or the last one
 never comes; when a line comes without the cover; or when a step of run.sh ends in another state than it should.
@@ -12,7 +12,11 @@ def states(sdk):
   off,on=(0,False),(2,True)
   return [off,off,on,on,on,(2,False) if sdk>=28 else on,on,off,on,off,on,on]
 def line(text):
-  k=re.fullmatch(r'(?:≈ )?(\w+)-\d+',text.split('|')[1]);return k and k[1]
+  title,artist=text.split('|')[:2]
+  if artist=='♪':return title.split('•  ')[-1]
+  k=re.fullmatch(r'(?:≈ )?(\w+)-\d+',artist);return k and k[1]
+def named(text,song): # the song above its line, the station beside them
+  x=text.split('|');return x[0].endswith('•  '+song) and x[2]=='ERA'
 def judge(log,sdk=35):
   bad=[];sent={};got=[];put={};come={};seen=[];song=None;quiet=False;car=None;gone=0;newest=''
   for l in log:
@@ -34,8 +38,8 @@ def judge(log,sdk=35):
       if not gone:sent[int(n)]=(text,t)
       k=line(text)
       if not k:continue
-      if k!=song or not text.split('|')[2].endswith('•  '+song):bad.append('at %d, %s: sent %s'%(t,song,text))
-      else:put[song]=put.get(song,0)+1
+      if k!=song or not named(text,song):bad.append('at %d, %s: sent %s'%(t,song,text))
+      elif '♪' not in text:put[song]=put.get(song,0)+1
       if not text.endswith('art=true'):bad.append(text+': no cover')
     elif say.startswith('connected='):
       k=re.match(r'connected=(\d+) engine=(\w+)',say);seen.append((int(k[1]),k[2]=='true'))
@@ -49,7 +53,7 @@ def judge(log,sdk=35):
     if n==high:again+=1
     else:way.append(t-sent[n][1])
     high=n;k=line(text)
-    if k and text.split('|')[2].endswith('•  '+k):come[k]=come.get(k,0)+1
+    if k and '♪' not in text and named(text,k):come[k]=come.get(k,0)+1
   for n,why in ('sent',put),('received',come):
     for s in SONGS:
       if not why.get(s):bad.append('%s: no line of its own %s'%(s,n))

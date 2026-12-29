@@ -216,12 +216,12 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         ordinary=described();line();
     }
     private MediaMetadata ordinary; // the radio's own, with the cover that is already there
-    /** Sends what is on, with a line of the lyrics in the artist's place while the car has one. */
+    /** Sends what is on. While the car has a line of the lyrics, the song stands above it: Android Auto shows a title and an artist and nothing else. */
     void line(){if(item!=null&&session!=null&&ordinary!=null)session.setMetadata(shown());}
     MediaMetadata shown(){
         if(lyricCar.line.isEmpty())return ordinary;
         MediaMetadata.Builder b=new MediaMetadata.Builder(ordinary).putString(MediaMetadata.METADATA_KEY_ARTIST,lyricCar.line);
-        if(!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_ALBUM,track);
+        if(!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_TITLE,track).putString(MediaMetadata.METADATA_KEY_ALBUM,item.t);
         return b.build();
     }
     MediaMetadata described(){

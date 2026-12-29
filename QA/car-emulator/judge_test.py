@@ -6,7 +6,7 @@ from judge import judge,states
 def log(change=None):
   out=[];n=[0]
   def add(who,say):out.append([who,say])
-  def put(a,b='null'):n[0]+=1;x='ERA|%s|%s|art=true|#%d'%(a,b,n[0]);add('PROBE','PUT '+x);add('HOST','GOT '+x)
+  def put(a,b='null'):n[0]+=1;x=('ERA|%s|null'%a if b=='null' else '%s|%s|ERA'%(b,a))+'|art=true|#%d'%n[0];add('PROBE','PUT '+x);add('HOST','GOT '+x)
   def state(s):add('PROBE','connected=%d engine=%s choice=true line='%(s[0],str(s[1]).lower()))
   def line(s,i):put('≈ %s-%d'%(s,i),'Ana  •  '+s)
   add('HOST','do car');q=states(35);add('PROBE','SONG Mula');put('Ana  •  Mula');[state(s) for s in q[:4]]
@@ -26,14 +26,17 @@ def number(o): # numbers anew, the same for what is sent and what is received of
       x,old=e[1].rsplit('#',1)
       if e[1][0]=='P':k+=1;was[old]=k
       e[1]=x+'#%d'%was[old]
-def both(o,i,a,b):x='ERA|%s|%s|art=true|#new'%(a,b);o[i:i]=[['PROBE','PUT '+x],['HOST','GOT '+x]];number(o)
+def both(o,i,a,b):x='%s|%s|ERA|art=true|#new'%(b,a);o[i:i]=[['PROBE','PUT '+x],['HOST','GOT '+x]];number(o)
 def without(o,f):o[:]=[e for e in o if not f(e[1])];number(o)
 def only_first(o):without(o,lambda s:'|≈ N' in s)
 def after(o):both(o,find(o,'SONG N20')+3,'≈ S1-0','Ana  •  S1')
-def in_half(o):both(o,find(o,'SONG N4'),'≈ N3-1','null')
+def in_half(o):both(o,find(o,'SONG N4'),'≈ N3-1','ERA')
 def same_name(o):both(o,find(o,'SONG N5')+1,'≈ N4-1','Ana  •  N5')
 def before_name(o):both(o,find(o,'SONG N5')+1,'≈ N4-1','Ana  •  N4')
 def icy_cache(o):both(o,find(o,'SONG other')+1,'≈ M1-0','Budi  •  Ana - M1')
+def no_name(o): # what the owner saw: the station stands above the line, the song nowhere
+  for e in o:e[1]=e[1].replace('Ana  •  N7|≈ N7-1|ERA','ERA|≈ N7-1|Ana  •  N7')
+def pause_after(o):both(o,find(o,'SONG N5')+1,'♪','Ana  •  N4')
 def lost(o):del o[got(o,'N7-1')]
 def twice(o):i=got(o,'N7-1');o.insert(i+1,o[i][:])
 def invented(o):i=got(o,'N7-1');o[i][1]=o[i][1].replace('N7-1','N7-5')
@@ -60,6 +63,6 @@ def off(o):i=state(o,5);del o[i-2:i];number(o)
 def main():
   bad,text=judge(log());assert not bad,bad;print('PASS a good log:',text)
   for f in newer,newer_once:bad,text=judge(log(f));assert not [b for b in bad if 'N7: no line of its own received' not in b],(f.__name__,bad);print('PASS right on',f.__name__+': never back')
-  for f,why in [(only_first,'N1: no line of its own sent'),(after,'N20: sent'),(in_half,'half: sent'),(same_name,'N5: sent'),(before_name,'N5: sent'),(icy_cache,'other: sent'),(lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off')]:
+  for f,why in [(only_first,'N1: no line of its own sent'),(after,'N20: sent'),(in_half,'half: sent'),(same_name,'N5: sent'),(before_name,'N5: sent'),(icy_cache,'other: sent'),(no_name,'N7: sent ERA|≈ N7-1'),(pause_after,'N5: sent'),(lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off')]:
     bad,_=judge(log(f));hit=[b for b in bad if why in b];assert hit,(f.__name__,bad);print('PASS fails on',f.__name__+':',hit[0][:110])
 main()
