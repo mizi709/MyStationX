@@ -23,7 +23,9 @@ $A install -r -g app/app/build/outputs/apk/debug/app-debug.apk;$A install -r $LO
 h(){ $A shell am startservice -n $1/fake.host.Host --es do $2 ${3:+--es v $3} >/dev/null 2>&1;sleep 3;}
 p(){ $A shell am broadcast -n my.sonar.raya.direct.test.dev/my.sonar.raya.Probe --es do $1 >/dev/null;sleep ${2:-3};}
 $A logcat -G 4M||true;$A logcat -c
-p prefs;h $G car 0;h $G connect;sleep 6;p radio;p status
+p prefs;h $G car 0;h $G connect
+for i in $(seq 60);do $A logcat -d -s HOST:I|grep -q ": connected @"&&break;sleep 1;done;$A logcat -d -s HOST:I|grep -q ": connected @" # or stop here
+sleep 3;p radio;p status
 h $G car 2;p status                # the package name alone is not enough
 p trust;h $G car 2;p status
 h $G again;p status                # twenty more browsers come and go

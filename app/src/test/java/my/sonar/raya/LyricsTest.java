@@ -1124,6 +1124,12 @@ public class LyricsTest{
    a.onDestroy();
   }
  }
+ /** What one pair of names turned out to be says nothing of another pair. */
+ @Test public void eachPairOfNamesIsJudgedAnew(){
+  LyricTitles t=new LyricTitles(()->1000);t.onMediaMetadataChanged(merged("Ana","Budi - Lagu"));assertFalse(t.whole);t.onMetadata(icy("Budi - Lagu"));assertTrue(t.whole);assertEquals("Budi",t.now.artist);assertEquals("Lagu",t.now.title);
+  for(String[] x:new String[][]{{"Cici","Budi - Lagu"},{"Cici","Dedi - Lain"},{"Ana","Budi - Lagu"}}){t.onMediaMetadataChanged(merged(x[0],x[1]));assertFalse("known only at the end of the round",t.whole);t.settle();assertTrue(t.whole);assertEquals(x[0],t.now.artist);assertEquals(x[1],t.now.title);t.settle();assertEquals(x[0],t.now.artist);}
+  t.onMediaMetadataChanged(merged("Ana","Budi - Lagu"));t.clear();assertNull(t.now);t.settle();assertNull("nothing is left of it",t.now);
+ }
  /** Ambient reads the same titles: the lyrics of the song before go, and those of the next come without opening it again. */
  @Test @Config(sdk={21,35}) public void ambientFollowsTheSameTitles()throws Exception{
   try(Web w=only("Ana","Song","satu","Budi","Ana - Song","dua","Budi","New Song","tiga")){
