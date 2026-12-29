@@ -1056,8 +1056,23 @@ public class LyricsTest{
  }
  /** What an engine that was let go still says is not heard. */
  @Test public void anOldEngineSpeaksToNobody()throws Exception{
-  Audio a=inCar(ERA);LyricCar c=a.lyricCar;Lyrics old=c.follow;Lyrics.Screen side=old.screen;station(a,"HITZ",HITZ);shadowOf(1);assertNotSame(old,c.follow);
-  side.lyrics(LyricLines.parse(lrc(3)));side.place(LyricSheet.EXACT);side.line(0);side.state("lama");shadowOf(3000);assertEquals("",c.line);a.onDestroy();side.lyrics(LyricLines.parse(lrc(3)));side.line(1);assertEquals("",c.line);
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;Lyrics old=c.follow;Lyrics.Screen side=old.screen;station(a,"HITZ",HITZ);shadowOf(1);assertNotSame(old,c.follow);
+   singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu")); // the new one shows a line, so only who speaks makes the difference
+   for(int i=0;i<3;i++){shadowOf(LyricCar.REST);side.lyrics(LyricLines.parse(lrc(3)));side.place(LyricSheet.EXACT);side.line(i);side.state("lama");assertTrue(c.line,c.line.startsWith("≈ satu"));shadowOf(LyricCar.REST);assertTrue(c.line,c.line.startsWith("≈ satu"));}
+   a.onDestroy();side.lyrics(LyricLines.parse(lrc(3)));side.line(1);assertEquals("",c.line);
+  }
+ }
+ /** The player names another song while the engine is still at the one before, for however long. */
+ @Test public void theEngineMayBeBehind()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
+   for(String[] x:new String[][]{{"Budi","Lagu Satu"},{"Ana","Lagu Satu (Live)"},{"Ana","Lagu Dua"}}){
+    a.onMediaMetadataChanged(new androidx.media3.common.MediaMetadata.Builder().setArtist(x[0]).setTitle(x[1]).build());for(int i=0;i<300;i++){assertEquals(Arrays.toString(x),"",c.line);shadowOf(10);}
+    name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);
+   }
+   a.onDestroy();
+  }
  }
  /** A pause in the singing takes the line away at once; only a new line waits its turn. And a second engine ends the first. */
  @Test public void onlyANewLineWaits()throws Exception{
