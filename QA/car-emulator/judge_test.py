@@ -25,11 +25,14 @@ def before_name(o):both(o,find(o,'SONG N5')+1,'≈ N4-1','Ana  •  N4')
 def lost(o):del o[find(o,'GOT ERA|≈ N7-1|Ana  •  N7|art=true')]
 def twice(o):i=find(o,'GOT ERA|≈ N7-1|Ana  •  N7|art=true');o.insert(i+1,o[i])
 def order(o):i=find(o,'GOT ERA|≈ N7-0|Ana  •  N7|art=true');j=find(o,'GOT ERA|≈ N7-1|Ana  •  N7|art=true');o[i],o[j]=o[j],o[i]
+def older(o):i=find(o,'GOT ERA|≈ N7-1|Ana  •  N7|art=true');o[i][1]='GOT ERA|≈ N7-0|Ana  •  N7|art=true'
+def newer(o):i=find(o,'GOT ERA|≈ N7-0|Ana  •  N7|art=true');x=o.pop(i);x[1]='GOT ERA|≈ N7-1|Ana  •  N7|art=true';o.insert(i+1,x)
 def one_missing(o):o[:]=[e for e in o if 'N9-' not in e[1]]
 def nothing_sent(o):i=find(o,'SONG N6');o[i+1:i+7]=[]
 def no_cover(o):o[:]=[[w,s.replace('art=true','art=false') if 'N8-1' in s else s] for w,s in o]
 def car(o):i=[k for k,e in enumerate(o) if e[1].startswith('connected=')][1];o[i][1]=o[i][1].replace('=0 engine=false','=2 engine=true')
 def off(o):i=[k for k,e in enumerate(o) if e[1].startswith('connected=')][5];del o[i-2:i]
 bad,text=judge(log());assert not bad,bad;print('PASS a good log:',text)
-for f,why in [(only_first,'never showed'),(after,'N20: ≈ S1-0'),(in_half,'half: ≈ N3-1'),(same_name,'N5: ≈ N4-1'),(before_name,'N5: ≈ N4-1'),(lost,'sent'),(twice,'sent'),(order,'sent'),(one_missing,'N9 never'),(nothing_sent,'sent nothing'),(no_cover,'without the cover'),(car,'states'),(off,'engine off')]:
+bad,text=judge(log(newer));assert not bad and 'instead 1' in text,(bad,text);print('PASS the newer of two at once is right')
+for f,why in [(only_first,'never showed'),(after,'N20: ≈ S1-0'),(in_half,'half: ≈ N3-1'),(same_name,'N5: ≈ N4-1'),(before_name,'N5: ≈ N4-1'),(lost,'sent'),(twice,'sent'),(order,'sent'),(older,'received ERA|≈ N7-0'),(one_missing,'N9 never'),(nothing_sent,'sent nothing'),(no_cover,'without the cover'),(car,'states'),(off,'engine off')]:
   bad,_=judge(log(f));assert any(why in b for b in bad),(f.__name__,bad);print('PASS fails on',f.__name__+':',next(b for b in bad if why in b)[:110])

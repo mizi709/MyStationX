@@ -3,7 +3,7 @@ that the other process received, against what was sent.
 
 Fails when after a change one metadata carries a line of another song, or any line while only half a name is known; when a
 change sends nothing; when one of the songs never shows a line of its own; when what was received is not what was sent, one
-by one and in order; when a line comes without the cover; or when a step of run.sh ends in another state than it should."""
+by one and in order, or newer; when a line comes without the cover; or when a step of run.sh ends in another state than it should."""
 import re,sys
 def states(sdk):
   off,on=(0,False),(2,True)
@@ -40,10 +40,16 @@ def judge(log,sdk=35):
   for n in ['S1']+['N%d'%i for i in range(1,21)]:
     if not good.get(n):bad.append(n+' never showed a line of its own')
   if gone and len(sent)==len(got)+1 and gone-sent[-1][1]<200:sent.pop() # still on its way when the other left
-  if [x for x,_ in sent]!=[x for x,_ in got]:bad.append('sent %d, received %d, or in another order'%(len(sent),len(got)))
+  # Of two sent close together Android gives the newer one twice. Newer and already sent is right; older is not.
+  newer=0
+  if len(sent)!=len(got):bad.append('sent %d, received %d'%(len(sent),len(got)))
+  for i,(x,t) in enumerate(got[:len(sent)]):
+    if x==sent[i][0]:continue
+    if any(x==y and u<=t for y,u in sent[i+1:i+4]):newer+=1
+    else:bad.append('sent %s, received %s'%(sent[i][0],x))
   if seen!=states(sdk):bad.append('states '+str(seen))
   way=sorted(b[1]-a[1] for a,b in zip(sent,got)) or [0]
-  return bad,'sent %d, received %d | songs with their own line %d of 21, least %d lines | on the way: median %d ms, most %d ms | wrong %d'%(len(sent),len(got),sum(v>0 for k,v in good.items() if k!='Mula'),min([v for k,v in good.items() if k!='Mula'] or [0]),way[len(way)//2],way[-1],len(bad))
+  return bad,'sent %d, received %d | songs with their own line %d of 21, least %d lines | newer one instead %d | on the way: median %d ms, most %d ms | wrong %d'%(len(sent),len(got),sum(v>0 for k,v in good.items() if k!='Mula'),min([v for k,v in good.items() if k!='Mula'] or [0]),newer,way[len(way)//2],way[-1],len(bad))
 if __name__=='__main__':
   bad,text=judge(open(sys.argv[1],encoding='utf-8',errors='replace'),int(sys.argv[2]) if len(sys.argv)>2 else 35)
   print('\n'.join('WRONG '+b for b in bad));print(text);print('FAIL' if bad else 'PASS');sys.exit(bool(bad))
