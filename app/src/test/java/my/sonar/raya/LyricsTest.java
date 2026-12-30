@@ -1041,6 +1041,7 @@ public class LyricsTest{
   k.pause().resume();assertNull("once",told());k.pause().stop().destroy();
   prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();told().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(50);assertFalse(LyricCar.on(k.get()));k.pause().stop().destroy();
   prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();assertNull("chosen already",told());assertFalse("off stays off",LyricCar.on(k.get()));k.pause().stop().destroy();
+  prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();k=Robolectric.buildActivity(Main.class).setup();assertNull("who turned it on has read it in Settings",told());k.pause().stop().destroy();
  }
  private static android.app.AlertDialog told()throws Exception{shadowOf(50);java.lang.reflect.Field f=LyricCar.class.getDeclaredField("told");f.setAccessible(true);return (android.app.AlertDialog)f.get(null);}
  /** Before the first line and where nothing is sung, the name of the song does not jump. */
