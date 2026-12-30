@@ -1027,7 +1027,7 @@ public class LyricsTest{
   side.lyrics(LyricLines.parse(lrc(3)));assertEquals("no line named yet","",c.line);side.place(LyricSheet.EXACT);assertEquals("",c.line);
   side.line(-1);assertEquals(LyricCar.PAUSE,c.line);assertEquals("Ana  •  Lagu Satu",a.shown().getString("android.media.metadata.TITLE"));
   side.line(0);assertNotEquals("the first line does not wait",LyricCar.PAUSE,c.line);assertFalse(c.line.isEmpty());
-  side.place(LyricSheet.FREE);assertEquals("",c.line);assertEquals("Ana  •  Lagu Satu",artist(a));side.place(LyricSheet.ABOUT);assertEquals("an old place is forgotten","",c.line);a.onDestroy();
+  side.place(LyricSheet.FREE);assertEquals("",c.line);assertEquals("Ana  •  Lagu Satu",artist(a));org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2*LyricCar.REST));side.place(LyricSheet.ABOUT);assertEquals("an old place is forgotten","",c.line);a.onDestroy();
  }
  /** Every metadata that goes out, also those that are replaced a moment later. */
  @org.robolectric.annotation.Implements(android.media.session.MediaSession.class) public static class Sent extends org.robolectric.shadows.ShadowMediaSession {
