@@ -88,7 +88,7 @@ final class LyricSource {
   }
   stats.validResponse=true;stats.eligible=out.size();
   List<LyricLines> majority=most(out);stats.majority=majority.size();
-  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);else central(result);
+  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);result=timed(result);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
   else if(result.isEmpty())stats.reason="text disagreement";
@@ -96,21 +96,32 @@ final class LyricSource {
  }
  /**
   * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of
-  * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of all rows must have
-  * the same words, each with each; else there is no telling. The order of the rows makes no difference.
+  * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of the
+  * different texts must have the same words, each with each; else there is no telling. The order of the rows makes no difference.
   */
  static List<LyricLines> most(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
   // In an order of their own, so that the server's makes no difference. Copies come side by side.
   List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
-  long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(all.get(i)).threes();
+  List<List<LyricLines>> texts=texts(all);n=texts.size();
+  long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(texts.get(i).get(0)).threes();
   List<Integer> best=new ArrayList<>();
   for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);if(g.size()>best.size())best=g;}
   if(best.size()*2<=n)return new ArrayList<>();
   for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
-  List<LyricLines> out=new ArrayList<>();for(int i:best)if(out.isEmpty()||compare(out.get(out.size()-1),all.get(i))!=0)out.add(all.get(i));
+  List<LyricLines> in=new ArrayList<>(),out=new ArrayList<>();for(int i:best)in.addAll(texts.get(i));Collections.sort(in,LyricSource::compare);
+  for(LyricLines l:in)if(out.isEmpty()||compare(out.get(out.size()-1),l)!=0)out.add(l);
   // More than any song needs. None is left out to make room: it might be the one that disagrees.
   return out.size()>TIMINGS?new ArrayList<>():out;
+ }
+ /** Rows with the same words, line by line, stand together: anyone can send in a text twice, so it counts as one, in most() and in vote(). */
+ private static List<List<LyricLines>> texts(List<LyricLines> all){
+  List<List<LyricLines>> texts=new ArrayList<>();
+  next:for(LyricLines l:all){
+   for(List<LyricLines> g:texts)if(Arrays.equals(LyricWords.of(g.get(0)).lines,LyricWords.of(l).lines)){g.add(l);continue next;}
+   texts.add(new ArrayList<>(Collections.singletonList(l)));
+  }
+  return texts;
  }
  /**
   * Some rows spell a line in their own way or break it elsewhere, so that few lines are left which all rows have. Then every
@@ -121,12 +132,8 @@ final class LyricSource {
  static List<LyricLines> vote(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
   List<LyricLines> all=new ArrayList<>(rows),out=new ArrayList<>();Collections.sort(all,LyricSource::compare);
-  List<List<LyricLines>> texts=new ArrayList<>();int kinds=0;
-  next:for(int i=0;i<n;i++){
-   LyricLines l=all.get(i);if(i==0||compare(all.get(i-1),l)!=0)kinds++;
-   for(List<LyricLines> g:texts)if(Arrays.equals(LyricWords.of(g.get(0)).lines,LyricWords.of(l).lines)){g.add(l);continue next;}
-   texts.add(new ArrayList<>(Collections.singletonList(l)));
-  }
+  int kinds=0;for(int i=0;i<n;i++)if(i==0||compare(all.get(i-1),all.get(i))!=0)kinds++;
+  List<List<LyricLines>> texts=texts(all);
   if(kinds>TIMINGS)return out;
   List<LyricLines> best=null;int[] votes=null;int most=0;
   for(List<LyricLines> g:texts){
@@ -136,17 +143,26 @@ final class LyricSource {
    if(shown>most||shown==most&&best!=null&&g.size()>best.size()){most=shown;best=g;votes=v;}
   }
   if(best==null)return out;
-  // Other times, as of a live recording, stay rivals: only the singing chooses between them. Until then the largest group is on screen.
+  // Other times, as of a live recording, stay rivals: only the singing chooses between them.
   List<List<LyricLines>> times=new ArrayList<>();
-  for(LyricLines l:best){List<LyricLines> at=null;for(List<LyricLines> g:times)if(LyricWords.near(g.get(0),l)){at=g;break;}if(at==null)times.add(at=new ArrayList<>());at.add(l);}
-  Collections.sort(times,(x,y)->y.size()-x.size());
-  for(List<LyricLines> g:times){
-   List<LyricLines> one=new ArrayList<>();for(LyricLines x:g)if(one.isEmpty()||compare(one.get(one.size()-1),x)!=0)one.add(x);
-   List<LyricLines> r=LyricWords.settle(one,votes,texts.size());if(r.isEmpty())return r;central(r);out.addAll(r);
-  }
+  for(LyricLines l:best){List<LyricLines> at=null;for(List<LyricLines> g:times)if(LyricWords.near(g.get(0),l)){at=g;break;}if(at==null)times.add(at=new ArrayList<>());if(at.isEmpty()||compare(at.get(at.size()-1),l)!=0)at.add(l);}
+  for(List<LyricLines> g:times){List<LyricLines> r=LyricWords.settle(g,votes,texts.size());if(r.isEmpty())return r;out.addAll(r);}
   return out;
  }
- /** Until the singing has chosen, the first row is the one on screen: the one whose times are nearest the middle of all, not a long intro that only one has. */
+ /**
+  * Until the singing has chosen, the first row is on screen by the time that the title gives. When rows have the lines at clearly
+  * different times, that is one of the kind that more than half of the different timings are of; copies count as one. Without
+  * such a kind the title alone must not place any (LyricLines.rival).
+  */
+ static List<LyricLines> timed(List<LyricLines> rows){
+  List<List<LyricLines>> kinds=new ArrayList<>();
+  for(LyricLines l:rows){List<LyricLines> at=null;for(List<LyricLines> g:kinds)if(LyricWords.near(g.get(0).places,l.places)){at=g;break;}if(at==null)kinds.add(at=new ArrayList<>());at.add(l);}
+  Collections.sort(kinds,(x,y)->y.size()-x.size());
+  List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){central(g);out.addAll(g);}
+  if(kinds.size()>1&&kinds.get(0).size()*2<=rows.size())for(LyricLines l:out)l.rival=true;
+  return out;
+ }
+ /** The one whose times are nearest the middle of all comes first, not a long intro that only one has. */
  private static void central(List<LyricLines> rows){
   int n=rows.size();if(n<3)return;int lines=rows.get(0).places.length,first=0;long least=Long.MAX_VALUE;long[] off=new long[n],t=new long[n];
   for(int k=0;k<lines;k++){for(int i=0;i<n;i++)t[i]=rows.get(i).places[k];long[] o=t.clone();Arrays.sort(o);for(int i=0;i<n;i++)off[i]+=Math.abs(t[i]-o[n/2]);}

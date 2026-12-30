@@ -8,8 +8,7 @@ import static my.sonar.raya.Library.*;
 final class Guide {
  static final Map<String,List<String[]>> schedule=new HashMap<>();
  static long until;
- /** How far the clock that the guide is written in runs ahead of the +0000 it claims. In December 2026 epg.pw wrote Malaysian time as if it were UTC. */
- static long ahead;static final long MALAYSIA=28800000L;
+ static final long MALAYSIA=28800000L;
  /** Programmes that are live at a fixed time here, by station: weekday mornings at six on the radio, the news at eight in the evening on TV. */
  private static final Map<String,String> LIVE=new HashMap<>();
  static{for(String[] x:new String[][]{{"era","3 pagi era"},{"sinar","pagi di sinar"},{"gegar","bro pagi gegar"},{"mix","mix breakfast with"},{"hitz","hitz morning crew with"},{"lite","the lite breakfast with"},{"tv1","berita perdana"},{"tv3","buletin utama"}})LIVE.put(x[0],x[1]);}
@@ -23,10 +22,21 @@ final class Guide {
  }
  private static long time(String s){try{return new SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US).parse(s).getTime();}catch(java.text.ParseException e){return 0;}}
  private static boolean weekday(String s){Calendar c=Calendar.getInstance(TimeZone.getTimeZone("UTC"));c.setTimeInMillis(time(s));int d=c.get(Calendar.DAY_OF_WEEK);return d!=Calendar.SATURDAY&&d!=Calendar.SUNDAY;}
- /** One station has one say, and none when it contradicts itself. Three must say Malaysian time and not one UTC; else the label is believed. */
- static long ahead(Map<String,Integer> said){
-  int here=0;for(int v:said.values()){if(v==2)return 0;if(v==1)here++;}
-  return here>=3?MALAYSIA:0;
+ /**
+  * What +0000 means in this guide. In December 2026 epg.pw wrote Malaysian time as if it were UTC. That is believed only when
+  * three stations say so, TV and radio among them, each on two days, and none shows a programme at its hour in UTC:
+  * names alone may be repeats. MALAYSIA then, 0 when the label is right or nobody says anything, and -1 when they contradict
+  * each other or too few say so: no programme is better than one of eight hours before.
+  */
+ static long ahead(Map<String,Set<String>> here,boolean utc){
+  int tv=0,radio=0;for(Map.Entry<String,Set<String>> e:here.entrySet())if(e.getValue().size()>1){if(e.getKey().startsWith("tv"))tv++;else radio++;}
+  if(tv>0&&radio>0&&tv+radio>2)return utc?-1:MALAYSIA;
+  return utc||here.isEmpty()?0:-1;
+ }
+ /** Milliseconds east of Greenwich, from "20261230160000 +0800"; null when it is not such a time. */
+ private static Long zone(String s){
+  if(!s.matches("\\d{14} [+-]\\d{4}"))return null;
+  long ms=(Integer.parseInt(s.substring(16,18))*60L+Integer.parseInt(s.substring(18,20)))*60000;return s.charAt(15)=='-'?-ms:ms;
  }
  static String key(String t){return t.toLowerCase(Locale.US).replaceAll(" hd$|^thr |fm$|[^a-z0-9]","").replace("ntv7didiktv","ntv7").replace("bloombergasia","bloombergtv");}
  static String utc(long now){
@@ -68,7 +78,7 @@ final class Guide {
     parse(in,now);
    }catch(Exception broken){cache.delete();}
   }
-  return at(key(x.t),utc(now+ahead));
+  return at(key(x.t),utc(now));
  }
  /** Replaces the cache only when the download is complete and holds current programmes. */
  static boolean install(File temp,File cache,long now){
@@ -84,11 +94,11 @@ final class Guide {
  }
  static boolean parse(InputStream in,long now)throws Exception{
   Map<String,String> ids=new HashMap<>();
-  Map<String,List<String[]>> next=new HashMap<>();Map<String,Integer> said=new HashMap<>();
+  Map<String,List<String[]>> next=new HashMap<>();Map<String,Set<String>> here=new HashMap<>();boolean label=false;Map<Long,String[]> window=new HashMap<>();
   Pattern channel=Pattern.compile("<channel id=\"(\\d+)\"");
   Pattern prog=Pattern.compile("<programme channel=\"(\\d+)\" start=\"([^\"]+)\" stop=\"([^\"]+)\"");
   BufferedReader reader=new BufferedReader(new InputStreamReader(in,"UTF-8"));
-  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+MALAYSIA+7200000);int size=0,open=0;boolean closed=false;
+  String line,id="",key=null,start="",end="";Long zone=null;int size=0,open=0;boolean closed=false;
   while((line=reader.readLine())!=null){
    if((size+=line.length())>32000000)throw new IOException("EPG size");
    line=line.trim();
@@ -101,16 +111,23 @@ final class Guide {
    else if(line.startsWith("<programme ")){
     key=null;Matcher m=prog.matcher(line);if(!m.find())continue;
     start=m.group(2);end=m.group(3);
-    if(start.endsWith("+0000")&&end.endsWith("+0000")&&start.length()==20)key=ids.get(m.group(1));
+    zone=zone(start);if(zone!=null&&zone.equals(zone(end)))key=ids.get(m.group(1));
    }else if(key!=null&&line.startsWith("<title")&&line.contains("</title>")){
     String t=line.substring(line.indexOf('>')+1,line.lastIndexOf('<')).replace("&amp;","&").replace("&#39;","'");
-    int v=says(key,start,t);if(v!=0){Integer w=said.get(key);said.put(key,w==null?v:w|v);}
-    if(start.compareTo(high)<0&&end.compareTo(low)>0){if(!next.containsKey(key))next.put(key,new ArrayList<>());
-    next.get(key).add(new String[]{start,end,t});}key=null;
+    if(zone==0){int v=says(key,start,t);if(v==2)label=true;if(v==1){Set<String> d=here.get(key);if(d==null)here.put(key,d=new HashSet<>());d.add(start);}}
+    // Compared as it is written: another zone's clock is that much ahead. +0000 may be Malaysian time.
+    String[] w=window.get(zone);if(w==null)window.put(zone,w=new String[]{utc(now+zone),utc(now+zone+7200000+(zone==0?MALAYSIA:0))});
+    if(start.substring(0,14).compareTo(w[1].substring(0,14))<0&&end.substring(0,14).compareTo(w[0].substring(0,14))>0){if(!next.containsKey(key))next.put(key,new ArrayList<>());
+    next.get(key).add(new String[]{start,end,t,zone.toString()});}key=null;
    }
   }
   // XML that stops early must not replace a complete guide.
   if(!closed||open!=0||next.isEmpty())return false;
-  schedule.clear();schedule.putAll(next);ahead=ahead(said);return true;
+  long ahead=ahead(here,label);
+  for(List<String[]> l:next.values())for(Iterator<String[]> i=l.iterator();i.hasNext();){
+   String[] e=i.next();long off=Long.parseLong(e[3]);if(off==0){if(ahead<0){i.remove();continue;}off=ahead;}
+   if(off!=0){e[0]=utc(time(e[0].substring(0,14)+" +0000")-off);e[1]=utc(time(e[1].substring(0,14)+" +0000")-off);}
+  }
+  schedule.clear();schedule.putAll(next);return true;
  }
 }

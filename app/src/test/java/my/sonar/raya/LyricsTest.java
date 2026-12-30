@@ -540,7 +540,8 @@ public class LyricsTest{
  @Test @Config(sdk={21,35}) public void takesOnlyTheSameSongAndTheWordsMostRowsAgreeOn()throws Exception{
   String a=lrc(1),b=lrc(2);
   assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","ANA","lagu").size());
-  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+"]","Ana","Lagu").size());
+  assertEquals("copies have one vote (CAR-28)",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals("a tie",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu","Konsert Live",a)+","+row(2,"Ani","Lagu","",a)+","+row(3,"Ana","Lagu (Remix)","",a)+","+row(4,"Ana","Lagu","",null)+","+row(5,"Ana","Lagu","","[99:99]x")+"]","Ana","Lagu").size());
   // One row sent twice is one voice; rows without a number or with an impossible length have none.
@@ -1282,6 +1283,33 @@ public class LyricsTest{
   // With one line in dispute the rest is what both say.
   bad=w.clone();bad[4]="kata yang salah";List<LyricLines> l=LyricSource.vote(Arrays.asList(LyricLines.parse(sheet(w,0,5)),LyricLines.parse(sheet(bad,0,5)),LyricLines.parse(sheet(bad,0,5))));
   assertEquals(1,l.size());for(int i=0;i<8;i++)assertEquals(i==4?"":w[i],l.get(0).shown(i));
+ }
+ /** Dot's cases: copies of a wholly other text, a word more at the end of a line whose neighbours differ too, and copies of other times. */
+ @Test public void copiesOfAnotherSongHaveOneVoteToo()throws Exception{
+  String[] w=new String[8],other=new String[8];for(int i=0;i<8;i++){w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";other[i]="something else entirely "+(char)('p'+i)+" wrong";}
+  for(int copies:new int[]{2,5,18})for(int shift=0;shift<2;shift++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","",sheet(w,0,5)));for(int i=0;i<copies;i++)r.add(row(i+2,"Ana","Lagu","",sheet(other,i*shift,5)));
+   for(int seed=0;seed<10;seed++){Collections.shuffle(r,new Random(seed));assertEquals(0,LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu").size());}
+  }
+ }
+ @Test public void withTwoTextsALineIsTheSameToItsEnd(){
+  String[] w=new String[12];for(int i=0;i<12;i++)w[i]=i==5||i==9?"korus yang sama":"baris nombor "+(char)('a'+i)+" ini";
+  for(int at=0;at<12;at++)for(int side=0;side<3;side++){ // one word more, at the end, at the start; the line beside it differs as well
+   String[] b=w.clone();int beside=at==11?10:at+1;b[at]=side==1?"extra "+w[at]:w[at]+" extra";if(side<2)b[beside]="kata lain sama sekali";
+   for(List<LyricLines> r:Arrays.asList(Arrays.asList(LyricLines.parse(sheet(w,0,5)),LyricLines.parse(sheet(b,0,5))),Arrays.asList(LyricLines.parse(sheet(b,0,5)),LyricLines.parse(sheet(w,0,5))))){
+    List<LyricLines> l=LyricSource.vote(r);assertFalse(l.isEmpty());for(LyricLines x:l){assertEquals(at+" "+side,"",x.shown(at));for(int i=0;i<12;i++)if(Math.abs(i-at)>1)assertEquals(at+" "+side,w[i],x.shown(i));}
+   }
+  }
+ }
+ /** Which of two timings is right only the singing knows; how often one was sent in says nothing. */
+ @Test @Config(sdk={28,35}) public void copiesDoNotSetTheTime()throws Exception{
+  String[] w=new String[8];for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";String five=sheet(w,0,5),eight=sheet(w,0,8);
+  String both="["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",eight)+","+row(3,"Ana","Lagu","",eight)+"]";
+  List<LyricLines> l=LyricSource.read(both,"Ana","Lagu");assertEquals(2,l.size());for(LyricLines x:l)assertTrue(x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",sheet(w,3,5))+","+row(3,"Ana","Lagu","",eight)+"]","Ana","Lagu");assertEquals(3,l.size());assertEquals(35000,l.get(0).time(7)-l.get(0).time(0));for(LyricLines x:l)assertFalse(x.rival);
+  for(String title:new String[]{"Dua Masa","Satu Masa"}){String rows=(title.equals("Dua Masa")?both:"["+row(1,"Ana","Lagu","",five)+"]").replace("\"Lagu\"","\""+title+"\"");try(Web web=new Web("200 OK\r\nContent-Type: application/json",rows.getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);singing(a,1);name(a,"Ana",title);until(()->a.lyricCar.follow!=null&&!a.lyricCar.follow.found().isEmpty());if(title.equals("Dua Masa")){for(int i=0;i<60;i++){shadowOf(100);assertEquals("two timings: the name only","",a.lyricCar.line);}}else until(()->a.lyricCar.line.contains("nombor"));a.onDestroy();
+  }}
  }
  /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
  @Test @Config(sdk={28,35}) public void noOldLineWhenTheTimeComesBack()throws Exception{

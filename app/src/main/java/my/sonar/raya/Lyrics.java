@@ -47,6 +47,7 @@ final class Lyrics {
   tick();
  }
  boolean runs(){return open;}
+ List<LyricLines> found(){return found;}
  /** Looks now, not at the next tick. */
  void look(){if(open)tick();}
  void close(){
@@ -110,14 +111,14 @@ final class Lyrics {
    else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
    else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
    else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
-   else if(known(song,g)){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
+   else if(known(song,g)&&!l.rival){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
    if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
   }
   put(l);
   if(l!=null){
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
-  if(dev)screen.why(song==null?"no title":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":"by title")+" · "+rows+heard);
+  if(dev)screen.why(song==null?"no title":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.rival?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":"by title")+" · "+rows+heard);
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
