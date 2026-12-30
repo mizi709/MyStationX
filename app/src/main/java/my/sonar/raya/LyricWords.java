@@ -16,20 +16,17 @@ final class LyricWords {
   lines=Arrays.copyOf(s,n);time=Arrays.copyOf(t,n);end=Arrays.copyOf(e,n);cue=Arrays.copyOf(c,n);
  }
  static LyricWords of(LyricLines l){LyricWords w=l.words;if(w==null)l.words=w=new LyricWords(l);return w;}
- /** Words with one space between them, in one pass. An apostrophe counts inside a word only, but "standin'" is "standing": albums print both. NFC never makes a text more than three times as long. */
+ /** Words with one space between them, in one pass. An apostrophe counts inside a word only. NFC never makes a text more than three times as long. */
  private static String words(String s){
-  s=Normalizer.normalize(s,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);StringBuilder b=new StringBuilder(s.length());boolean gap=false,mark=false,ing=false;
+  s=Normalizer.normalize(s,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);StringBuilder b=new StringBuilder(s.length());boolean gap=false,mark=false;
   for(int i=0,c;i<s.length();i+=Character.charCount(c)){
    c=s.codePointAt(i);
-   if(!part(c)){if(c=='\''||c=='’'){ing|=!gap&&!mark&&drops(b);mark=true;}else gap=true;continue;}
-   if(gap&&ing)b.append('g');
+   if(!part(c)){if(c=='\''||c=='’')mark=true;else gap=true;continue;}
    if(b.length()>0&&(gap||mark))b.append(gap?' ':'\'');
-   b.appendCodePoint(c);gap=mark=ing=false;
+   b.appendCodePoint(c);gap=mark=false;
   }
-  if(ing)b.append('g');
   return b.toString();
  }
- private static boolean drops(StringBuilder b){int n=b.length();return n>3&&b.charAt(n-1)=='n'&&b.charAt(n-2)=='i'&&Character.isLetter(b.charAt(n-3))&&Character.isLetter(b.charAt(n-4));}
  private static boolean part(int c){
   if(Character.isLetter(c))return true;int t=Character.getType(c);
   return t==Character.NON_SPACING_MARK||t==Character.COMBINING_SPACING_MARK||t==Character.ENCLOSING_MARK||t==Character.DECIMAL_DIGIT_NUMBER||t==Character.LETTER_NUMBER||t==Character.OTHER_NUMBER;
