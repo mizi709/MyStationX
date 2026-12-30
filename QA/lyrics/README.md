@@ -22,6 +22,8 @@ Which words may be shown is decided by steps 1 to 3 below in every case. With th
 3. Rhythm never chooses between texts (`LyricWords.settle`). Only lines that all these rows have, with the same words, in the same order and within 2 s of the same place in the song, may be shown. The others are hidden in every row. If more than a quarter of the lines of any row would be hidden, there are no lyrics. Rows of which the lines are also within 0.7 s of each other are taken together; those with other times stay rivals, and only between those does the singing decide. A hidden line still counts as singing, and while it is sung no line is bright.
 
    **When that leaves nothing** (since 0.9.3), the texts vote (`LyricSource.vote`). Rows with the same words have one vote together, whatever their number, IDs or times, since anyone can send in a text twice. The text of which most lines are borne out is taken, and of it only those lines are shown whose words are, one after the other, in more than half of the different texts, wherever these break their lines. With two texts that is what both have, and then a line must be the same to its end. More than a quarter hidden still means no lyrics. Rows with this text but other times, as of a live recording, stay rivals between which only the singing decides; the largest group is on screen until then. This cannot tell two different made-up texts that agree with each other from two honest ones.
+4. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`LyricGate.SHOW`). Rivals count against each other with the root of the odds the singing gives: 100 to 1 counts as 10 to 1.
+5. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when they have the same lines with the same words, one for one, each within a second (`LyricWords`); only capitals and punctuation are passed over. Cues without words are left out of the comparison and never shown; instead no line stays bright for more than ten seconds, in every row alike. The lines before and after it stay on screen, dim, also in a pause. That place is the anchor. A fit that strays from it by more than half a second, or a second when it is of another row, or shows other words in even one line, takes the lyrics down.
 
 6. For someone who tuned in halfway: while the part heard would have sounded much the same elsewhere in the same lyrics (`LyricGate.TWIN`), as with a second verse in the rhythm of the first, that place is not believed, and it stays disbelieved for that song.
 
@@ -51,7 +53,7 @@ The true times come from speech recognition matched to the lyrics, not from peop
 
 30 December 2026. 163 titles, about half from recorded broadcasts and half picked by hand as often played, with LRCLIB's real answers: 146 had rows, lyrics came up for 79 before and for 123 with the vote. These titles were used to make the rules.
 
-**Blind:** then the rules were fixed, and ten stations recorded for 75 minutes each. 58 songs were new:
+**Blind:** ten stations were recorded for about 70 minutes each, and nothing in them was looked at or measured until the rules were fixed. 58 songs were new:
 
 | | |
 |---|---|
