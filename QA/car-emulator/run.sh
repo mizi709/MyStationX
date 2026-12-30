@@ -38,8 +38,12 @@ h $G car 9;p status;h $G car 2;p status 5;h $G car 0;p status;h $G car 2;p statu
 $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log.txt
 # The app is killed while a line is up and the car listens. The process that comes next knows nothing of it.
 P=my.sonar.raya.direct.test.dev;pid(){ $A shell ps -A 2>/dev/null|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';};low(){ $A shell ps|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';}
-old=$(pid);[ -n "$old" ]||old=$(low);[ -n "$old" ];$A logcat -c;h $G connect;ready;$A shell run-as $P kill -9 $old;sleep 8
+old=$(pid);[ -n "$old" ]||old=$(low);[ -n "$old" ];$A logcat -c;h $G connect;ready;p lines 0
+for i in $(seq 60);do $A logcat -d -s HOST:I|grep "GOT "|tail -1|grep -q "S1-[0-9]"&&break;sleep .3;done
+$A shell log -t HOST -p i KILL;$A shell run-as $P kill -9 $old
+for i in $(seq 60);do $A logcat -d -s HOST:I|sed "1,/: KILL/d"|grep -q ": connected @"&&break;sleep 1;done;sleep 5;h $G look
 new=$(pid);[ -n "$new" ]||new=$(low);echo "killed $old, now ${new:-none}";[ "$old" != "$new" ]
-p prefs;$A logcat -c;h $G connect;ready;h $G car 2;p radio;p status;p trust;h $G car 2;p status;p lines 40;p status
+p prefs;$A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >logk.txt
+$A logcat -c;h $G connect;ready;h $G car 2;p radio;p status;p trust;h $G car 2;p status;p lines 40;p status
 $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log2.txt
-grep -v 'GOT\|PUT\|SONG' log.txt log2.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK;echo "after the app was killed:";python3 "$Q/judge.py" log2.txt $SDK restart
+grep -v 'GOT\|PUT\|SONG' log.txt log2.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK;echo "while the app was killed:";python3 "$Q/judge.py" logk.txt $SDK killed;echo "after the app was killed:";python3 "$Q/judge.py" log2.txt $SDK restart

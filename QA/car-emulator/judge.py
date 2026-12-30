@@ -23,18 +23,15 @@ def line(text):
   k=re.fullmatch(r'(?:≈ )?(\w+)-(\d+)',artist)
   return (k[1],int(k[2])) if k else ('♪',None) if artist=='♪' else ('',None) if album=='ERA' else None
 def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
-  bad=[];sent={};got=[];put={};come={};seen=[];song=None;name='';since=0;quiet=False;car=None;gone=0;newest='';on=None;slow=0
-  def until(k):                              # when k must be gone, counted from the start of the song
+  bad=[];sent={};got=[];put={};come={};seen=[];song=None;name='';since=0;quiet=False;car=None;gone=0;newest='';on=None;slow=0;shown=-REST;t=0
+  def until(k):                              # when k must be gone, counted from the start of the song; a line after it waits for the line sent last
     i=k[1]
-    return (i+1)*CUE+(REST if words(i+1) else 0)+LATE
+    return max((i+1)*CUE,shown+REST-since if words(i+1) else 0)+LATE
   def leave(t):                              # what was up until now: was that too long?
     nonlocal slow
-    if on and on[0] not in('','♪'):
+    if on and on[0]:
       slow=max(slow,t-since-(until(on)-LATE))
-      if t-since>until(on):bad.append('%s: line %d stayed until %d ms'%(on[0],on[1],t-since))
-    if on and on[0]=='♪':
-      i=on[1];slow=max(slow,t-since-(i+1)*CUE-REST)
-      if t-since>(i+1)*CUE+REST+LATE:bad.append('%s: the note at line %d stayed until %d ms'%(song,i,t-since))
+      if t-since>until(on):bad.append('%s: %s %d stayed until %d ms'%(song,'the note at line' if on[0]=='♪' else 'line',on[1],t-since))
   for l in log:
     m=re.search(r'\s(\d+)\s+\d+ I (HOST|PROBE)\s*: (.*) @(\d+)\s*$',l)
     if not m:continue
@@ -53,8 +50,7 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
       quiet=False;text,n=say[4:].rsplit('|#',1);newest=text
       if not gone:sent[int(n)]=(text,t)
       k=line(text)
-      if k!=on and not(k and on and k[0]==on[0]=='♪'):leave(t)
-      if not k:on=None;continue
+      if not k:leave(t);on=None;continue
       x=text.split('|');fine=True;age=t-since
       if x[0]!=name or x[2]!='ERA' or k[0] not in('','♪',song) or song=='half':bad.append('at %d, %s: sent %s'%(t,song,text));fine=False
       if not text.endswith('art=true'):bad.append(text+': no cover');fine=False
@@ -64,14 +60,19 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
         if words(i):bad.append('%s: a note at %d ms, where there are words'%(song,age));fine=False
         k=('♪',i)
       elif k[0]:
-        if not words(k[1]) or age<k[1]*CUE-EARLY or age>until(k):bad.append('%s: line %d at %d ms'%(song,k[1],age));fine=False
+        if not words(k[1]) or age<k[1]*CUE-EARLY or age>(k[1]+1)*CUE+LATE:bad.append('%s: line %d at %d ms'%(song,k[1],age));fine=False
+      if k!=on:
+        leave(t)
+        if k[0]!='♪':shown=t
       on=k
       if fine and k[0]:put.setdefault(int(n),(song,k[0]))
     elif say.startswith('connected='):
+      leave(t)                               # nothing new may have come, and that is the point
       k=re.match(r'connected=(\d+) engine=(\w+)',say);seen.append((int(k[1]),k[2]=='true'))
       if not seen[-1][1]:
         for whose,last in ('sent',newest),('received',got[-1][1] if got else ''):
           if last and line(last):bad.append('engine off, but the last %s is %s'%(whose,last))
+  leave(t)
   high=0;again=0;way=[];come=set()
   for n,text,t in got:
     if n not in sent or sent[n][0]!=text or sent[n][1]>t:bad.append('received #%d %s, which was not sent like that'%(n,text));continue
@@ -93,7 +94,36 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
   def count(which,note,of):return '%d of %d'%(sum(1 for s in of if lines(s,which,note)),len(of))
   return bad,'sent %d, received %d, %d of them the newest once more | songs with a line of their own: sent %s, received %s, least %d | with a note: sent %s, received %s | longest over its time %d ms | on the way: median %s ms, most %s ms | wrong %d'%(
     len(sent),len(got),again,count(put,False,songs),count(come,False,songs),min(lines(s,come,False) for s in songs),count(put,True,noted),count(come,True,noted),max(0,slow),way[len(way)//2] if way else '-',way[-1] if way else '-',len(bad))
+def killed(log):
+  """The log across the end of the app: a line is up, the app dies, the car is told so, and what it is given after that has no line of before."""
+  bad=[];up=None;dead=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None
+  for l in log:
+    m=re.search(r'\s(\d+)\s+\d+ I (HOST|PROBE)\s*: (.*?)(?: @\d+)?\s*$',l)
+    if not m:continue
+    pid,who,say=m.groups()
+    if say=='KILL':kill=True
+    elif who=='PROBE':
+      (after if kill else app).add(pid)
+      if say.startswith('PUT ') and not kill:sent=say[4:]
+    elif say.startswith('GOT ') and not kill:up=say[4:]
+    elif not kill:pass
+    elif say=='DEAD':told=True
+    elif say=='connected':back=told
+    elif say.startswith(('GOT ','HOLDS ')):
+      x=say.split(' ',1)[1]
+      if say[0]=='H' and back:holds=x
+      if x.count('|')>2 and line(x):bad.append('after the end: '+say)
+  if not kill:bad.append('nothing was killed')
+  if not up or not line(up) or not line(up)[0] or up!=sent:bad.append('no line was up: %s'%up)
+  if not told:bad.append('the car was not told')
+  if not back:bad.append('no new session')
+  if holds is None:bad.append('nobody looked at the new session')
+  if app&after or not after:bad.append('the same process, or none')
+  return bad,'up before: %s | told of the end: %s | the new session holds: %s | process %s, then %s'%(up,told,holds,'/'.join(sorted(app)),'/'.join(sorted(after)))
 if __name__=='__main__':
+  if sys.argv[3:]==['killed']:
+    bad,text=killed(open(sys.argv[1],encoding='utf-8',errors='replace'))
+    print('\n'.join('WRONG '+b for b in bad));print(text);print('FAIL' if bad else 'PASS');sys.exit(bool(bad))
   again=dict(songs=['S1'],noted=['S1'],want=[(0,False),(2,True),(2,True)]) if sys.argv[3:]==['restart'] else {}
   bad,text=judge(open(sys.argv[1],encoding='utf-8',errors='replace'),int(sys.argv[2]) if len(sys.argv)>2 else 35,**again)
   print('\n'.join('WRONG '+b for b in bad));print(text);print('FAIL' if bad else 'PASS');sys.exit(bool(bad))

@@ -1,9 +1,9 @@
 """The judge itself: good logs pass, and each broken one fails for its own reason. Dot found: only_first, after, back,
-none_received, other_artist, note_other_artist, note_for_words."""
+none_received, other_artist, note_other_artist, note_for_words, note_to_note, note_at_the_end."""
 import os,sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,sys.argv[1] if len(sys.argv)>1 else os.path.dirname(os.path.abspath(__file__)))
-from judge import judge,states,words,NOTED
+from judge import judge,killed,states,words,NOTED
 def log(change=None):
   out=[];n=[0];on=[0,'',''] # when the song began, its name, its key
   def add(who,say,t):out.append([who,say,t])
@@ -56,6 +56,11 @@ def note_after(o):both(o,when(o,'N5')+100,'Ana  •  N4|♪|ERA')
 def note_for_words(o):change(o,'≈ N7-1|','♪|')
 def words_for_note(o): # the line before stays where nothing is sung
   t=when(o,'N7');o[:]=[e for e in o if not('♪' in e[1] and t<e[2]<t+11000)]
+def note_to_note(o): # a second note must not cover up that the first stayed
+  t=when(o,'M2');o[:]=[e for e in o if not(t+8900<e[2])];o+=[['PROBE','SONG N1|Ana  •  N1',t+9000]]
+  for i in list(range(5))+[9]:both(o,t+9000+i*2000+500,'Ana  •  N1|%s|ERA'%('♪' if i%5==4 else '≈ N1-%d'%i))
+def note_at_the_end(o):
+  note_to_note(o);t=when(o,'M2');o[:]=[e for e in o if e[2]<t+9000+18000];o+=[['PROBE','connected=2 engine=true choice=true line=♪',t+9000+21000]]
 def too_early(o):change(o,'≈ N7-1|','≈ N7-3|')
 def too_late(o):change(o,'≈ N7-3|','≈ N7-1|')
 def no_note_received(o):
@@ -90,7 +95,12 @@ def main():
   bad,text=judge(log());assert not bad,bad;print('PASS a good log:',text)
   for f in newer,newer_once:bad,text=judge(log(f));assert not bad,(f.__name__,bad);print('PASS right on',f.__name__+': never back')
   for f,why in [(only_first,'N1: no line of its own sent'),(after,'N20: sent'),(in_half,'half: sent'),(notice_in_half,'half: sent'),(same_name,'N5: sent'),(before_name,'N5: sent'),(icy_cache,'other: sent'),(no_name,'N7: sent ERA|≈ N7-1'),
-    (other_artist,'N7: sent Budi'),(merged_name,'M2: sent Budi'),(notice_name,'other: sent Ana'),(note_other_artist,'N7: sent Budi'),(note_after,'N5: sent'),(note_for_words,'N7: a note at'),(words_for_note,'N7: line 3 stayed'),(too_early,'N7: line 3 at'),(too_late,'N7: line 1 stayed'),(no_note_received,'N7: no note received'),(late_answer,'L2: sent'),
+    (other_artist,'N7: sent Budi'),(merged_name,'M2: sent Budi'),(notice_name,'other: sent Ana'),(note_other_artist,'N7: sent Budi'),(note_after,'N5: sent'),(note_for_words,'N7: a note at'),(note_to_note,'N1: the note at line 4 stayed until 18500'),(note_at_the_end,'N1: the note at line 4 stayed until 21000'),(words_for_note,'N7: line 3 stayed'),(too_early,'N7: line 3 at'),(too_late,'N7: line 1 at'),(no_note_received,'N7: no note received'),(late_answer,'L2: sent'),
     (lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off')]:
     bad,_=judge(log(f));hit=[b for b in bad if why in b];assert hit,(f.__name__,why,bad[:5]);print('PASS fails on',f.__name__+':',hit[0][:110])
+  a='Ana  •  S1|≈ S1-3|ERA|art=true|#9';good=[(1,'PROBE','PUT '+a),(2,'HOST','GOT '+a),(2,'HOST','KILL'),(2,'HOST','DEAD'),(2,'HOST','connected'),(3,'PROBE','prefs'),(2,'HOST','HOLDS nothing')]
+  def end(x):return killed(['12-29 10:12:29.061  %d  1 I %-8s: %s @%d'%(p,w,s,i) for i,(p,w,s) in enumerate(x)])[0]
+  assert not end(good),end(good);print('PASS a good end')
+  for x,why in [(good[:3]+good[4:],'not told'),(good[:4]+good[5:],'no new session'),(good[:6],'nobody looked'),(good[:6]+[(2,'HOST','HOLDS '+a)],'after the end'),(good[:5]+[(2,'HOST','GOT '+a)]+good[5:],'after the end'),([(1,'PROBE','PUT ERA|Ana|null|art=true|#9'),(2,'HOST','GOT ERA|Ana|null|art=true|#9')]+good[2:],'no line was up'),(good[:5]+[(1,'PROBE','prefs')]+good[6:],'same process')]:
+    assert [b for b in end(x) if why in b],(why,end(x));print('PASS fails on an end where:',why)
 main()
