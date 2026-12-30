@@ -1312,6 +1312,17 @@ public class LyricsTest{
    Audio a=inCar(ERA);singing(a,1);name(a,"Ana",title);until(()->a.lyricCar.follow!=null&&!a.lyricCar.follow.found().isEmpty());if(title.equals("Dua Masa")){for(int i=0;i<60;i++){shadowOf(100);assertEquals("two timings: the name only","",a.lyricCar.line);}}else until(()->a.lyricCar.line.contains("nombor"));a.onDestroy();
   }}
  }
+ /** What the owner saw during advertisements: the station's own name as the artist is no song. Nothing is asked and nothing is said; the song after it begins with its title. */
+ @Test @Config(sdk={28,35}) public void theStationItselfIsNoSong()throws Exception{
+  for(String s:new String[]{"HOT-FM","Hot FM","Kool FM","KOOL 101","Kool 101 FM","FLY-FM","ERA FM","THR GEGAR","Suria FM","hitz.fm","LITE FM"})assertFalse(s,new LyricTitles.Title(s,"Masih Nombor 1",0,true).song());
+  for(String s:new String[]{"Hot Chip","Kool & The Gang","Era","Mix","FM Static","Flyleaf","Hot FM All Stars","Sinar","Thr"})assertTrue(s,new LyricTitles.Title(s,"Lagu",0,true).song());
+  try(Web w=songs()){
+   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;singing(a,1);name(a,"HOT-FM","Masih Nombor 1");
+   for(int i=0;i<50;i++){shadowOf(100);assertEquals("",c.line);}assertEquals("nobody is asked",0,w.asked.get());assertEquals("HOT-FM  •  Masih Nombor 1",artist(a));
+   name(a,"Ana","Lagu Satu");until(()->w.asked.get()==1);assertTrue(a.lyricMode.titles.now.began);until(()->!c.follow.found().isEmpty());
+   name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(1,w.asked.get());a.onDestroy();
+  }
+ }
  /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
  @Test @Config(sdk={28,35}) public void noOldLineWhenTheTimeComesBack()throws Exception{
   Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu Lama");shadowOf(600);Lyrics.Screen more=blind();Lyrics e=a.lyricMode.take(a,more);a.lyricCar.connection(0);shadowOf(600);

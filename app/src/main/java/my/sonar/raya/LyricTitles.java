@@ -18,8 +18,9 @@ final class LyricTitles implements Player.Listener {
   final long seen;
   Title(String a,String t,long at,boolean b){this(a,t,at,b,android.os.SystemClock.elapsedRealtime());}
   Title(String a,String t,long at,boolean b,long s){artist=a;title=t;this.at=at;began=b;seen=s;}
-  /** Adverts, talk and jingles mostly come without an artist or a title. */
-  boolean song(){return usable(artist)&&usable(title);}
+  /** Adverts, talk and jingles mostly come without an artist or a title, or the station itself is the artist: "HOT-FM - Masih Nombor 1". */
+  boolean song(){return usable(artist)&&usable(title)&&!SELF.matcher(LyricMatch.normalize(artist)).matches();}
+  private static final Pattern SELF=Pattern.compile("(?:thr )?(?:era|sinar|gegar|mix|hitz|lite|hot|fly|kool|suria) ?(?:fm|101)(?: fm)?|thr gegar");
   private static boolean usable(String s){
    if(s.isEmpty()||s.length()>200||s.toLowerCase(Locale.ROOT).startsWith("adbreak"))return false;
    for(int i=0;i<s.length();i++)if(Character.isISOControl(s.charAt(i)))return false;
