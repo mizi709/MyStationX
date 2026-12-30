@@ -22,17 +22,24 @@ SDK=$($A shell getprop ro.build.version.sdk|tr -d '\r');LOW=;[ "$SDK" -ge 34 ]&&
 $A install -r -g app/app/build/outputs/apk/debug/app-debug.apk;$A install -r $LOW car.apk;$A install -r $LOW other.apk
 h(){ $A shell am startservice -n $1/fake.host.Host --es do $2 ${3:+--es v $3} >/dev/null 2>&1;sleep 3;}
 p(){ $A shell am broadcast -n my.sonar.raya.direct.test.dev/my.sonar.raya.Probe --es do $1 >/dev/null;sleep ${2:-3};}
+ready(){ for i in $(seq 60);do $A logcat -d -s HOST:I|grep -q ": connected @"&&break;sleep 1;done;$A logcat -d -s HOST:I|grep -q ": connected @";sleep 3;} # or stop here
 $A logcat -G 4M||true;$A logcat -c
 p prefs;h $G car 0;h $G connect
-for i in $(seq 60);do $A logcat -d -s HOST:I|grep -q ": connected @"&&break;sleep 1;done;$A logcat -d -s HOST:I|grep -q ": connected @" # or stop here
-sleep 3;p radio;p status
+ready;p radio;p status
 h $G car 2;p status                # the package name alone is not enough
 p trust;h $G car 2;p status
 h $G again;p status                # twenty more browsers come and go
 p lines 40;p songs 330             # twenty songs, each after 2.5 s with an artist only
-p mixed 13               # the title of another song is what the plain stream called this one
+p mixed 26               # the title of another song is what the plain stream called this one, and an artist who stayed behind
+p late 24                # a slow answer, for a song that is over
 p lines 8;h $O connect;h $O lyrics;p status  # another app presses the button: nothing
 h $G lyrics;p status;h $G lyrics;p status 5
 h $G car 9;p status;h $G car 2;p status 5;h $G car 0;p status;h $G car 2;p status;h $G bye;p status
 $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log.txt
-grep -v 'GOT\|PUT\|SONG' log.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK
+# The app is killed while a line is up and the car listens. The process that comes next knows nothing of it.
+P=my.sonar.raya.direct.test.dev;pid(){ $A shell ps -A 2>/dev/null|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';};low(){ $A shell ps|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';}
+old=$(pid);[ -n "$old" ]||old=$(low);[ -n "$old" ];$A logcat -c;h $G connect;ready;$A shell run-as $P kill -9 $old;sleep 8
+new=$(pid);[ -n "$new" ]||new=$(low);echo "killed $old, now ${new:-none}";[ "$old" != "$new" ]
+$A logcat -c;p prefs;h $G car 2;h $G connect;ready;p radio;p status;p trust;h $G car 2;p status;p lines 40;p status
+$A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log2.txt
+grep -v 'GOT\|PUT\|SONG' log.txt log2.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK;echo "after the app was killed:";python3 "$Q/judge.py" log2.txt $SDK restart

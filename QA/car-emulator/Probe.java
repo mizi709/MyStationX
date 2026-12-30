@@ -8,14 +8,15 @@ public final class Probe extends BroadcastReceiver {
  static int number;
  static android.media.MediaMetadata sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+(++number));return new android.media.MediaMetadata.Builder(m).putLong("probe.number",number).build();}
  /** As the player tells its listeners, in the order they were added. */
- static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
+ static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t+"|Ana  •  "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
  static final Runnable run=new Runnable(){public void run(){Audio a=Audio.live;if(a==null)return;a.lyricMode.ear.cursor=1_000_000_000_000L+(SystemClock.elapsedRealtime()-base)*1000;h.postDelayed(this,20);}};
  /** In the process that plays: Android may have ended the one before. */
  static void serve()throws Exception{if(web!=null)return;web=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));LyricSource.base="http://127.0.0.1:"+web.getLocalPort();
-  new Thread(()->{while(true)try(Socket c=web.accept()){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,k,"UTF-8"),t=q.substring(q.indexOf("track_name=")+11).split("&")[0];
-   StringBuilder l=new StringBuilder();for(int i=0;i<60;i++)l.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s-%d\n",i*2/60,i*2%60,t,i));
+  new Thread(()->{while(true)try{Socket s=web.accept();new Thread(()->{try(Socket c=s){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,k,"UTF-8"),t=q.substring(q.indexOf("track_name=")+11).split("&")[0];
+   if(t.startsWith("L"))Thread.sleep(6000); // a slow answer
+   StringBuilder l=new StringBuilder();for(int i=0;i<90;i++)l.append(String.format(Locale.ROOT,i%5==4?"[%02d:%02d.00]\n":"[%02d:%02d.00]%s-%d\n",i*2/60,i*2%60,t,i)); // every fifth has no words
    byte[] o=new org.json.JSONArray().put(new org.json.JSONObject().put("id",1).put("artistName","Ana").put("trackName",t).put("albumName","").put("duration",200).put("instrumental",false).put("syncedLyrics",l.toString())).toString().getBytes("UTF-8");
-   OutputStream w=c.getOutputStream();w.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());w.write(o);w.flush();}catch(Exception e){Log.w("PROBE","web "+e);}}).start();}
+   OutputStream w=c.getOutputStream();w.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());w.write(o);w.flush();}catch(Exception e){Log.w("PROBE","web "+e);}}).start();}catch(Exception e){Log.w("PROBE","web "+e);}}).start();}
  @Override public void onReceive(Context c,Intent i){try{go(c,i.getStringExtra("do"));}catch(Exception e){log("FAULT "+e);}}
  static void go(Context c,String d)throws Exception{
   Audio a=Audio.live;SharedPreferences p=c.getSharedPreferences("sona",0);
@@ -27,14 +28,18 @@ public final class Probe extends BroadcastReceiver {
   if(d.equals("off")||d.equals("on")){p.edit().putBoolean("car_lyrics",d.equals("on")).commit();log("choice "+d);}
   if(d.equals("lines")){name(a,"S1");h.postDelayed(()->log("lines done"),32000);}
   if(d.equals("songs")){n=0;songs(a);}
+  if(d.equals("late")){name(a,"L1");h.postDelayed(()->name(a,"L2"),3000);} // the answer for L1 comes when L2 is on
   if(d.equals("mixed")){ // Dot's case: the next title is, letter by letter, what the plain stream called this song
    LyricTitles t=a.lyricMode.titles;androidx.media3.common.MediaMetadata one=new androidx.media3.common.MediaMetadata.Builder().setTitle("Ana - M1").build(),two=one.buildUpon().setArtist("Budi").build();
-   log("SONG M1");a.onMediaMetadataChanged(one);t.onMediaMetadataChanged(one);t.onMetadata(new androidx.media3.common.Metadata(new androidx.media3.extractor.metadata.icy.IcyInfo(new byte[0],"Ana - M1",null)));
-   h.postDelayed(()->{log("SONG other");a.onMediaMetadataChanged(two);t.onMediaMetadataChanged(two);t.settle();},7000);
+   log("SONG M1|Ana  •  M1");a.onMediaMetadataChanged(one);t.onMediaMetadataChanged(one);t.onMetadata(new androidx.media3.common.Metadata(new androidx.media3.extractor.metadata.icy.IcyInfo(new byte[0],"Ana - M1",null)));
+   h.postDelayed(()->{log("SONG other|Budi  •  Ana - M1");a.onMediaMetadataChanged(two);t.onMediaMetadataChanged(two);t.settle();},9000);
+   // and the player keeps Budi, whose song is over, beside a title that names both
+   androidx.media3.common.MediaMetadata kept=one.buildUpon().setTitle("Ana - M2").setArtist("Budi").build();
+   h.postDelayed(()->{log("SONG M2|Ana  •  M2");a.onMediaMetadataChanged(kept);t.onMediaMetadataChanged(kept);t.onMetadata(new androidx.media3.common.Metadata(new androidx.media3.extractor.metadata.icy.IcyInfo(new byte[0],"Ana - M2",null)));},14000);
   }
  }
  /** Only an artist, as Dot described: nothing of the song before may come back in the 2.5 s until the title is there. */
- static void half(Audio a){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi"+n).build();log("SONG half");a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
+ static void half(Audio a){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi"+n).build();log("SONG half|");a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
  /** The next song 11 to 12.4 s after the one before: at any moment since the last line went out. An emulator without acceleration needs up to 6 s to find the lyrics. */
  static void songs(Audio a){if(n>=20){log("songs done");return;}half(a);h.postDelayed(()->{name(a,"N"+(++n));h.postDelayed(()->songs(a),11000+(n*7%15)*100);},2500);}
 }
