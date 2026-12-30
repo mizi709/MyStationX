@@ -40,6 +40,6 @@ $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log.txt
 P=my.sonar.raya.direct.test.dev;pid(){ $A shell ps -A 2>/dev/null|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';};low(){ $A shell ps|tr -d '\r'|awk -v p=$P '$NF==p{print $2}';}
 old=$(pid);[ -n "$old" ]||old=$(low);[ -n "$old" ];$A logcat -c;h $G connect;ready;$A shell run-as $P kill -9 $old;sleep 8
 new=$(pid);[ -n "$new" ]||new=$(low);echo "killed $old, now ${new:-none}";[ "$old" != "$new" ]
-$A logcat -c;p prefs;h $G car 2;h $G connect;ready;p radio;p status;p trust;h $G car 2;p status;p lines 40;p status
+p prefs;$A logcat -c;h $G connect;ready;h $G car 2;p radio;p status;p trust;h $G car 2;p status;p lines 40;p status
 $A logcat -d -s HOST:I PROBE:I AndroidRuntime:E >log2.txt
 grep -v 'GOT\|PUT\|SONG' log.txt log2.txt;python3 "$Q/judge_test.py" "$Q";python3 "$Q/judge.py" log.txt $SDK;echo "after the app was killed:";python3 "$Q/judge.py" log2.txt $SDK restart

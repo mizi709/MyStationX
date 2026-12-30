@@ -4,18 +4,20 @@ import android.app.*;import android.content.*;import android.database.*;import a
 public class Host extends Service {
  static MediaBrowser b;static MediaController c;static MediaController.Callback cb;static String was="";
  static void log(String s){Log.i("HOST",s+" @"+SystemClock.uptimeMillis());}
+ /** One listener at a time, also when the browser comes back by itself after the app was killed. */
+ static void deaf(){if(c!=null)try{c.unregisterCallback(cb);}catch(RuntimeException gone){}c=null;}
  public IBinder onBind(Intent i){return null;}
  public int onStartCommand(Intent i,int f,int id){
   String d=i.getStringExtra("do");log("do "+d);
-  if("connect".equals(d)){b=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(){
-    public void onConnected(){c=new MediaController(Host.this,b.getSessionToken());c.registerCallback(cb=new MediaController.Callback(){
+  if("connect".equals(d)){deaf();if(b!=null)b.disconnect();b=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(){
+    public void onConnected(){deaf();c=new MediaController(Host.this,b.getSessionToken());c.registerCallback(cb=new MediaController.Callback(){
      public void onMetadataChanged(MediaMetadata m){if(m==null){log("GOT null");return;}String s=m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+m.getLong("probe.number");log("GOT "+s);}
      public void onPlaybackStateChanged(PlaybackState p){StringBuilder x=new StringBuilder();for(PlaybackState.CustomAction a:p.getCustomActions())x.append(a.getAction()).append("=").append(a.getName()).append(";");if(!x.toString().equals(was)){was=x.toString();log("ACTIONS "+x);}}
     });log("connected");}public void onConnectionFailed(){log("REFUSED");}},null);b.connect();}
   if("again".equals(d)){for(int k=0;k<20;k++){MediaBrowser x=new MediaBrowser(this,new ComponentName("my.sonar.raya.direct.test.dev","my.sonar.raya.Audio"),new MediaBrowser.ConnectionCallback(),null);x.connect();new Handler().postDelayed(x::disconnect,1500);}}
   if("lyrics".equals(d)&&c!=null)c.getTransportControls().sendCustomAction("my.sonar.LYRICS",null);
   if("car".equals(d)){getSharedPreferences("s",0).edit().putInt("v",Integer.parseInt(i.getStringExtra("v"))).commit();sendBroadcast(new Intent("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED"));}
-  if("bye".equals(d)&&b!=null){c.unregisterCallback(cb);b.disconnect();c=null;}
+  if("bye".equals(d)&&b!=null){deaf();b.disconnect();}
   return START_NOT_STICKY;
  }
  public static class State extends ContentProvider {
