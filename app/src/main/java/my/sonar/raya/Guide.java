@@ -8,6 +8,13 @@ import static my.sonar.raya.Library.*;
 final class Guide {
  static final Map<String,List<String[]>> schedule=new HashMap<>();
  static long until;
+ /** How far the clock that the guide is written in runs ahead of the +0000 it claims. In December 2026 epg.pw wrote Malaysian time as if it were UTC. */
+ static long ahead;static final long MALAYSIA=28800000L;
+ private static final Pattern MORNING=Pattern.compile("(?i)\\b(pagi|breakfast|morning|subuh)\\b");
+ /** Programmes with a morning name tell which: they begin from five to eleven here, which is 21 to 3 in UTC. Without more of the one than of the other the label is believed. */
+ static int says(String start,String title){
+  int h=start.charAt(8)*10+start.charAt(9)-'0'*11;if(!MORNING.matcher(title).find())return 0;return h>=5&&h<11?1:h>=21||h<3?-1:0;
+ }
  static String key(String t){return t.toLowerCase(Locale.US).replaceAll(" hd$|^thr |fm$|[^a-z0-9]","").replace("ntv7didiktv","ntv7").replace("bloombergasia","bloombergtv");}
  static String utc(long now){
     SimpleDateFormat df=new SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US);
@@ -48,7 +55,7 @@ final class Guide {
     parse(in,now);
    }catch(Exception broken){cache.delete();}
   }
-  return at(key(x.t),utc(now));
+  return at(key(x.t),utc(now+ahead));
  }
  /** Replaces the cache only when the download is complete and holds current programmes. */
  static boolean install(File temp,File cache,long now){
@@ -68,7 +75,7 @@ final class Guide {
   Pattern channel=Pattern.compile("<channel id=\"(\\d+)\"");
   Pattern prog=Pattern.compile("<programme channel=\"(\\d+)\" start=\"([^\"]+)\" stop=\"([^\"]+)\"");
   BufferedReader reader=new BufferedReader(new InputStreamReader(in,"UTF-8"));
-  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+7200000);int size=0,open=0;boolean closed=false;
+  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+MALAYSIA+7200000);int size=0,open=0,here=0;boolean closed=false;
   while((line=reader.readLine())!=null){
    if((size+=line.length())>32000000)throw new IOException("EPG size");
    line=line.trim();
@@ -81,15 +88,16 @@ final class Guide {
    else if(line.startsWith("<programme ")){
     key=null;Matcher m=prog.matcher(line);if(!m.find())continue;
     start=m.group(2);end=m.group(3);
-    if(start.endsWith("+0000")&&end.endsWith("+0000")&&start.compareTo(high)<0&&end.compareTo(low)>0)key=ids.get(m.group(1));
+    if(start.endsWith("+0000")&&end.endsWith("+0000")&&start.length()==20)key=ids.get(m.group(1));
    }else if(key!=null&&line.startsWith("<title")&&line.contains("</title>")){
     String t=line.substring(line.indexOf('>')+1,line.lastIndexOf('<')).replace("&amp;","&").replace("&#39;","'");
-    if(!next.containsKey(key))next.put(key,new ArrayList<>());
-    next.get(key).add(new String[]{start,end,t});key=null;
+    here+=says(start,t);
+    if(start.compareTo(high)<0&&end.compareTo(low)>0){if(!next.containsKey(key))next.put(key,new ArrayList<>());
+    next.get(key).add(new String[]{start,end,t});}key=null;
    }
   }
   // XML that stops early must not replace a complete guide.
   if(!closed||open!=0||next.isEmpty())return false;
-  schedule.clear();schedule.putAll(next);return true;
+  schedule.clear();schedule.putAll(next);ahead=here>0?MALAYSIA:0;return true;
  }
 }

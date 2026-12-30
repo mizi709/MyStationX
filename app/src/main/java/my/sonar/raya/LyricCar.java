@@ -85,19 +85,16 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  /** Brings the engine in line with the rest. It stops at once and starts after the player is done with what it is doing. */
  void sync(){
   if(follow!=null&&(!wanted()||of!=a.item))drop();
-  h.removeCallbacks(settle);if(follow==null&&(wanted()||a.lyricMode.page!=null))h.post(settle);
+  h.removeCallbacks(settle);if(follow==null&&wanted())h.post(settle);
  }
  private void settle(){
-  if(follow!=null)return;
-  LyricMode.Page page=a.lyricMode.page;
-  if(!wanted()){if(page!=null)page.start();return;}
-  if(page!=null)page.rest();                     // one engine, and the car goes first
-  of=a.item;side=new Side();follow=a.lyricMode.take(a,side);
+  if(follow!=null||!wanted())return;
+  of=a.item;side=new Side();follow=a.lyricMode.take(a,side);put(); // the engine may have known the line already
  }
  /** The radio stops, another station comes, the car is gone or it was turned off. The choice itself stays. */
  void drop(){
-  Lyrics f=follow;follow=null;side=null;of=null;lyrics=null;how=-1;at=NOWHERE;said="";h.removeCallbacks(put);h.removeCallbacks(look);
-  if(f!=null)a.lyricMode.drop(f);blank();
+  Lyrics f=follow;Side s=side;follow=null;side=null;of=null;lyrics=null;how=-1;at=NOWHERE;said="";h.removeCallbacks(put);h.removeCallbacks(look);
+  if(f!=null)a.lyricMode.drop(f,s);blank();
  }
  /** What the player says, before it goes out. The titles are read in one place only, for the engine and for this. */
  void song(androidx.media3.common.MediaMetadata m){a.lyricMode.titles.onMediaMetadataChanged(m);}

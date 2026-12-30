@@ -31,6 +31,20 @@ public class GuideTest {
    assert !Guide.install(temp,cache,now);
    assert java.util.Arrays.equals(java.nio.file.Files.readAllBytes(cache.toPath()),good)&&Guide.at("tv1",Guide.utc(now)).equals("Berita");
   }
+  // 4 pm in Malaysia is 08:00 UTC. The guide as epg.pw writes it says 06:00 +0000 for the breakfast show; one that is right says 22:00.
+  long four=1798617600000L;String head="<channel id=\"9\">\n<display-name>MIX FM</display-name>\n<channel id=\"8\">\n<display-name>TV3</display-name>\n";
+  for(int off:new int[]{0,8}){
+   StringBuilder s=new StringBuilder(head);
+   for(int d=0;d<3;d++)for(String[] p:new String[][]{{"9","6","10","MIX Breakfast with Aishah"},{"9","10","15","MIX Days"},{"9","15","20","MIX Drive"},{"8","16","17","Kartun"},{"8","20","21","Buletin Utama"},{"8","0","1","Nightline"}}){
+    long day=1798588800000L+(d-1)*86400000L-off*hour;
+    s.append("<programme channel=\""+p[0]+"\" start=\""+Guide.utc(day+Long.parseLong(p[1])*hour)+"\" stop=\""+Guide.utc(day+Long.parseLong(p[2])*hour)+"\">\n<title>"+p[3]+"</title>\n</programme>\n");
+   }
+   java.nio.file.Files.write(temp.toPath(),gzip(s+"</tv>\n"));assert Guide.install(temp,cache,four);
+   for(Object[] q:new Object[][]{{"mix",0,"MIX Drive"},{"tv3",0,"Kartun"},{"mix",1,"MIX Drive"}})
+    assert Guide.at((String)q[0],Guide.utc(four+(Integer)q[1]*hour+Guide.ahead)).equals(q[2]):off+" "+q[0]+" "+q[1]+" "+Guide.at((String)q[0],Guide.utc(four+Guide.ahead));
+   assert Guide.ahead==(off==0?Guide.MALAYSIA:0):"offset "+off+" ahead "+Guide.ahead;
+  }
+  System.out.println("PASS Malaysian time that calls itself UTC is read as Malaysian time, and real UTC as UTC");
   temp.delete();cache.delete();dir.delete();
   System.out.println("PASS damaged, truncated, incomplete XML or empty guide downloads keep the last good cache");
  }

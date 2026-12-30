@@ -11,10 +11,28 @@ final class LyricMode {
  LyricTitles titles;
  Page page;                                      // the Ambient screen that is open, if any
  static AudioSink sink(Context c,AudioSink s){return c instanceof Audio?new LyricTap(s,((Audio)c).lyricMode.ear):s;}
- private Lyrics engine;
- /** The only way to an engine, so that there is never more than one. */
- Lyrics take(Audio a,Lyrics.Screen s){if(engine!=null)engine.close();engine=new Lyrics(a,s);engine.open();return engine;}
- void drop(Lyrics l){l.close();if(engine==l)engine=null;}
+ private Lyrics engine;private All all;
+ /** The only way to an engine, so that there is never more than one: Ambient and the car look at the same, and a line tapped on the phone is right in the car too. */
+ Lyrics take(Audio a,Lyrics.Screen s){
+  if(engine!=null&&!engine.runs()){engine=null;all=null;}
+  if(engine==null){all=new All();all.screens.add(s);(engine=new Lyrics(a,all)).open();}
+  else if(!all.screens.contains(s)){all.screens.add(s);s.lyrics(all.up);if(all.up!=null){s.place(all.how);s.line(all.at);}s.state(all.said);}
+  return engine;
+ }
+ /** One of them looks away. The engine stops with the last. */
+ void drop(Lyrics l,Lyrics.Screen s){
+  if(engine!=l){l.close();return;}
+  if(all.screens.size()==1&&all.screens.contains(s)){engine=null;l.close();all=null;}else if(all.screens.remove(s)){s.lyrics(null);s.state("");}
+ }
+ /** Tells everybody, and whoever comes later what was said last. */
+ private static final class All implements Lyrics.Screen {
+  final java.util.List<Lyrics.Screen> screens=new java.util.ArrayList<>();LyricLines up;int how=LyricSheet.FREE,at=-1;String said="";
+  private Lyrics.Screen[] now(){return screens.toArray(new Lyrics.Screen[0]);}
+  public void lyrics(LyricLines l){up=l;how=LyricSheet.FREE;at=-1;for(Lyrics.Screen s:now())s.lyrics(l);}
+  public void place(int h){how=h;for(Lyrics.Screen s:now())s.place(h);}
+  public void line(int i){at=i;for(Lyrics.Screen s:now())s.line(i);}
+  public void state(String t){said=t;for(Lyrics.Screen s:now())s.state(t);}
+ }
  void start(Audio a){titles=new LyricTitles(ear::heard);titles.moved=a.lyricCar::moved;a.p.addListener(titles);}
  private static String t(String en,String bm){return Library.ms?bm:en;}
  static boolean on(Context c){return c.getSharedPreferences("sona",0).getBoolean("lyrics",true);}
@@ -31,12 +49,11 @@ final class LyricMode {
   }
   void start(){
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
-   s.lyricMode.page=this;if(s.lyricCar.follow!=null)return; // the car has them; they come back here when it is done
-   notice(a.a);
+   s.lyricMode.page=this;notice(a.a);
    lyrics.back=a.toggle;follow=s.lyricMode.take(s,this);
   }
   void stop(){Audio s=Audio.live;if(s!=null&&s.lyricMode.page==this)s.lyricMode.page=null;rest();}
-  void rest(){Lyrics f=follow;follow=null;if(f!=null)f.a.lyricMode.drop(f);}
+  void rest(){Lyrics f=follow;follow=null;if(f!=null)f.a.lyricMode.drop(f,this);}
   public void lyrics(LyricLines l){
    boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
    lyrics.lines(l);how=-1;if(change)room(l!=null);label();

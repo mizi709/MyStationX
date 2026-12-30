@@ -43,7 +43,7 @@ final class LyricSource {
    List<LyricLines> out=query(a,t,artist,t,c,stats);
    // Punctuation/typography in broadcast metadata can cause a zero-result search.
    // Only retry the query, never relax exact artist/title or consensus validation.
-   String na=LyricMatch.artistKey(a),nt=LyricMatch.normalize(t);
+   String na=LyricMatch.artistKey(a),nt=LyricMatch.titleKey(t);
    if(out.isEmpty()&&stats.eligible==0&&stats.validResponse&&(!na.equals(a.toLowerCase(Locale.ROOT).trim())||!nt.equals(t.toLowerCase(Locale.ROOT).trim()))&&!na.isEmpty()&&!nt.isEmpty()){
     c.check();stats=new Stats();out=query(na,nt,artist,t,c,stats);c.detail="Normalized · "+c.detail;
    }
@@ -88,7 +88,7 @@ final class LyricSource {
   }
   stats.validResponse=true;stats.eligible=out.size();
   List<LyricLines> majority=most(out);stats.majority=majority.size();
-  List<LyricLines> result=LyricWords.settle(majority);
+  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);central(result);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
   else if(result.isEmpty())stats.reason="text disagreement";
@@ -112,8 +112,34 @@ final class LyricSource {
   // More than any song needs. None is left out to make room: it might be the one that disagrees.
   return out.size()>TIMINGS?new ArrayList<>():out;
  }
+ /**
+  * Some rows spell a line in their own way or break it elsewhere, so that few lines are left which all rows have. Then every
+  * line is put to the vote: the text that most rows have is taken, and of it only the lines whose words, in this order, are
+  * in more than half of all rows, copies counted. When more than a quarter would be hidden there are no lyrics, as always.
+  */
+ static List<LyricLines> vote(List<LyricLines> rows){
+  int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
+  List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
+  List<LyricLines> same=new ArrayList<>(),best=new ArrayList<>(),out=new ArrayList<>();
+  for(LyricLines l:all){List<LyricLines> g=new ArrayList<>();for(LyricLines x:all)if(Arrays.equals(LyricWords.of(l).lines,LyricWords.of(x).lines))g.add(x);if(g.size()>same.size())same=g;}
+  // One live recording among them must not take the song away either: most of these rows say when the lines come.
+  for(LyricLines l:same){List<LyricLines> g=new ArrayList<>();for(LyricLines x:same)if(LyricWords.near(l,x))g.add(x);if(g.size()>best.size())best=g;}
+  if(best.size()*2<=same.size())return out;
+  for(LyricLines x:best)if(out.isEmpty()||compare(out.get(out.size()-1),x)!=0)out.add(x);best=out;
+  if(best.isEmpty()||best.size()>TIMINGS)return new ArrayList<>();
+  LyricWords text=LyricWords.of(best.get(0));int[] votes=new int[text.lines.length];
+  String[] words=text.words();for(LyricLines l:all)text.count(words,LyricWords.of(l).words(),votes);
+  return LyricWords.settle(best,votes,n);
+ }
+ /** Until the singing has chosen, the first row is the one on screen: the one whose times are nearest the middle of all, not a long intro that only one has. */
+ private static void central(List<LyricLines> rows){
+  int n=rows.size();if(n<3)return;int lines=rows.get(0).places.length,first=0;long least=Long.MAX_VALUE;long[] off=new long[n],t=new long[n];
+  for(int k=0;k<lines;k++){for(int i=0;i<n;i++)t[i]=rows.get(i).places[k];long[] o=t.clone();Arrays.sort(o);for(int i=0;i<n;i++)off[i]+=Math.abs(t[i]-o[n/2]);}
+  for(int i=0;i<n;i++)if(off[i]<least){least=off[i];first=i;}
+  Collections.swap(rows,0,first);
+ }
  /** Those rows, with every line hidden that they do not all have. */
- static List<LyricLines> agreed(List<LyricLines> rows){return LyricWords.settle(most(rows));}
+ static List<LyricLines> agreed(List<LyricLines> rows){List<LyricLines> r=LyricWords.settle(most(rows));return r.isEmpty()?vote(rows):r;}
  /** Zero only for the same times with the same texts, cue by cue. */
  static int compare(LyricLines a,LyricLines b){
   if(a.size()!=b.size())return a.size()<b.size()?-1:1;

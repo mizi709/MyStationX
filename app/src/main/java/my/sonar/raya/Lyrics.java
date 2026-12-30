@@ -45,6 +45,7 @@ final class Lyrics {
   worker.execute(()->{try{if(model==null)model=Library.read(a.getAssets().open("voice.bin"),65536);voice=new LyricVoice(model);}catch(Exception e){voice=null;}});
   tick();
  }
+ boolean runs(){return open;}
  /** Looks now, not at the next tick. */
  void look(){if(open)tick();}
  void close(){
