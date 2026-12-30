@@ -5,7 +5,7 @@ public final class Probe extends BroadcastReceiver {
  static final Handler h=new Handler(Looper.getMainLooper());static int n;static long base;static ServerSocket web;
  static void log(String s){Log.i("PROBE",s+" @"+SystemClock.uptimeMillis());}
  /** run.sh puts this into the only setMetadata with something in it, in its copy. Every metadata gets a number. */
- static int number;
+ static int number;static volatile boolean voted;
  static android.media.MediaMetadata sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+(++number));return new android.media.MediaMetadata.Builder(m).putLong("probe.number",number).build();}
  /** As the player tells its listeners, in the order they were added. */
  static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t+"|Ana  •  "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
@@ -14,8 +14,12 @@ public final class Probe extends BroadcastReceiver {
  static void serve()throws Exception{if(web!=null)return;web=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));LyricSource.base="http://127.0.0.1:"+web.getLocalPort();
   new Thread(()->{while(true)try{Socket s=web.accept();new Thread(()->{try(Socket c=s){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,k,"UTF-8"),t=q.substring(q.indexOf("track_name=")+11).split("&")[0];
    if(t.startsWith("L"))Thread.sleep(6000); // a slow answer
-   StringBuilder l=new StringBuilder();for(int i=0;i<90;i++)l.append(String.format(Locale.ROOT,i%5==4?"[%02d:%02d.00]\n":"[%02d:%02d.00]%s-%d\n",i*2/60,i*2%60,t,i)); // every fifth has no words
-   byte[] o=new org.json.JSONArray().put(new org.json.JSONObject().put("id",1).put("artistName","Ana").put("trackName",t).put("albumName","").put("duration",200).put("instrumental",false).put("syncedLyrics",l.toString())).toString().getBytes("UTF-8");
+   // Five rows, each with other words in another ninth of the lines: only the vote finds the text of the first.
+   org.json.JSONArray all=new org.json.JSONArray();
+   for(int r=0;r<5;r++){StringBuilder l=new StringBuilder();for(int i=0;i<90;i++)l.append(String.format(Locale.ROOT,i%5==4?"[%02d:%02d.00]\n":"[%02d:%02d.00]%s-%d\n",i*2/60,i*2%60,r>0&&i%9==r?"other":t,i)); // every fifth has no words
+    all.put(new org.json.JSONObject().put("id",r+1).put("artistName","Ana").put("trackName",t).put("albumName","").put("duration",200).put("instrumental",false).put("syncedLyrics",l.toString()));}
+   if(!voted){voted=true;List<LyricLines> x=new ArrayList<>();for(int r=0;r<5;r++)x.add(LyricLines.parse(all.getJSONObject(r).getString("syncedLyrics")));log("VOTE without "+LyricWords.settle(LyricSource.most(x)).size()+" with "+LyricSource.read(all.toString(),"Ana",t).size());}
+   byte[] o=all.toString().getBytes("UTF-8");
    OutputStream w=c.getOutputStream();w.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());w.write(o);w.flush();}catch(Exception e){Log.w("PROBE","web "+e);}}).start();}catch(Exception e){Log.w("PROBE","web "+e);}}).start();}
  @Override public void onReceive(Context c,Intent i){try{go(c,i.getStringExtra("do"));}catch(Exception e){log("FAULT "+e);}}
  static void go(Context c,String d)throws Exception{

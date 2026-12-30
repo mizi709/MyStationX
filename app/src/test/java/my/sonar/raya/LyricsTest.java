@@ -1293,6 +1293,9 @@ public class LyricsTest{
   // The same for whoever joins between the two.
   c.drop();e.screen.place(LyricSheet.FREE);List<Integer> told=new ArrayList<>();Lyrics.Screen late=new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){told.add(i);}public void state(String s){}};
   a.lyricMode.take(a,late);e.screen.place(LyricSheet.ABOUT);assertTrue(told.toString(),told.isEmpty());e.screen.line(4);assertEquals(Arrays.asList(4),told);
+  // Joined when the time is known again but no line was told since: nothing to repeat. After that, the present one is.
+  a.lyricMode.drop(e,late);told.clear();e.screen.place(LyricSheet.FREE);e.screen.place(LyricSheet.ABOUT);a.lyricMode.take(a,late);assertTrue(told.toString(),told.isEmpty());
+  a.lyricMode.drop(e,late);e.screen.line(5);a.lyricMode.take(a,late);assertEquals(Arrays.asList(5),told);
   a.lyricMode.drop(e,late);a.lyricMode.drop(e,more);a.onDestroy();
  }
  /** The engine stopped by itself: Ambient, still open, and the car get the next one, and it is one. */
