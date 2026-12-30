@@ -1248,6 +1248,9 @@ public class LyricsTest{
   // A line that only half of the rows have is hidden, and with too many of those there is nothing.
   String[] one=w.clone();one[4]="kata lain sama sekali";List<LyricLines> h=LyricSource.vote(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good),LyricLines.parse(sheet(one,0,5)),LyricLines.parse(sheet(one,0,5))));assertFalse(h.isEmpty());for(LyricLines x:h){assertEquals("",x.shown(4));assertEquals(w[5],x.shown(5));}
   assertTrue(LyricSource.vote(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good),LyricLines.parse(sheet(odd,0,5)),LyricLines.parse(sheet(odd,0,5)))).isEmpty());
+  // A word between the others makes it another line, though all its words are there.
+  List<LyricLines> five=new ArrayList<>(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good)));for(String x:new String[]{"satu","dua","tiga"}){String[] in=w.clone();in[4]=in[4].replace("nombor","nombor "+x);five.add(LyricLines.parse(sheet(in,0,5)));}
+  for(LyricLines x:LyricSource.vote(five)){assertEquals("",x.shown(4));assertEquals(w[3],x.shown(3));}assertFalse(LyricSource.vote(five).isEmpty());
   // The live recording is sung faster: the others say when, and it is not among those chosen.
   String live=sheet(w,0,4);List<LyricLines> t=LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",good)+"]","Ana","Lagu");assertEquals(1,t.size());assertEquals(95000,t.get(0).time(19));
   assertTrue("one against one",LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+"]","Ana","Lagu").isEmpty());
