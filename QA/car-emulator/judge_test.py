@@ -101,6 +101,9 @@ def main():
   a='Ana  •  S1|≈ S1-3|ERA|art=true|#9';good=[(1,'PROBE','PUT '+a),(2,'HOST','GOT '+a),(2,'HOST','KILL'),(2,'HOST','DEAD'),(2,'HOST','connected'),(3,'PROBE','prefs'),(2,'HOST','HOLDS nothing')]
   def end(x):return killed(['12-29 10:12:29.061  %d  1 I %-8s: %s @%d'%(p,w,s,i) for i,(p,w,s) in enumerate(x)])[0]
   assert not end(good),end(good);print('PASS a good end')
+  late=[(1,'PROBE','PUT '+a),(2,'HOST','GOT '+a)] # the signal takes a second: before the car hears of the end that is the app alive, after it an old line
+  assert not end(good[:3]+late+good[3:]);print('PASS a line on its way while the signal is')
+  for x in (good[:4]+late+good[4:],good[:4]+late[1:]+good[4:]):assert [b for b in end(x) if 'after the end' in b];print('PASS fails on an end where: a line comes right after it')
   for x,why in [(good[:3]+good[4:],'not told'),(good[:4]+good[5:],'no new session'),(good[:6],'nobody looked'),(good[:6]+[(2,'HOST','HOLDS '+a)],'after the end'),(good[:5]+[(2,'HOST','GOT '+a)]+good[5:],'after the end'),([(1,'PROBE','PUT ERA|Ana|null|art=true|#9'),(2,'HOST','GOT ERA|Ana|null|art=true|#9')]+good[2:],'no line was up'),(good[:5]+[(1,'PROBE','prefs')]+good[6:],'same process')]:
     assert [b for b in end(x) if why in b],(why,end(x));print('PASS fails on an end where:',why)
 main()

@@ -96,14 +96,15 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
     len(sent),len(got),again,count(put,False,songs),count(come,False,songs),min(lines(s,come,False) for s in songs),count(put,True,noted),count(come,True,noted),max(0,slow),way[len(way)//2] if way else '-',way[-1] if way else '-',len(bad))
 def killed(log):
   """The log across the end of the app: a line is up, the app dies, the car is told so, and what it is given after that has no line of before."""
-  bad=[];up=None;dead=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None
+  # KILL is written just before the signal goes out. On a slow emulator the app lives on for a second and may send a line: it has ended when the car hears so.
+  bad=[];up=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None
   for l in log:
     m=re.search(r'\s(\d+)\s+\d+ I (HOST|PROBE)\s*: (.*?)(?: @\d+)?\s*$',l)
     if not m:continue
     pid,who,say=m.groups()
     if say=='KILL':kill=True
     elif who=='PROBE':
-      (after if kill else app).add(pid)
+      (after if told else app).add(pid)
       if say.startswith('PUT ') and not kill:sent=say[4:]
     elif say.startswith('GOT ') and not kill:up=say[4:]
     elif not kill:pass
@@ -112,7 +113,7 @@ def killed(log):
     elif say.startswith(('GOT ','HOLDS ')):
       x=say.split(' ',1)[1]
       if say[0]=='H' and back:holds=x
-      if x.count('|')>2 and line(x):bad.append('after the end: '+say)
+      if told and x.count('|')>2 and line(x):bad.append('after the end: '+say)
   if not kill:bad.append('nothing was killed')
   if not up or not line(up) or not line(up)[0] or up!=sent:bad.append('no line was up: %s'%up)
   if not told:bad.append('the car was not told')
