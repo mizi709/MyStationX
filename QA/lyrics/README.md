@@ -20,6 +20,8 @@ Which words may be shown is decided by steps 1 to 3 below in every case. With th
 1. The station is one of the ten, and names an artist and a title.
 2. LRCLIB has rows for that artist, title and kind of version, and more than half of the rows share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer that names a row twice or has more than 40 rows, more than 20 different timings or 100,000 letters means no lyrics. That is counted before the text is worked on.
 3. Rhythm never chooses between texts (`LyricWords.settle`). Only lines that all these rows have, with the same words, in the same order and within 2 s of the same place in the song, may be shown. The others are hidden in every row. If more than a quarter of the lines of any row would be hidden, there are no lyrics. Rows of which the lines are also within 0.7 s of each other are taken together; those with other times stay rivals, and only between those does the singing decide. A hidden line still counts as singing, and while it is sung no line is bright.
+
+   **When that leaves nothing** (since 0.9.3), the rows vote (`LyricSource.vote`). The text that most rows have, word for word, is taken; at least two must have it. Of it only those lines are shown whose words are, one after the other, in more than half of all accepted rows, copies counted and wherever the rows break their lines. More than a quarter hidden still means no lyrics. When the rows with this text have the lines at different times, as a live recording does, more than half of them must be within a second of one another, and only those are used. The row nearest the middle of all is on screen until the singing chooses. So a minority can no longer veto a song. The price is that a row of another version no longer warns either.
 4. The lyric lines fit the singing heard at all (`LyricTracker.MATCH`), and they fit at one place only (`LyricGate.SHOW`). Rivals count against each other with the root of the odds the singing gives: 100 to 1 counts as 10 to 1.
 5. Two such fits in a row would show the same words at the same time (`LyricGate`). Two rows count as the same only when they have the same lines with the same words, one for one, each within a second (`LyricWords`); only capitals and punctuation are passed over. Cues without words are left out of the comparison and never shown; instead no line stays bright for more than ten seconds, in every row alike. The lines before and after it stay on screen, dim, also in a pause. That place is the anchor. A fit that strays from it by more than half a second, or a second when it is of another row, or shows other words in even one line, takes the lyrics down.
 
@@ -47,7 +49,21 @@ Twice in a row ten seconds that differ from what is remembered for their place, 
 
 The true times come from speech recognition matched to the lyrics, not from people. Recordings, lyrics and speech recognition output are copyrighted or bulky and must never be committed.
 
-## Result of the present rules
+## Since 0.9.3: the vote
+
+30 December 2026. 163 titles, about half from recorded broadcasts and half picked by hand as often played, with LRCLIB's real answers: 146 had rows, lyrics came up for 79 before and for 138 with the vote.
+
+The 86 recordings that match them were replayed with the present code. 76 had lyrics; the test below had 47.
+
+| | |
+|---|---|
+| The first row, started where the song really began | within 1 s for 70 of 76 songs, within 2 s for 73, at most 17 s off |
+| Tuned in at every 15 s of each song | shown in 166 of 1,064 tries, median 100 s after tuning in |
+| of these more than 4 s off at some time | 3 tries of 2 songs, 0.8% of the time shown |
+
+Showing a place sooner was tried and left out: with half the certainty lyrics were there within 45 s in at most 10% of the tries, and 9% to 12% of the time in the wrong place. These recordings were used to make the rules, so this is not a blind result.
+
+## Result of the rules before the vote
 
 Recorded broadcasts replayed on a PC, 28 December 2026: 47 songs with usable lyrics and clear true times, from two sets that were both used while the rules were made. So these are not blind results.
 

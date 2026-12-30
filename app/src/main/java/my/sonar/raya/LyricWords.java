@@ -97,14 +97,14 @@ final class LyricWords {
  String[] words(){return String.join(" ",lines).split(" ");}
  /** One more vote for each line of which the other text has all words, in the order in which most of both texts agree. */
  void count(String[] mine,String[] other,int[] votes){
-  boolean[] has=new boolean[mine.length];int a=0,az=mine.length,bz=other.length;
-  while(a<az&&a<bz&&mine[a].equals(other[a]))has[a++]=true;       // mostly the same: what is left is little work
-  while(az>a&&bz>a&&mine[az-1].equals(other[bz-1])){has[--az]=true;bz--;}
+  int[] at=new int[mine.length];Arrays.fill(at,-1);int a=0,az=mine.length,bz=other.length; // where each word is in the other
+  while(a<az&&a<bz&&mine[a].equals(other[a])){at[a]=a;a++;}       // mostly the same: what is left is little work
+  while(az>a&&bz>a&&mine[az-1].equals(other[bz-1]))at[--az]=--bz;
   int n=az-a,m=bz-a;if((long)n*m>WORK)return;
   int[][] c=new int[n+1][m+1];
   for(int i=n-1;i>=0;i--)for(int k=m-1;k>=0;k--)c[i][k]=mine[a+i].equals(other[a+k])?c[i+1][k+1]+1:Math.max(c[i+1][k],c[i][k+1]);
-  for(int i=0,k=0;i<n&&k<m;)if(mine[a+i].equals(other[a+k])){has[a+i]=true;i++;k++;}else if(c[i+1][k]>=c[i][k+1])i++;else k++;
-  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int z=i+lines[l].split(" ").length;i<z;i++)every&=has[i];if(every)votes[l]++;}
+  for(int i=0,k=0;i<n&&k<m;)if(mine[a+i].equals(other[a+k])){at[a+i]=a+k;i++;k++;}else if(c[i+1][k]>=c[i][k+1])i++;else k++;
+  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s||at[i]==at[i-1]+1);if(every)votes[l]++;}
  }
  private static final long WORK=4000000;
  /** Whether two rows with one text have all but an eighth of the lines at the same place in the song, wherever the song itself starts. */

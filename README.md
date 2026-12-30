@@ -18,8 +18,12 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Told once:** where the phone has Android Auto, the app says on opening what is shown and what is sent to lrclib.net (and np.tritondigital.com for Suria FM), with a button to turn it off. Lyrics do not wait for that.
 - **For passengers.** The app cannot tell whether the car moves. The driver must not read lyrics, and Google's rules for media apps in cars (ST-1) do not allow text that scrolls by itself. Android Auto decides what it shows.
 - **Songs:** the line is taken away before the name of the next song or station goes out, and comes only while the lyrics are of the very title that the station gave last, artist and title both.
+- **Lyrics of more songs:** of 163 titles heard on air or often played, lyrics now come up for 138; it was 79. LRCLIB has them for 146. One row that spells or times a song in its own way used to take the whole song away. Now each line is put to the vote of all rows. "Last Friday Nite (TGIF)" is found as "Last Friday Night (T.G.I.F.)".
+- **Ambient and the car together:** the phone's Ambient mode keeps its lyrics while a car is connected. A line tapped there is right in the car too.
+- **Tuned in halfway:** nobody says where in the song we are, so the car shows only its name until the singing gives it away, which takes over a minute and mostly fails, or until the next song. On Fly FM, Kool 101 and Suria FM that holds for every song.
+- **Programme guide:** EPG.pw writes Malaysian time as if it were UTC, so radio and TV named the programme of eight hours before. The app now tells from the morning programmes which it is.
 - **Prayer:** the names stand in the middle above their times.
-- **Tested:** one short test of a Dev build in a parked Honda Civic, where the lyrics came up. It showed that Android Auto there has room for a title and an artist only. The changes made after it have not been in a car yet.
+- **Tested:** two short tests of Dev builds in a parked Honda Civic. In the first lyrics came up, and it showed that Android Auto there has room for a title and an artist only. In the second none did: some songs were turned down for one odd row, others had been joined halfway. The changes made after it have not been in a car yet.
 
 ## 0.9.2 • Lyrics stay for every song
 
