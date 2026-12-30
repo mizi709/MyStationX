@@ -88,7 +88,7 @@ final class LyricSource {
   }
   stats.validResponse=true;stats.eligible=out.size();
   List<LyricLines> majority=most(out);stats.majority=majority.size();
-  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);central(result);
+  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);else central(result);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
   else if(result.isEmpty())stats.reason="text disagreement";
@@ -114,23 +114,37 @@ final class LyricSource {
  }
  /**
   * Some rows spell a line in their own way or break it elsewhere, so that few lines are left which all rows have. Then every
-  * line is put to the vote: the text that most rows have is taken, and of it only the lines whose words, with none between, are
-  * in more than half of all rows, copies counted. When more than a quarter would be hidden there are no lyrics, as always.
+  * line is put to the vote. Anyone can send in a text twice, so copies have one vote together, whatever their number, IDs or
+  * times: a line is shown when its words, with none between, are in more than half of the different texts. With two texts that
+  * is what both say, and then a line must be the same to its end. When more than a quarter would be hidden there are no lyrics, as always.
   */
  static List<LyricLines> vote(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
-  List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
-  List<LyricLines> same=new ArrayList<>(),best=new ArrayList<>(),out=new ArrayList<>();
-  int kinds=0;for(int i=0;i<n;i++)if(i==0||compare(all.get(i-1),all.get(i))!=0)kinds++;if(kinds>TIMINGS)return out;
-  for(LyricLines l:all){List<LyricLines> g=new ArrayList<>();for(LyricLines x:all)if(Arrays.equals(LyricWords.of(l).lines,LyricWords.of(x).lines))g.add(x);if(g.size()>same.size())same=g;}
-  if(same.size()<2)return out;                   // each says something else: nobody to believe
-  // One live recording among them must not take the song away either: most of these rows say when the lines come.
-  for(LyricLines l:same){List<LyricLines> g=new ArrayList<>();for(LyricLines x:same)if(LyricWords.near(l,x))g.add(x);if(g.size()>best.size())best=g;}
-  if(best.size()*2<=same.size())return out;
-  for(LyricLines x:best)if(out.isEmpty()||compare(out.get(out.size()-1),x)!=0)out.add(x);best=out;
-  LyricWords text=LyricWords.of(best.get(0));int[] votes=new int[text.lines.length];
-  String[] words=text.words();for(LyricLines l:all)text.count(words,LyricWords.of(l).words(),votes);
-  return LyricWords.settle(best,votes,n);
+  List<LyricLines> all=new ArrayList<>(rows),out=new ArrayList<>();Collections.sort(all,LyricSource::compare);
+  List<List<LyricLines>> texts=new ArrayList<>();int kinds=0;
+  next:for(int i=0;i<n;i++){
+   LyricLines l=all.get(i);if(i==0||compare(all.get(i-1),l)!=0)kinds++;
+   for(List<LyricLines> g:texts)if(Arrays.equals(LyricWords.of(g.get(0)).lines,LyricWords.of(l).lines)){g.add(l);continue next;}
+   texts.add(new ArrayList<>(Collections.singletonList(l)));
+  }
+  if(kinds>TIMINGS)return out;
+  List<LyricLines> best=null;int[] votes=null;int most=0;
+  for(List<LyricLines> g:texts){
+   LyricWords t=LyricWords.of(g.get(0));int[] v=new int[t.lines.length];String[] words=t.words();
+   for(List<LyricLines> o:texts)t.count(words,LyricWords.of(o.get(0)),texts.size()==2,v);
+   int shown=0;for(int x:v)if(x*2>texts.size())shown++;
+   if(shown>most||shown==most&&best!=null&&g.size()>best.size()){most=shown;best=g;votes=v;}
+  }
+  if(best==null)return out;
+  // Other times, as of a live recording, stay rivals: only the singing chooses between them. Until then the largest group is on screen.
+  List<List<LyricLines>> times=new ArrayList<>();
+  for(LyricLines l:best){List<LyricLines> at=null;for(List<LyricLines> g:times)if(LyricWords.near(g.get(0),l)){at=g;break;}if(at==null)times.add(at=new ArrayList<>());at.add(l);}
+  Collections.sort(times,(x,y)->y.size()-x.size());
+  for(List<LyricLines> g:times){
+   List<LyricLines> one=new ArrayList<>();for(LyricLines x:g)if(one.isEmpty()||compare(one.get(one.size()-1),x)!=0)one.add(x);
+   List<LyricLines> r=LyricWords.settle(one,votes,texts.size());if(r.isEmpty())return r;central(r);out.addAll(r);
+  }
+  return out;
  }
  /** Until the singing has chosen, the first row is the one on screen: the one whose times are nearest the middle of all, not a long intro that only one has. */
  private static void central(List<LyricLines> rows){

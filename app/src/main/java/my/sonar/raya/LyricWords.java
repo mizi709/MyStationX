@@ -95,8 +95,13 @@ final class LyricWords {
  /** Less than the second that agree() allows, as each row's start is found on its own. And less than a line takes: further off, the same words are another line. */
  static final int APART=700,PLACE=2000;
  String[] words(){return String.join(" ",lines).split(" ");}
- /** One more vote for each line of which the other text has all words, in the order in which most of both texts agree. */
- void count(String[] mine,String[] other,int[] votes){
+ /**
+  * One more vote for each line of which the other text has all words, with none between. When whole is set, neither may there
+  * be one before or after them on the same line: "satu dua" is not "satu dua tiga". Where the two only break the lines elsewhere, all words are there; and what stands
+  * in the place of a neighbour that the other has not is that line's matter.
+  */
+ void count(String[] mine,LyricWords text,boolean whole,int[] votes){
+  String[] other=text.words();BitSet edge=new BitSet();int e=0;for(String l:text.lines){edge.set(e);e+=l.split(" ").length;}edge.set(e);
   int[] at=new int[mine.length];Arrays.fill(at,-1);int a=0,az=mine.length,bz=other.length; // where each word is in the other
   while(a<az&&a<bz&&mine[a].equals(other[a])){at[a]=a;a++;}       // mostly the same: what is left is little work
   while(az>a&&bz>a&&mine[az-1].equals(other[bz-1]))at[--az]=--bz;
@@ -104,7 +109,7 @@ final class LyricWords {
   int[][] c=new int[n+1][m+1];
   for(int i=n-1;i>=0;i--)for(int k=m-1;k>=0;k--)c[i][k]=mine[a+i].equals(other[a+k])?c[i+1][k+1]+1:Math.max(c[i+1][k],c[i][k+1]);
   for(int i=0,k=0;i<n&&k<m;)if(mine[a+i].equals(other[a+k])){at[a+i]=a+k;i++;k++;}else if(c[i+1][k]>=c[i][k+1])i++;else k++;
-  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s||at[i]==at[i-1]+1);if(every)votes[l]++;}
+  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s?!whole||i>0&&(at[i-1]<0||at[i-1]==at[i]-1)||edge.get(at[i]):at[i]==at[i-1]+1);if(whole&&every&&(i==mine.length||at[i]>=0&&at[i]!=at[i-1]+1)&&!edge.get(at[i-1]+1))every=false;if(every)votes[l]++;}
  }
  private static final long WORK=4000000;
  /** Whether two rows with one text have all but an eighth of the lines at the same place in the song, wherever the song itself starts. */

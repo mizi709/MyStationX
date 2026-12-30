@@ -16,7 +16,7 @@ final class LyricMode {
  Lyrics take(Audio a,Lyrics.Screen s){
   if(engine!=null&&!engine.runs()){engine=null;all=null;}
   if(engine==null){all=new All();all.screens.add(s);(engine=new Lyrics(a,all)).open();}
-  else if(!all.screens.contains(s)){all.screens.add(s);s.lyrics(all.up);if(all.up!=null){s.place(all.how);s.line(all.at);}s.state(all.said);}
+  else if(!all.screens.contains(s)){all.screens.add(s);s.lyrics(all.up);if(all.up!=null&&all.how!=LyricSheet.FREE){s.place(all.how);if(all.at!=NOWHERE)s.line(all.at);}s.state(all.said);}
   return engine;
  }
  /** One of them looks away. The engine stops with the last. */
@@ -25,12 +25,14 @@ final class LyricMode {
   if(all.screens.size()==1&&all.screens.contains(s)){engine=null;l.close();all=null;}else if(all.screens.remove(s)){s.lyrics(null);s.state("");}
  }
  /** Tells everybody, and whoever comes later what was said last. */
+ private static final int NOWHERE=-2;               // no line, or one from before the time was lost: not to be told to anybody
  private static final class All implements Lyrics.Screen {
-  final java.util.List<Lyrics.Screen> screens=new java.util.ArrayList<>();LyricLines up;int how=LyricSheet.FREE,at=-1;String said="";
+  final java.util.List<Lyrics.Screen> screens=new java.util.ArrayList<>();LyricLines up;int how=LyricSheet.FREE,at=NOWHERE;String said="";
   private Lyrics.Screen[] now(){return screens.toArray(new Lyrics.Screen[0]);}
-  public void lyrics(LyricLines l){up=l;how=LyricSheet.FREE;at=-1;for(Lyrics.Screen s:now())s.lyrics(l);}
-  public void place(int h){how=h;for(Lyrics.Screen s:now())s.place(h);}
+  public void lyrics(LyricLines l){up=l;how=LyricSheet.FREE;at=NOWHERE;for(Lyrics.Screen s:now())s.lyrics(l);}
+  public void place(int h){how=h;if(h==LyricSheet.FREE)at=NOWHERE;for(Lyrics.Screen s:now())s.place(h);}
   public void line(int i){at=i;for(Lyrics.Screen s:now())s.line(i);}
+  public void why(String t){for(Lyrics.Screen s:now())s.why(t);}
   public void state(String t){said=t;for(Lyrics.Screen s:now())s.state(t);}
  }
  void start(Audio a){titles=new LyricTitles(ear::heard);titles.moved=a.lyricCar::moved;a.p.addListener(titles);}
@@ -47,12 +49,16 @@ final class LyricMode {
    test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setSingleLine(false);test.setMaxLines(2);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
    info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
-  void start(){
+  private boolean open;
+  void start(){open=true;look();}
+  /** Also when the engine stopped by itself, or the player was started anew: nobody has to close Ambient for that. */
+  void look(){
+   if(!open)return;Lyrics f=follow;if(f!=null&&(!f.runs()||f.a!=Audio.live))rest();
    Audio s=Audio.live;if(s==null||follow!=null||!on(a.a))return;
    s.lyricMode.page=this;notice(a.a);
    lyrics.back=a.toggle;follow=s.lyricMode.take(s,this);
   }
-  void stop(){Audio s=Audio.live;if(s!=null&&s.lyricMode.page==this)s.lyricMode.page=null;rest();}
+  void stop(){open=false;Audio s=Audio.live;if(s!=null&&s.lyricMode.page==this)s.lyricMode.page=null;rest();}
   void rest(){Lyrics f=follow;follow=null;if(f!=null)f.a.lyricMode.drop(f,this);}
   public void lyrics(LyricLines l){
    boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
@@ -61,6 +67,11 @@ final class LyricMode {
   public void line(int i){lyrics.at(i,how);}
   public void place(int h){if(h==how)return;how=h;if(h==LyricSheet.FREE)lyrics.at(-1,h);label();}
   public void state(String s){said=s;label();}
+  private TextView why;
+  public void why(String s){
+   if(why==null){why=a.a.txt("",10,a.a.muted,false);why.setSingleLine(false);why.setMaxLines(2);why.setGravity(Gravity.CENTER);info.addView(why,-1,-2);}
+   String t="DEV · "+s;if(!t.contentEquals(why.getText()))why.setText(t);
+  }
   /** One line above the lyrics says how sure their time is, and what to do about it. */
   private void label(){
    String s=lyrics.lines==null?said:how==LyricSheet.ABOUT?(a.automatic?t("Lyrics • approximate time","Lirik • masa anggaran"):a.a.tv?t("Approximate • ▲ and OK on the right line","Anggaran • ▲ dan OK pada baris yang betul"):t("Approximate • tap the right line to correct","Anggaran • tekan baris yang betul jika lari"))

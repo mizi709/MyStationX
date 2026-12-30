@@ -10,10 +10,23 @@ final class Guide {
  static long until;
  /** How far the clock that the guide is written in runs ahead of the +0000 it claims. In December 2026 epg.pw wrote Malaysian time as if it were UTC. */
  static long ahead;static final long MALAYSIA=28800000L;
- private static final Pattern MORNING=Pattern.compile("(?i)\\b(pagi|breakfast|morning|subuh)\\b");
- /** Programmes with a morning name tell which: they begin from five to eleven here, which is 21 to 3 in UTC. Without more of the one than of the other the label is believed. */
- static int says(String start,String title){
-  int h=start.charAt(8)*10+start.charAt(9)-'0'*11;if(!MORNING.matcher(title).find())return 0;return h>=5&&h<11?1:h>=21||h<3?-1:0;
+ /** Programmes that are live at a fixed time here, by station: weekday mornings at six on the radio, the news at eight in the evening on TV. */
+ private static final Map<String,String> LIVE=new HashMap<>();
+ static{for(String[] x:new String[][]{{"era","3 pagi era"},{"sinar","pagi di sinar"},{"gegar","bro pagi gegar"},{"mix","mix breakfast with"},{"hitz","hitz morning crew with"},{"lite","the lite breakfast with"},{"tv1","berita perdana"},{"tv3","buletin utama"}})LIVE.put(x[0],x[1]);}
+ /** 1 when such a programme begins at its hour by Malaysian time, 2 when at that hour by UTC, else 0: repeats, other names and other stations tell nothing. */
+ static int says(String key,String start,String title){
+  String name=LIVE.get(key),t=title.toLowerCase(Locale.US).replaceFirst("^\\(l\\) *","");if(name==null||!t.startsWith(name))return 0;
+  boolean tv=key.startsWith("tv");String at=start.substring(8,12);
+  if(at.equals(tv?"2000":"0600"))return tv||weekday(start)?1:0;
+  // Six on Monday morning is ten on Sunday evening.
+  return at.equals(tv?"1200":"2200")&&(tv||weekday(utc(time(start)+MALAYSIA)))?2:0;
+ }
+ private static long time(String s){try{return new SimpleDateFormat("yyyyMMddHHmmss Z",Locale.US).parse(s).getTime();}catch(java.text.ParseException e){return 0;}}
+ private static boolean weekday(String s){Calendar c=Calendar.getInstance(TimeZone.getTimeZone("UTC"));c.setTimeInMillis(time(s));int d=c.get(Calendar.DAY_OF_WEEK);return d!=Calendar.SATURDAY&&d!=Calendar.SUNDAY;}
+ /** One station has one say, and none when it contradicts itself. Three must say Malaysian time and not one UTC; else the label is believed. */
+ static long ahead(Map<String,Integer> said){
+  int here=0;for(int v:said.values()){if(v==2)return 0;if(v==1)here++;}
+  return here>=3?MALAYSIA:0;
  }
  static String key(String t){return t.toLowerCase(Locale.US).replaceAll(" hd$|^thr |fm$|[^a-z0-9]","").replace("ntv7didiktv","ntv7").replace("bloombergasia","bloombergtv");}
  static String utc(long now){
@@ -71,11 +84,11 @@ final class Guide {
  }
  static boolean parse(InputStream in,long now)throws Exception{
   Map<String,String> ids=new HashMap<>();
-  Map<String,List<String[]>> next=new HashMap<>();
+  Map<String,List<String[]>> next=new HashMap<>();Map<String,Integer> said=new HashMap<>();
   Pattern channel=Pattern.compile("<channel id=\"(\\d+)\"");
   Pattern prog=Pattern.compile("<programme channel=\"(\\d+)\" start=\"([^\"]+)\" stop=\"([^\"]+)\"");
   BufferedReader reader=new BufferedReader(new InputStreamReader(in,"UTF-8"));
-  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+MALAYSIA+7200000);int size=0,open=0,here=0;boolean closed=false;
+  String line,id="",key=null,start="",end="",low=utc(now),high=utc(now+MALAYSIA+7200000);int size=0,open=0;boolean closed=false;
   while((line=reader.readLine())!=null){
    if((size+=line.length())>32000000)throw new IOException("EPG size");
    line=line.trim();
@@ -91,13 +104,13 @@ final class Guide {
     if(start.endsWith("+0000")&&end.endsWith("+0000")&&start.length()==20)key=ids.get(m.group(1));
    }else if(key!=null&&line.startsWith("<title")&&line.contains("</title>")){
     String t=line.substring(line.indexOf('>')+1,line.lastIndexOf('<')).replace("&amp;","&").replace("&#39;","'");
-    here+=says(start,t);
+    int v=says(key,start,t);if(v!=0){Integer w=said.get(key);said.put(key,w==null?v:w|v);}
     if(start.compareTo(high)<0&&end.compareTo(low)>0){if(!next.containsKey(key))next.put(key,new ArrayList<>());
     next.get(key).add(new String[]{start,end,t});}key=null;
    }
   }
   // XML that stops early must not replace a complete guide.
   if(!closed||open!=0||next.isEmpty())return false;
-  schedule.clear();schedule.putAll(next);ahead=here>0?MALAYSIA:0;return true;
+  schedule.clear();schedule.putAll(next);ahead=ahead(said);return true;
  }
 }

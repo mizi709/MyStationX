@@ -97,7 +97,7 @@ final class Ambient extends Dialog {
   Audio s=Audio.live;
   if(!running)return;
   if(s==null||s.item==null||s.item.k!=0||(automatic&&!s.requested())){dismiss();return;}
-  station.setText(s.item.t);String text=s.status();
+  lyricMode.look();station.setText(s.item.t);String text=s.status();
   if(!text.contentEquals(track.getText()))track.setText(text);
   toggle.setText(a.pauseText(s));
   Bitmap b=s.song.cover!=null?s.song.cover:s.artwork;

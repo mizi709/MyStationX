@@ -84,7 +84,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
 
  /** Brings the engine in line with the rest. It stops at once and starts after the player is done with what it is doing. */
  void sync(){
-  if(follow!=null&&(!wanted()||of!=a.item))drop();
+  if(follow!=null&&(!wanted()||of!=a.item||!follow.runs()))drop();
   h.removeCallbacks(settle);if(follow==null&&wanted())h.post(settle);
  }
  private void settle(){

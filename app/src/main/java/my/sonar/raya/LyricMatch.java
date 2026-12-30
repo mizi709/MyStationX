@@ -1,6 +1,7 @@
 package my.sonar.raya;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.regex.*;
 /** Names only. That they match proves neither which recording is on air nor any right to its lyrics. */
 final class LyricMatch {
     /** Longest song, in milliseconds. */
@@ -23,15 +24,13 @@ final class LyricMatch {
     }
     /** Audited explicit alias; a name match is still not a recording/version match. */
     static String artistKey(String s){String n=normalize(s);return n.equals("uk s")||n.equals("u k s")||n.equals("uks")?"ukays":n;}
-    /** A title in one spelling: stations write "Nite" and "TGIF" where the catalogue has "Night" and "T.G.I.F." Only how a word is spelled, never which words there are. */
+    private static final Pattern DOTTED=Pattern.compile("(?<![\\p{L}\\p{N}.])(?:\\p{L}\\.){2,}(?:\\p{L}(?![\\p{L}\\p{N}]))?");
+    /** A title in one spelling: stations write "Nite" and "TGIF" where the catalogue has "Night" and "T.G.I.F." Only how a word is spelled, never which words there are: letters are one word only with a full stop after each. */
     static String titleKey(String s){
-        String[] all=normalize(s).split(" ");StringBuilder b=new StringBuilder();
-        for(int i=0;i<all.length;){
-            int z=i;while(z<all.length&&all[z].length()==1&&all[z].charAt(0)>='a'&&all[z].charAt(0)<='z')z++;
-            if(b.length()>0)b.append(' ');
-            if(z-i>2)while(i<z)b.append(all[i++]);     // three letters or more, so that "U & I" is not "UI"
-            else{String w=all[i++];b.append(w.equals("nite")?"night":w.equals("tonite")?"tonight":w.equals("thru")?"through":w);}
-        }
+        if(s==null)return "";
+        Matcher m=DOTTED.matcher(s);StringBuffer in=new StringBuffer();while(m.find())m.appendReplacement(in,m.group().replace(".","")+" ");m.appendTail(in);
+        StringBuilder b=new StringBuilder();
+        for(String w:normalize(in.toString()).split(" ")){if(b.length()>0)b.append(' ');b.append(w.equals("nite")?"night":w.equals("tonite")?"tonight":w.equals("thru")?"through":w);}
         return b.toString();
     }
     private static final Set<String> VERSIONS=new HashSet<>(Arrays.asList("live","concert","konsert","unplugged","acoustic","akustik",

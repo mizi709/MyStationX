@@ -1238,10 +1238,13 @@ public class LyricsTest{
  @Test public void oneStrangeRowDoesNotTakeTheSongAway()throws Exception{
   String[] w=new String[20];for(int i=0;i<20;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu ini";
   String good=sheet(w,0,5);String[] odd=w.clone();for(int i=0;i<8;i++)odd[i*2]="baris no "+(char)('a'+i*2)+" lagu ini";
-  for(int[] n:new int[][]{{1,1,0},{2,1,1},{3,2,1},{14,2,1}}){ // good, odd, usable
+  for(int[] n:new int[][]{{1,1,0},{2,1,0},{3,2,0},{14,2,0},{2,14,0}}){ // good, odd, usable
    List<String> r=new ArrayList<>();for(int i=0;i<n[0]+n[1];i++)r.add(row(i+1,"Ana","Lagu","",i<n[0]?good:sheet(odd,0,5)));
    for(int seed=0;seed<5;seed++){Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertEquals(Arrays.toString(n),n[2]>0,!l.isEmpty());if(n[2]>0)assertEquals(w[0],l.get(0).shown(0));}
   }
+  // Two more who write each another line their own way: the text that the others bear out, but for nothing.
+  String[] p=w.clone(),q=w.clone(),z=w.clone();p[3]="lain satu";q[7]="lain dua";for(int i=0;i<8;i++)z[i*2]=odd[i*2];
+  for(int seed=0;seed<5;seed++){List<LyricLines> r=new ArrayList<>();for(String[] x:new String[][]{w,p,q,z,z,z})r.add(LyricLines.parse(sheet(x,0,5)));Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.agreed(r);assertEquals(1,l.size());for(int i=0;i<20;i++)assertEquals(w[i],l.get(0).shown(i));}
   // Two lines on one: the same words, so they count.
   StringBuilder joined=new StringBuilder();for(int i=0;i<20;i+=2)joined.append(String.format(Locale.ROOT,"[%02d:%02d]%s %s\n",i*5/60,i*5%60,w[i],w[i+1]));
   List<LyricLines> l=LyricSource.read("["+row(1,"Ana","Lagu","",good)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",joined.toString())+","+row(4,"Ana","Lagu","",joined.toString())+"]","Ana","Lagu");assertFalse(l.isEmpty());
@@ -1251,9 +1254,9 @@ public class LyricsTest{
   // A word between the others makes it another line, though all its words are there.
   List<LyricLines> five=new ArrayList<>(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good)));for(String x:new String[]{"satu","dua","tiga"}){String[] in=w.clone();in[4]=in[4].replace("nombor","nombor "+x);five.add(LyricLines.parse(sheet(in,0,5)));}
   for(LyricLines x:LyricSource.vote(five)){assertEquals("",x.shown(4));assertEquals(w[3],x.shown(3));}assertFalse(LyricSource.vote(five).isEmpty());
-  // The live recording is sung faster: the others say when, and it is not among those chosen.
-  String live=sheet(w,0,4);List<LyricLines> t=LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",good)+"]","Ana","Lagu");assertEquals(1,t.size());assertEquals(95000,t.get(0).time(19));
-  assertTrue("one against one",LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+"]","Ana","Lagu").isEmpty());
+  // The live recording is sung faster: only the singing may say which it is.
+  String live=sheet(w,0,4);List<LyricLines> t=LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",good)+"]","Ana","Lagu");
+  assertEquals("other times stay rivals",2,t.size());
   // Three that agree but for where the song starts: the one in the middle is on screen first.
   List<LyricLines> c=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,0,5))+","+row(2,"Ana","Lagu","",sheet(w,12,5))+","+row(3,"Ana","Lagu","",sheet(w,13,5))+"]","Ana","Lagu");assertEquals(3,c.size());assertEquals(12000,c.get(0).time(0));
  }
@@ -1261,13 +1264,46 @@ public class LyricsTest{
  /** MIX says "Last Friday Nite (TGIF)". Spelling only: other words are another song. */
  @Test public void aTitleSpelledByTheStation()throws Exception{
   assertEquals(LyricMatch.titleKey("Last Friday Night (T.G.I.F.)"),LyricMatch.titleKey("Last Friday Nite (TGIF)"));
-  for(String[] x:new String[][]{{"Last Friday Night","Last Friday Nite (TGIF)"},{"U & I","UI"},{"Vitamin C","Vitamin"},{"Night","Nites"}})assertNotEquals(LyricMatch.titleKey(x[0]),LyricMatch.titleKey(x[1]));
+  for(String[] x:new String[][]{{"Last Friday Night","Last Friday Nite (TGIF)"},{"U & I","UI"},{"A & B & C","ABC"},{"A B C","ABC"},{"A.B & C","ABC"},{"Vitamin C","Vitamin"},{"Night","Nites"}})assertNotEquals(LyricMatch.titleKey(x[0]),LyricMatch.titleKey(x[1]));
   AtomicInteger n=new AtomicInteger();byte[] none="[]".getBytes(),some=("["+row(1,"Katy Perry","Last Friday Night (T.G.I.F.)","",lrc(1))+","+row(2,"Katy Perry","Last Friday Nights","",lrc(2))+"]").getBytes(StandardCharsets.UTF_8);
   try(ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"))){
    List<String> asked=Collections.synchronizedList(new ArrayList<>());Thread t=new Thread(()->{try{while(true)try(Socket c=s.accept()){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,Math.max(0,k),"UTF-8").split("\r")[0];asked.add(q);byte[] o=q.contains("track_name=last+friday+night+tgif&")?some:none;OutputStream out=c.getOutputStream();out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());out.write(o);}}catch(IOException end){}});t.setDaemon(true);t.start();
    LyricSource.base="http://127.0.0.1:"+s.getLocalPort();LyricSource.blocked=0;
    try{assertEquals(asked.toString(),1,LyricSource.find("Katy Perry","Last Friday Nite (TGIF)",yes()).size());assertEquals(2,asked.size());}finally{LyricSource.base="https://lrclib.net";}
   }
+ }
+ /** Dot's case: a wrong version sent in twice, under two IDs, against one right row. Copies have one say, also a little shifted. */
+ @Test public void copiesHaveOneVote()throws Exception{
+  String[] w=new String[8],bad;for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";bad=w.clone();for(int i=0;i<3;i++)bad[i]="baris nombor "+(char)('a'+i)+" lagu yang salah ini";
+  for(int copies:new int[]{1,2,5,18})for(int shift=0;shift<2;shift++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","",sheet(w,0,5)));for(int i=0;i<copies;i++)r.add(row(i+2,"Ana","Lagu","",sheet(bad,i*shift,5)));
+   for(int seed=0;seed<6;seed++){Collections.shuffle(r,new Random(seed));for(LyricLines l:LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu"))for(int i=0;i<l.size();i++)assertFalse(copies+" "+l.shown(i),l.shown(i).contains("salah"));}
+  }
+  // With one line in dispute the rest is what both say.
+  bad=w.clone();bad[4]="kata yang salah";List<LyricLines> l=LyricSource.vote(Arrays.asList(LyricLines.parse(sheet(w,0,5)),LyricLines.parse(sheet(bad,0,5)),LyricLines.parse(sheet(bad,0,5))));
+  assertEquals(1,l.size());for(int i=0;i<8;i++)assertEquals(i==4?"":w[i],l.get(0).shown(i));
+ }
+ /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
+ @Test @Config(sdk={28,35}) public void noOldLineWhenTheTimeComesBack()throws Exception{
+  Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu Lama");shadowOf(600);Lyrics.Screen more=blind();Lyrics e=a.lyricMode.take(a,more);a.lyricCar.connection(0);shadowOf(600);
+  LyricLines l=LyricLines.parse(lrc(3));e.screen.lyrics(l);e.screen.place(LyricSheet.ABOUT);e.screen.line(0);e.screen.place(LyricSheet.FREE);
+  a.lyricCar.connection(2);shadowOf(1);LyricCar c=a.lyricCar;assertSame(e,c.follow);
+  e.screen.lyrics(l);e.screen.place(LyricSheet.ABOUT);e.screen.line(0);e.screen.place(LyricSheet.FREE);assertEquals("",c.line);
+  e.screen.place(LyricSheet.ABOUT);shadowOf(LyricCar.REST);assertEquals("not before a new line is told","",c.line);e.screen.line(2);assertEquals("\u2248 "+l.shown(2),c.line);
+  // The same for whoever joins between the two.
+  c.drop();e.screen.place(LyricSheet.FREE);List<Integer> told=new ArrayList<>();Lyrics.Screen late=new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){told.add(i);}public void state(String s){}};
+  a.lyricMode.take(a,late);e.screen.place(LyricSheet.ABOUT);assertTrue(told.toString(),told.isEmpty());e.screen.line(4);assertEquals(Arrays.asList(4),told);
+  a.lyricMode.drop(e,late);a.lyricMode.drop(e,more);a.onDestroy();
+ }
+ /** The engine stopped by itself: Ambient, still open, and the car get the next one, and it is one. */
+ @Test @Config(sdk={28,35}) public void anEngineThatStoppedIsReplaced()throws Exception{
+  Audio a=inCar(ERA);prefs().edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();Main m=Robolectric.buildActivity(Main.class).setup().get();Ambient.open(m);shadowOf(600);
+  for(int i=0;i<3;i++){
+   Lyrics old=m.ambient.lyricMode.follow;assertNotNull(old);assertSame(old,a.lyricCar.follow);old.close();assertNull(a.lyricMode.ear.out);
+   if(i%2==0){m.ambient.update();a.lyricCar.sync();}else{a.lyricCar.sync();shadowOf(1);m.ambient.update();}shadowOf(30);
+   Lyrics now=m.ambient.lyricMode.follow;assertNotSame(old,now);assertTrue(now.runs());assertSame(now,a.lyricCar.follow);assertNotNull(a.lyricMode.ear.out);
+  }
+  m.ambient.dismiss();shadowOf(600);assertTrue(a.lyricCar.follow.runs());a.lyricCar.connection(0);assertNull(a.lyricMode.ear.out);a.onDestroy();m.finish();
  }
  /** The row in Settings says who it is for, and turns it off and on. */
  @Test @Config(sdk=35) public void settingsSayWhoItIsFor()throws Exception{
