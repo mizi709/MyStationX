@@ -540,8 +540,8 @@ public class LyricsTest{
  @Test @Config(sdk={21,35}) public void takesOnlyTheSameSongAndTheWordsMostRowsAgreeOn()throws Exception{
   String a=lrc(1),b=lrc(2);
   assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","ANA","lagu").size());
-  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+"]","Ana","Lagu").size());
-  assertEquals("copies have one vote (CAR-28)",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("copies have one vote (CAR-28)",0,LyricSource.read("["+row(1,"Ana","Lagu","X",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals("a tie",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu","Konsert Live",a)+","+row(2,"Ani","Lagu","",a)+","+row(3,"Ana","Lagu (Remix)","",a)+","+row(4,"Ana","Lagu","",null)+","+row(5,"Ana","Lagu","","[99:99]x")+"]","Ana","Lagu").size());
   // One row sent twice is one voice; rows without a number or with an impossible length have none.
@@ -1323,6 +1323,24 @@ public class LyricsTest{
    name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(n,w.asked.get());a.onDestroy();
   }
  }
+ /** What the owner saw with "Back to December": eighteen rows and no lyrics. Albums that agree are not outvoted by an odd row, and copies without an album of their own still are one. */
+ @Test public void albumsThatAgreeAreHeard()throws Exception{
+  String[] w=new String[12],odd=new String[12],far=new String[12];for(int i=0;i<12;i++){w[i]="I was standin' there "+(char)('a'+i)+" waitin'";odd[i]=i%2==0?"kata lain "+(char)('a'+i):w[i];far[i]="something else entirely "+(char)('p'+i);}
+  String[] full=w.clone();for(int i=0;i<12;i++)full[i]=w[i].replace("in'","ing");
+  for(String[] other:new String[][]{odd,far})for(int seed=0;seed<6;seed++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","Pelik",sheet(other,0,5)));for(int i=0;i<4;i++)r.add(row(i+2,"Ana","Lagu","Album "+(char)('a'+i),sheet(i%2==0?w:full,0,5)));Collections.shuffle(r,new Random(seed));
+   List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(x.shown(i),x.shown(i).equals(w[i])||x.shown(i).equals(full[i]));
+   // The same album again and again, in other letters, is one.
+   List<String> same=new ArrayList<>();same.add(row(1,"Ana","Lagu","Betul",sheet(w,0,5)));for(int i=0;i<18;i++)same.add(row(i+2,"Ana","Lagu",i%2==0?"Pelik":"PELIK!",sheet(other,0,5)));Collections.shuffle(same,new Random(seed));
+   assertEquals(0,LyricSource.read("["+String.join(",",same)+"]","Ana","Lagu").size());
+  }
+ }
+ /** "standin'" is "standing", but only there: at the end of a word that is long enough. */
+ @Test public void droppedLettersAreTheSameWord(){
+  for(String[] x:new String[][]{{"Standin' there","standing there"},{"I'm sayin’","I'm saying"},{"(nothin') now","nothing now"}})assertEquals(plainly(x[1]),plainly(x[0]));
+  for(String[] x:new String[][]{{"sin'","sing"},{"din' x","ding x"},{"standin there","standing there"},{"standin's","standing's"},{"moon 'in","mooning"},{"kain 'ku","kaing ku"}})assertNotEquals(x[0],plainly(x[1]),plainly(x[0]));
+ }
+ private static String plainly(String s){return LyricWords.of(LyricLines.parse("[00:01]"+s+"\n[00:09]x")).lines[0];}
  /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
  @Test @Config(sdk={28,35}) public void noOldLineWhenTheTimeComesBack()throws Exception{
   Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu Lama");shadowOf(600);Lyrics.Screen more=blind();Lyrics e=a.lyricMode.take(a,more);a.lyricCar.connection(0);shadowOf(600);

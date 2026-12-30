@@ -16,17 +16,20 @@ final class LyricWords {
   lines=Arrays.copyOf(s,n);time=Arrays.copyOf(t,n);end=Arrays.copyOf(e,n);cue=Arrays.copyOf(c,n);
  }
  static LyricWords of(LyricLines l){LyricWords w=l.words;if(w==null)l.words=w=new LyricWords(l);return w;}
- /** Words with one space between them, in one pass. An apostrophe counts inside a word only. NFC never makes a text more than three times as long. */
+ /** Words with one space between them, in one pass. An apostrophe counts inside a word only, but "standin'" is "standing": albums print both. NFC never makes a text more than three times as long. */
  private static String words(String s){
-  s=Normalizer.normalize(s,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);StringBuilder b=new StringBuilder(s.length());boolean gap=false,mark=false;
+  s=Normalizer.normalize(s,Normalizer.Form.NFC).toLowerCase(Locale.ROOT);StringBuilder b=new StringBuilder(s.length());boolean gap=false,mark=false,ing=false;
   for(int i=0,c;i<s.length();i+=Character.charCount(c)){
    c=s.codePointAt(i);
-   if(!part(c)){if(c=='\''||c=='’')mark=true;else gap=true;continue;}
+   if(!part(c)){if(c=='\''||c=='’'){ing|=!gap&&!mark&&drops(b);mark=true;}else gap=true;continue;}
+   if(gap&&ing)b.append('g');
    if(b.length()>0&&(gap||mark))b.append(gap?' ':'\'');
-   b.appendCodePoint(c);gap=mark=false;
+   b.appendCodePoint(c);gap=mark=ing=false;
   }
+  if(ing)b.append('g');
   return b.toString();
  }
+ private static boolean drops(StringBuilder b){int n=b.length();return n>3&&b.charAt(n-1)=='n'&&b.charAt(n-2)=='i'&&Character.isLetter(b.charAt(n-3))&&Character.isLetter(b.charAt(n-4));}
  private static boolean part(int c){
   if(Character.isLetter(c))return true;int t=Character.getType(c);
   return t==Character.NON_SPACING_MARK||t==Character.COMBINING_SPACING_MARK||t==Character.ENCLOSING_MARK||t==Character.DECIMAL_DIGIT_NUMBER||t==Character.LETTER_NUMBER||t==Character.OTHER_NUMBER;
@@ -99,7 +102,7 @@ final class LyricWords {
   * One more vote for each line of which the other text has all words, with none between. When whole is set, neither may there
   * be one before or after them on the same line: "satu dua" is not "satu dua tiga". Where the two only break the lines elsewhere, all words are there.
   */
- void count(String[] mine,LyricWords text,boolean whole,int[] votes){
+ void count(String[] mine,LyricWords text,boolean whole,int weight,int[] votes){
   String[] other=text.words();BitSet edge=new BitSet();int e=0;for(String l:text.lines){edge.set(e);e+=l.split(" ").length;}edge.set(e);
   int[] at=new int[mine.length];Arrays.fill(at,-1);int a=0,az=mine.length,bz=other.length; // where each word is in the other
   while(a<az&&a<bz&&mine[a].equals(other[a])){at[a]=a;a++;}       // mostly the same: what is left is little work
@@ -108,7 +111,7 @@ final class LyricWords {
   int[][] c=new int[n+1][m+1];
   for(int i=n-1;i>=0;i--)for(int k=m-1;k>=0;k--)c[i][k]=mine[a+i].equals(other[a+k])?c[i+1][k+1]+1:Math.max(c[i+1][k],c[i][k+1]);
   for(int i=0,k=0;i<n&&k<m;)if(mine[a+i].equals(other[a+k])){at[a+i]=a+k;i++;k++;}else if(c[i+1][k]>=c[i][k+1])i++;else k++;
-  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s?!whole||i>0&&at[i-1]==at[i]-1||edge.get(at[i]):at[i]==at[i-1]+1);if(whole&&every&&(i==mine.length||at[i]!=at[i-1]+1)&&!edge.get(at[i-1]+1))every=false;if(every)votes[l]++;}
+  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s?!whole||i>0&&at[i-1]==at[i]-1||edge.get(at[i]):at[i]==at[i-1]+1);if(whole&&every&&(i==mine.length||at[i]!=at[i-1]+1)&&!edge.get(at[i-1]+1))every=false;if(every)votes[l]+=weight;}
  }
  private static final long WORK=4000000;
  /** Whether two rows with one text have all but an eighth of the lines at the same place in the song, wherever the song itself starts. */

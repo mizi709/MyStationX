@@ -84,7 +84,7 @@ final class LyricSource {
    if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)continue;
    LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
    if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName")))continue;
-   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return new ArrayList<>();}out.add(l);}}catch(IllegalArgumentException unusable){}
+   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return new ArrayList<>();}l.album=x.optString("albumName");out.add(l);}}catch(IllegalArgumentException unusable){}
   }
   stats.validResponse=true;stats.eligible=out.size();
   List<LyricLines> majority=most(out);stats.majority=majority.size();
@@ -97,7 +97,7 @@ final class LyricSource {
  /**
   * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of
   * 576 pairs looked at share over 95%), so those that share less than 80% are rivals. More than half of the
-  * different texts must have the same words, each with each; else there is no telling. The order of the rows makes no difference.
+  * votes (weight()) must be for the same words, each with each; else there is no telling. The order of the rows makes no difference.
   */
  static List<LyricLines> most(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
@@ -105,16 +105,21 @@ final class LyricSource {
   List<LyricLines> all=new ArrayList<>(rows);Collections.sort(all,LyricSource::compare);
   List<List<LyricLines>> texts=texts(all);n=texts.size();
   long[][] p=new long[n][];for(int i=0;i<n;i++)p[i]=LyricWords.of(texts.get(i).get(0)).threes();
-  List<Integer> best=new ArrayList<>();
-  for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);if(g.size()>best.size())best=g;}
-  if(best.size()*2<=n)return new ArrayList<>();
+  int[] w=new int[n];for(int i=0;i<n;i++)w[i]=weight(texts.get(i));
+  List<Integer> best=new ArrayList<>();int heavy=0;
+  for(int i=0;i<n;i++){List<Integer> g=new ArrayList<>();for(int k=0;k<n;k++)if(k==i||LyricWords.alike(p[i],p[k]))g.add(k);int h=0;for(int k:g)h+=w[k];if(h>heavy){heavy=h;best=g;}}
+  int total=0;for(int x:w)total+=x;if(heavy*2<=total)return new ArrayList<>();
   for(int i:best)for(int k:best)if(i!=k&&!LyricWords.alike(p[i],p[k]))return new ArrayList<>();
   List<LyricLines> in=new ArrayList<>(),out=new ArrayList<>();for(int i:best)in.addAll(texts.get(i));Collections.sort(in,LyricSource::compare);
   for(LyricLines l:in)if(out.isEmpty()||compare(out.get(out.size()-1),l)!=0)out.add(l);
   // More than any song needs. None is left out to make room: it might be the one that disagrees.
   return out.size()>TIMINGS?new ArrayList<>():out;
  }
- /** Rows with the same words, line by line, stand together: anyone can send in a text twice, so it counts as one, in most() and in vote(). */
+ /**
+  * Rows with the same words, line by line, stand together. Anyone can send in a text twice, so such a group has one vote for
+  * each release that its rows name, and one when they name none: seventeen albums with the same words are not outvoted by a
+  * single odd row, and eighteen copies of one row are not seventeen albums.
+  */
  private static List<List<LyricLines>> texts(List<LyricLines> all){
   List<List<LyricLines>> texts=new ArrayList<>();
   next:for(LyricLines l:all){
@@ -123,11 +128,12 @@ final class LyricSource {
   }
   return texts;
  }
+ private static int weight(List<LyricLines> text){Set<String> of=new HashSet<>();for(LyricLines l:text)of.add(LyricMatch.normalize(l.album));return of.size();}
  /**
   * Some rows spell a line in their own way or break it elsewhere, so that few lines are left which all rows have. Then every
-  * line is put to the vote. Anyone can send in a text twice, so copies have one vote together, whatever their number, IDs or
-  * times: a line is shown when its words, with none between, are in more than half of the different texts. With two texts that
-  * is what both say, and then a line must be the same to its end. When more than a quarter would be hidden there are no lyrics, as always.
+  * line is put to the vote. Each text has as many votes as releases (weight()), whatever the number of its copies, their IDs or
+  * times: a line is shown when its words, with none between, have more than half of the votes. When there are two texts, a line
+  * must be the same to its end to count for both. When more than a quarter would be hidden there are no lyrics, as always.
   */
  static List<LyricLines> vote(List<LyricLines> rows){
   int n=rows.size(),left=LETTERS;for(LyricLines l:rows)if((left-=letters(l))<0)return new ArrayList<>();
@@ -135,18 +141,18 @@ final class LyricSource {
   int kinds=0;for(int i=0;i<n;i++)if(i==0||compare(all.get(i-1),all.get(i))!=0)kinds++;
   List<List<LyricLines>> texts=texts(all);
   if(kinds>TIMINGS)return out;
-  List<LyricLines> best=null;int[] votes=null;int most=0;
+  List<LyricLines> best=null;int[] votes=null;int most=0,total=0;for(List<LyricLines> g:texts)total+=weight(g);
   for(List<LyricLines> g:texts){
    LyricWords t=LyricWords.of(g.get(0));int[] v=new int[t.lines.length];String[] words=t.words();
-   for(List<LyricLines> o:texts)t.count(words,LyricWords.of(o.get(0)),texts.size()==2,v);
-   int shown=0;for(int x:v)if(x*2>texts.size())shown++;
-   if(shown>most||shown==most&&best!=null&&g.size()>best.size()){most=shown;best=g;votes=v;}
+   for(List<LyricLines> o:texts)t.count(words,LyricWords.of(o.get(0)),texts.size()==2,weight(o),v);
+   int shown=0;for(int x:v)if(x*2>total)shown++;
+   if(shown>most||shown==most&&best!=null&&weight(g)>weight(best)){most=shown;best=g;votes=v;}
   }
   if(best==null)return out;
   // Other times, as of a live recording, stay rivals: only the singing chooses between them.
   List<List<LyricLines>> times=new ArrayList<>();
   for(LyricLines l:best){List<LyricLines> at=null;for(List<LyricLines> g:times)if(LyricWords.near(g.get(0),l)){at=g;break;}if(at==null)times.add(at=new ArrayList<>());if(at.isEmpty()||compare(at.get(at.size()-1),l)!=0)at.add(l);}
-  for(List<LyricLines> g:times){List<LyricLines> r=LyricWords.settle(g,votes,texts.size());if(r.isEmpty())return r;out.addAll(r);}
+  for(List<LyricLines> g:times){List<LyricLines> r=LyricWords.settle(g,votes,total);if(r.isEmpty())return r;out.addAll(r);}
   return out;
  }
  /**
