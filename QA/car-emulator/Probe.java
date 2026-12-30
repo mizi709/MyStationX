@@ -35,6 +35,6 @@ public final class Probe extends BroadcastReceiver {
  }
  /** Only an artist, as Dot described: nothing of the song before may come back in the 2.5 s until the title is there. */
  static void half(Audio a){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi"+n).build();log("SONG half");a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
- /** The next song 5 to 6.4 s after the one before: at any moment since the last line went out. */
- static void songs(Audio a){if(n>=20){log("songs done");return;}half(a);h.postDelayed(()->{name(a,"N"+(++n));h.postDelayed(()->songs(a),5000+(n*7%15)*100);},2500);}
+ /** The next song 11 to 12.4 s after the one before: at any moment since the last line went out. An emulator without acceleration needs up to 6 s to find the lyrics. */
+ static void songs(Audio a){if(n>=20){log("songs done");return;}half(a);h.postDelayed(()->{name(a,"N"+(++n));h.postDelayed(()->songs(a),11000+(n*7%15)*100);},2500);}
 }

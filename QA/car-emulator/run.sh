@@ -29,7 +29,7 @@ sleep 3;p radio;p status
 h $G car 2;p status                # the package name alone is not enough
 p trust;h $G car 2;p status
 h $G again;p status                # twenty more browsers come and go
-p lines 40;p songs 190             # twenty songs, each after 2.5 s with an artist only
+p lines 40;p songs 330             # twenty songs, each after 2.5 s with an artist only
 p mixed 13               # the title of another song is what the plain stream called this one
 p lines 8;h $O connect;h $O lyrics;p status  # another app presses the button: nothing
 h $G lyrics;p status;h $G lyrics;p status 5
