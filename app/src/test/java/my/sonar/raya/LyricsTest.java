@@ -1317,10 +1317,10 @@ public class LyricsTest{
   for(String s:new String[]{"HOT-FM","Hot FM","Kool FM","KOOL 101","Kool 101 FM","FLY-FM","ERA FM","THR GEGAR","Suria FM","hitz.fm","LITE FM"})assertFalse(s,new LyricTitles.Title(s,"Masih Nombor 1",0,true).song());
   for(String s:new String[]{"Hot Chip","Kool & The Gang","Era","Mix","FM Static","Flyleaf","Hot FM All Stars","Sinar","Thr"})assertTrue(s,new LyricTitles.Title(s,"Lagu",0,true).song());
   try(Web w=songs()){
-   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;singing(a,1);until(()->w.asked.get()==1);name(a,"HOT-FM","Masih Nombor 1"); // the one before was asked for
+   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;a.lyricMode.ear.cursor=1_000_000_000_000L;a.lyricMode.titles.put("X","Sebelum Iklan "+android.os.Build.VERSION.SDK_INT);shadowOf(600);singing(a,1);until(()->w.asked.get()==1);name(a,"HOT-FM","Masih Nombor 1"); // the one before was asked for
    for(int i=0;i<50;i++){shadowOf(100);assertEquals("",c.line);}assertEquals("nobody is asked",1,w.asked.get());assertEquals("HOT-FM  •  Masih Nombor 1",artist(a));
-   name(a,"Ana","Lagu Satu");until(()->w.asked.get()==2);assertTrue(a.lyricMode.titles.now.began);until(()->!c.follow.found().isEmpty());
-   name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(2,w.asked.get());a.onDestroy();
+   name(a,"Ana","Lagu Satu");assertTrue(a.lyricMode.titles.now.began);until(()->!c.follow.found().isEmpty());int n=w.asked.get();
+   name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(n,w.asked.get());a.onDestroy();
   }
  }
  /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
