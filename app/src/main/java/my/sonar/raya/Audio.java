@@ -221,7 +221,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     MediaMetadata shown(){
         if(lyricCar.line.isEmpty())return ordinary;
         MediaMetadata.Builder b=new MediaMetadata.Builder(ordinary).putString(MediaMetadata.METADATA_KEY_ARTIST,lyricCar.line);
-        if(!track.isEmpty())b.putString(MediaMetadata.METADATA_KEY_TITLE,track).putString(MediaMetadata.METADATA_KEY_ALBUM,item.t);
+        if(!lyricCar.name.isEmpty())b.putString(MediaMetadata.METADATA_KEY_TITLE,lyricCar.name).putString(MediaMetadata.METADATA_KEY_ALBUM,item.t);
         return b.build();
     }
     MediaMetadata described(){

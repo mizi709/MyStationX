@@ -685,8 +685,9 @@ public class Main extends Activity {
         if(Device.alerts(this)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(!tv)WidgetSetup.resumed(this,options::widgetChanged);
+        LyricCar.notice(this);
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onDestroy(){options.closeWidget();if(isFinishing())WidgetSetup.cancel();super.onDestroy();}
+    protected void onDestroy(){options.closeWidget();LyricCar.leave();if(isFinishing())WidgetSetup.cancel();super.onDestroy();}
     protected void onPause(){WidgetSetup.paused();PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);

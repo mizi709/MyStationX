@@ -1020,6 +1020,29 @@ public class LyricsTest{
    shadowOf(Lyrics.SAY+1500);assertEquals("said once, then as always","Ana  •  Tiada",artist(a));assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));a.onDestroy();
   }
  }
+ /** What Dot found: the player kept the artist of some song before, and the line of the right song stood below the wrong name. The name comes from where the line comes from. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void theNameAndTheLineAreOfOneSong()throws Exception{
+  Object[][] all={{merged("Budi","Ana - M1"),icy("Ana - M1"),"Ana  •  M1"},{merged("Budi","Ana - M1"),id3("Budi","Ana - M1"),"Budi  •  Ana - M1"},{merged(null,"Ana - M1"),icy("Ana - M1"),"Ana  •  M1"},{merged("Budi","Tiada"),id3("Budi","Tiada"),"Budi  •  Tiada"}};
+  for(Object[] x:all)try(Web w=only("Ana","M1","satu","Budi","Ana - M1","dua")){
+   String want=(String)x[2];Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);Sent.all.clear();round(a,(androidx.media3.common.MediaMetadata)x[0],(androidx.media3.common.Metadata)x[1]);until(()->!c.line.isEmpty());
+   for(int i=0;i<5;i++){a.lyricMode.ear.cursor+=4_000_000;shadowOf(LyricCar.REST+600);round(a,((androidx.media3.common.MediaMetadata)x[0]).buildUpon().setArtworkData(new byte[]{(byte)i},3).build(),i%2==0?null:(androidx.media3.common.Metadata)x[1]);a.metadata();}
+   int seen=0;for(String y:Sent.all)if(y.endsWith("|ERA")){seen++;assertTrue(want+" sent "+y,y.startsWith(want+"|"));}assertTrue(want,seen>2);assertTrue(c.line,c.line.contains(want.endsWith("Tiada")?"Maaf":want.startsWith("Ana")?"satu":"dua"));
+   prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();assertEquals("",c.name);assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));a.onDestroy();
+  }
+ }
+ /** The phone says once what is on and what is sent. Without an Android Auto, on a TV or after a choice it says nothing, and nothing waits for it. */
+ @Test @Config(sdk={28,35}) public void thePhoneTellsOnce()throws Exception{
+  prefs().edit().putBoolean("ms",true).putBoolean("daily",false).putInt("ambientMinutes",0).commit();
+  Main m=Robolectric.buildActivity(Main.class).setup().get();assertNull("no Android Auto here",told());m.finish();
+  host(LyricCar.AUTO,true,"x");org.robolectric.android.controller.ActivityController<Main> k=Robolectric.buildActivity(Main.class).setup();android.app.AlertDialog d=told();assertNotNull(d);assertTrue(LyricCar.on(k.get()));
+  String s=org.robolectric.Shadows.shadowOf(d).getMessage().toString();for(String x:new String[]{"lrclib.net","np.tritondigital.com","alamat IP","skrin kunci","penumpang","Tetapan"})assertTrue(x,s.contains(x));
+  k.pause().resume();assertSame("one only",d,told());k.pause().stop().destroy();assertFalse(d.isShowing());assertFalse("not answered",prefs().getBoolean(LyricCar.TOLD,false));
+  k=Robolectric.buildActivity(Main.class).setup();d=told();assertNotNull("asked again",d);d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(50);assertTrue(LyricCar.on(k.get()));assertFalse(prefs().contains(LyricCar.CHOICE));
+  k.pause().resume();assertNull("once",told());k.pause().stop().destroy();
+  prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();told().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(50);assertFalse(LyricCar.on(k.get()));k.pause().stop().destroy();
+  prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();assertNull("chosen already",told());assertFalse("off stays off",LyricCar.on(k.get()));k.pause().stop().destroy();
+ }
+ private static android.app.AlertDialog told()throws Exception{shadowOf(50);java.lang.reflect.Field f=LyricCar.class.getDeclaredField("told");f.setAccessible(true);return (android.app.AlertDialog)f.get(null);}
  /** Before the first line and where nothing is sung, the name of the song does not jump. */
  @Test @Config(sdk={21,35}) public void whereNothingIsSungTheNameStays()throws Exception{
   Audio a=inCar(ERA);LyricCar c=a.lyricCar;name(a,"Ana","Lagu Satu");a.lyricMode.titles.current();

@@ -12,9 +12,10 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 ## Next • Lyrics on Android Auto
 
-- **What:** on the ten stations with lyrics, the playback screen shows the song with one line of its lyrics below. The station's name comes back when there are none. "≈" says that the time is estimated and can be off by some lines; "♪" that nothing is sung.
+- **What:** on the ten stations with lyrics, the playback screen shows the song with one line of its lyrics below. The station's name comes back when there are none. "≈" says that the time is estimated and can be off by some lines; "♪" that there is no line to show at the moment.
 - **Tuning in to the middle of a song:** nobody knows yet which line is on, so the song stands there as usual. Its lyrics come if the singing gives the time away, otherwise those of the next song.
 - **On or off:** on from the start, also after an update; who turns it off keeps it off. Settings and, from Android 9, the lyrics button on the playback screen switch it; before that the app cannot tell who pressed it, so it is Settings only. Lyrics run only while Android Auto says that a car is connected and the radio plays. While connected, the line is also on the phone's lock screen and notification, because the media session is one for all.
+- **Told once:** where the phone has Android Auto, the app says on opening what is shown and what is sent to lrclib.net (and np.tritondigital.com for Suria FM), with a button to turn it off. Lyrics do not wait for that.
 - **For passengers.** The app cannot tell whether the car moves. The driver must not read lyrics, and Google's rules for media apps in cars (ST-1) do not allow text that scrolls by itself. Android Auto decides what it shows.
 - **Songs:** the line is taken away before the name of the next song or station goes out, and comes only while the lyrics are of the very title that the station gave last, artist and title both.
 - **Prayer:** the names stand in the middle above their times.
