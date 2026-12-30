@@ -1307,6 +1307,7 @@ public class LyricsTest{
   String both="["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",eight)+","+row(3,"Ana","Lagu","",eight)+"]";
   List<LyricLines> l=LyricSource.read(both,"Ana","Lagu");assertEquals(2,l.size());for(LyricLines x:l)assertTrue(x.rival);
   l=LyricSource.read("["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",sheet(w,3,5))+","+row(3,"Ana","Lagu","",eight)+"]","Ana","Lagu");assertEquals(3,l.size());assertEquals(35000,l.get(0).time(7)-l.get(0).time(0));for(LyricLines x:l)assertFalse(x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,0,4))+","+row(2,"Ana","Lagu","",five)+","+row(3,"Ana","Lagu","",sheet(w,3,5))+"]","Ana","Lagu");assertEquals("the kind that most are of, whatever the order",35000,l.get(0).time(7)-l.get(0).time(0));assertFalse(l.get(0).rival);
   for(String title:new String[]{"Dua Masa","Satu Masa"}){String rows=(title.equals("Dua Masa")?both:"["+row(1,"Ana","Lagu","",five)+"]").replace("\"Lagu\"","\""+title+"\"");try(Web web=new Web("200 OK\r\nContent-Type: application/json",rows.getBytes(StandardCharsets.UTF_8))){
    Audio a=inCar(ERA);singing(a,1);name(a,"Ana",title);until(()->a.lyricCar.follow!=null&&!a.lyricCar.follow.found().isEmpty());if(title.equals("Dua Masa")){for(int i=0;i<60;i++){shadowOf(100);assertEquals("two timings: the name only","",a.lyricCar.line);}}else until(()->a.lyricCar.line.contains("nombor"));a.onDestroy();
   }}
