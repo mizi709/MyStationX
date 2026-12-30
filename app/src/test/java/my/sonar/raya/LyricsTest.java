@@ -1330,6 +1330,9 @@ public class LyricsTest{
   for(String[] other:new String[][]{odd,far})for(int seed=0;seed<6;seed++){
    List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","Pelik",sheet(other,0,5)));for(int i=0;i<4;i++)r.add(row(i+2,"Ana","Lagu","Album "+(char)('a'+i),sheet(i%2==0?w:full,0,5)));Collections.shuffle(r,new Random(seed));
    List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(x.shown(i),x.shown(i).equals(w[i])||x.shown(i).equals(full[i]));
+   // Each of the two ways weighs albums by itself.
+   List<LyricLines> all=new ArrayList<>();for(String x:r){org.json.JSONObject o=new org.json.JSONObject(x);LyricLines y=LyricLines.parse(o.getString("syncedLyrics"));y.album=o.getString("albumName");all.add(y);}
+   if(other==far)assertFalse("most",LyricSource.most(all).isEmpty());l=LyricSource.vote(all);assertFalse("vote",l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertFalse(x.shown(i).isEmpty());
    // The same album again and again, in other letters, is one.
    List<String> same=new ArrayList<>();same.add(row(1,"Ana","Lagu","Betul",sheet(w,0,5)));for(int i=0;i<18;i++)same.add(row(i+2,"Ana","Lagu",i%2==0?"Pelik":"PELIK!",sheet(other,0,5)));Collections.shuffle(same,new Random(seed));
    assertEquals(0,LyricSource.read("["+String.join(",",same)+"]","Ana","Lagu").size());
