@@ -1053,8 +1053,8 @@ public class LyricsTest{
    java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);name(a,"Ana","Lagu Tersangkut"); // one question, for the song
    pass(20000);assertEquals("not yet",2,a.lyricCar.connected);assertTrue(a.lyricCar.word(),a.lyricCar.word().matches(".*(slow|stuck).*"));pass(25000);assertEquals("nobody knows any more",0,a.lyricCar.connected);
    for(int i=0;i<20;i++){a.lyricCar.nudge();pass(3000);}assertEquals("two may hang",n+2,w.asked);
-   w.state=0;w.hang=null;gate.countDown();for(int i=0;i<200;i++){Thread.sleep(3);shadowOf(250);assertEquals("they say 2, of then",0,a.lyricCar.connected);}
-   assertTrue("the host is back and asked",w.asked>n+2);w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);
+   pass(40000);w.state=0;w.hang=null;gate.countDown();for(int i=0;i<200;i++){Thread.sleep(3);shadowOf(250);assertEquals("they say 2, of then",0,a.lyricCar.connected);}
+   assertEquals("the host is back and asked once",n+3,w.asked);w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);
    // One hangs and the host is well at once: the next answer counts.
    pass(40000);gate=w.hang=new java.util.concurrent.CountDownLatch(1);n=w.asked;name(a,"Ana","Lagu Pulih");shadowOf(1);for(int i=0;i<200&&w.asked==n;i++)Thread.sleep(5);w.hang=null;w.state=0;pass(12000);assertEquals("the car went while one hung",0,a.lyricCar.connected);gate.countDown();
    for(int i=0;i<60;i++){Thread.sleep(3);shadowOf(250);assertEquals(0,a.lyricCar.connected);}a.onDestroy();
