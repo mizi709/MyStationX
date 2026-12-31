@@ -313,7 +313,7 @@ public class Main extends Activity {
         smartDetail=shortcut(row,ms?"Audio pintar":"Smart audio",6,options::smart);
         body.addView(row,-1,-2);space(body,8);
         LinearLayout moreTools=line(false);
-        moreTools.addView(chip(ms?"Mod ambien":"Ambient mode",false,()->Ambient.open(this)),weight(dp(44)));space(moreTools,8);
+        moreTools.addView(chip(ms?"Lirik & Ambien":"Lyrics & Ambient",false,()->Ambient.open(this)),weight(dp(44)));space(moreTools,8);
         moreTools.addView(chip(ms?"Sejarah lagu":"Song history",false,()->SongLog.show(this)),weight(dp(44)));
         body.addView(moreTools,-1,-2);space(body,10);
     }

@@ -1108,6 +1108,16 @@ public class LyricsTest{
  private static String first(LyricCar c){return c.line.split("\n")[0];}
  public static final class Playing extends Main{@Override boolean canIdle(){return Audio.live!=null&&Audio.live.item!=null;}}
  /** What the owner saw: a phone lying in the car never turned its screen off and grew hot. A TV has nobody to touch it and stays on. */
+ /** The button says what is behind it, in both languages, and the whole name fits on the narrowest phone. */
+ @Test @Config(sdk=35,qualifiers="w320dp-h569dp-hdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) public void theButtonNamesTheLyrics()throws Exception{
+  for(boolean ms:new boolean[]{false,true}){
+   prefs().edit().putBoolean("ms",ms).putBoolean("daily",false).commit();Main m=Robolectric.buildActivity(Main.class).setup().get();
+   String name=ms?"Lirik & Ambien":"Lyrics & Ambient";
+   java.util.ArrayList<android.view.View> found=new java.util.ArrayList<>();m.getWindow().getDecorView().findViewsWithText(found,name,android.view.View.FIND_VIEWS_WITH_TEXT);assertEquals(name,1,found.size());
+   android.widget.TextView v=(android.widget.TextView)found.get(0);int room=v.getWidth()-v.getPaddingLeft()-v.getPaddingRight();float need=v.getPaint().measureText(name);System.out.println("ROOM "+name+" "+need+" of "+room);assertTrue(name+" "+need+" of "+room,need<=room);
+   Audio a=Robolectric.buildService(Audio.class).create().get();station(a,"ERA",ERA);a.desired=true;v.performClick();assertNotNull(m.ambient);assertTrue(m.ambient.isShowing());m.ambient.dismiss();a.onDestroy();m.finish();Library.ms=false;
+  }
+ }
  @Test @Config(sdk={23,35}) public void aPhoneMayTurnItsScreenOff()throws Exception{
   int on=WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
   for(boolean tv:new boolean[]{false,true}){
