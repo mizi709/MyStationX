@@ -22,7 +22,7 @@ final class RadioBreak implements SharedPreferences.OnSharedPreferenceChangeList
   else if(key.equals("month"+zone))plan();
  }
  void cancel(){
-  generation++;next=0;until=0;label="";
+  generation++;next=0;until=0;label="";a.lyricCar.held=false;
   tools.ui.removeCallbacks(clock);tools.ui.removeCallbacks(finish);
   if(a.item!=null)a.changed();
  }
@@ -52,9 +52,11 @@ final class RadioBreak implements SharedPreferences.OnSharedPreferenceChangeList
   if(!Smart.shouldPause(mins,now-next,a.item.k,a.p.isPlaying(),a.recovering)){
    plan();return;
   }
-  String name=label;
+  rest(mins,label);
+ }
+ void rest(int mins,String name){
   privateAtStart=tools.privateRoute();
-  a.pause();
+  boolean car=a.lyricCar.used;a.pause();a.lyricCar.held=car; // pressed in a car: see finish()
   ticket=a.version;until=SystemClock.elapsedRealtime()+mins*60000L;label=name;
   tools.ui.postDelayed(finish,30000L);a.changed();
  }
@@ -65,8 +67,8 @@ final class RadioBreak implements SharedPreferences.OnSharedPreferenceChangeList
   boolean allowed=Smart.mayResume(ticket,a.version,p.getInt("pauseMinutes",0),now-until,
     a.item!=null&&a.item.k==0&&!a.desired&&!a.recovering&&a.p.getPlaybackSuppressionReason()==0,
     Smart.expired(tools.until,now),privateAtStart&&!tools.privateRoute());
-  cancel();
-  if(allowed)a.resume();
+  boolean car=a.lyricCar.held;cancel();
+  if(allowed){a.resume();if(car)a.lyricCar.resumed();}
  }
  String status(){
   java.util.Calendar end=java.util.Calendar.getInstance();

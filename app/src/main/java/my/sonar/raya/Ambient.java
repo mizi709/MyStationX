@@ -63,7 +63,7 @@ final class Ambient extends Dialog {
   }else panel.addView(buttons,-1,a.dp(50));
   setContentView(panel);
   Window window=getWindow();
-  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  if(a.tv)window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // a phone turns its screen off when its owner has set it to
   window.getDecorView().setSystemUiVisibility(5894);
   setOnDismissListener(d->{if(a.ambient==this){a.ambient=null;a.syncIdle(true);}});
  }
@@ -82,6 +82,13 @@ final class Ambient extends Dialog {
   if(automatic&&e.getActionMasked()==MotionEvent.ACTION_SCROLL){dismiss();return true;}
   return super.dispatchGenericMotionEvent(e);
  }
+ /** The next prayer and its time, or Syuruk while Fajr lasts; null when it is not known. */
+ static String coming(String raw,String zone,long now)throws Exception{
+  Calendar c=Times.now();c.setTimeInMillis(now);
+  boolean today=true;try{String[] t=Times.read(raw,zone,c);if(Times.coming(t,c.get(11)*60+c.get(12))==1)return (ms?WidgetPlan.bm:WidgetPlan.en)[1]+"  ·  "+PrayerMath.display(t[1]);}catch(Exception noRow){today=false;}
+  int day=c.get(6);PrayerPlan.Event e=PrayerPlan.next(raw,zone,now,1);if(e==null)return null;
+  c.setTimeInMillis(e.at);return e.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12))+(today||c.get(6)==day?"":ms?"  ·  esok":"  ·  tomorrow"); // today's row is missing: nobody can see that it is for tomorrow
+ }
  static void open(Main a){open(a,false);}
  static void open(Main a,boolean auto){
   Audio s=Audio.live;
@@ -97,7 +104,7 @@ final class Ambient extends Dialog {
   Audio s=Audio.live;
   if(!running)return;
   if(s==null||s.item==null||s.item.k!=0||(automatic&&!s.requested())){dismiss();return;}
-  station.setText(s.item.t);String text=s.status();
+  lyricMode.look();station.setText(s.item.t);String text=s.status();
   if(!text.contentEquals(track.getText()))track.setText(text);
   toggle.setText(a.pauseText(s));
   Bitmap b=s.song.cover!=null?s.song.cover:s.artwork;
@@ -114,10 +121,7 @@ final class Ambient extends Dialog {
    if(z.isEmpty()||raw.isEmpty())next.setText(z.isEmpty()?(ms?"Pilih zon di Solat":"Choose a zone in Prayer"):z+"  ·  —");
    if(!z.isEmpty())io.execute(()->{
     try{
-     PrayerPlan.Event ev=PrayerPlan.next(raw,z,now,1);
-     if(ev==null){a.meterClock.post(()->{if(running&&minute==now/60000)next.setText(z+"  ·  —");});return;}
-     Calendar c=Times.now();c.setTimeInMillis(ev.at);
-     String txt=ev.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12))+" MYT  ·  "+z;
+     String s=coming(raw,z,now),txt=s==null?z+"  ·  —":s+" MYT  ·  "+z;
      a.meterClock.post(()->{if(running&&minute==now/60000)next.setText(txt);});
     }catch(Exception ignored){}
    });

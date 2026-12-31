@@ -26,6 +26,10 @@ final class LyricLines {
     LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
     /** For rows settled together: when each line comes that all of them have, and whether this row may show it. */
     long[] places; BitSet showing;
+    /** Others with the same words are timed clearly otherwise, and nobody knows which is right. */
+    boolean rival;
+    /** The release that this row was taken from, as the catalogue names it. */
+    String album = "";
     /** What may be on screen for this cue. */
     String shown(int i) {return doubt.get(i) ? "" : lines[i];}
     public static LyricLines parse(String lrc) {

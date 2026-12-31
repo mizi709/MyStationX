@@ -3,13 +3,13 @@ import android.os.*;
 import java.util.*;
 import java.util.concurrent.*;
 /**
- * Lyrics with the radio, for Ambient mode only. They are up as soon as they are found, four lines at a time. The title says
+ * Lyrics with the radio, for Ambient mode and Android Auto. They are up as soon as they are found, four lines at a time. The title says
  * which song and roughly when it began, or the listener points at the line that is sung; how well the lyric lines fit the
  * singing may later say exactly when. Not knowing the time, it shows all lines and lets the listener scroll.
  * It listens to the audio on its way to the speaker, never the microphone, and leaves the player alone.
  */
 final class Lyrics {
- interface Screen {void lyrics(LyricLines l);void line(int i);void state(String s);/** How well the time of the line is known, see LyricSheet. */default void place(int how){}}
+ interface Screen {void lyrics(LyricLines l);void line(int i);void state(String s);/** How well the time of the line is known, see LyricSheet. */default void place(int how){}/** In Dev builds only: why there is a line or none. */default void why(String s){}}
  static volatile byte[] model;
  static final int EVERY=5000,LEAST=20,BLOCKS=200,TURN=40; // 200 blocks are ten seconds and 1.3 MB
  private static final class Block {final float[] pcm;final long at;final int generation;Block(float[] p,long t,int g){pcm=p;at=t;generation=g;}}
@@ -26,7 +26,7 @@ final class Lyrics {
  private final LyricMemory memory;private Note note;
  private boolean busy;private long next,fittedAt;
  private int breaks;
- private LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
+ LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
@@ -35,9 +35,10 @@ final class Lyrics {
  private LyricGate gate=new LyricGate();
  private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over,stale; // the next song may have begun; the title is too old
  private int answer;private volatile long cost;
+ private final boolean dev;private String rows="",heard="";
  static final int ASKING=0,NONE=1,FOUND=2,FAILED=3;
 
- Lyrics(Audio service,Screen s){a=service;screen=s;memory=new LyricMemory(LyricMode.folder(a));}
+ Lyrics(Audio service,Screen s){a=service;screen=s;memory=new LyricMemory(LyricMode.folder(a));dev=(a.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;}
  private static ExecutorService thread(String name){return Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,name);t.setPriority(Thread.MIN_PRIORITY);return t;});}
 
  void open(){
@@ -45,6 +46,10 @@ final class Lyrics {
   worker.execute(()->{try{if(model==null)model=Library.read(a.getAssets().open("voice.bin"),65536);voice=new LyricVoice(model);}catch(Exception e){voice=null;}});
   tick();
  }
+ boolean runs(){return open;}
+ List<LyricLines> found(){return found;}
+ /** Looks now, not at the next tick. */
+ void look(){if(open)tick();}
  void close(){
   if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
   if(call!=null)call.cancel();net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
@@ -86,12 +91,12 @@ final class Lyrics {
   boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;titles.restart();}
   // Raw ICY/ID3 is not always delivered as a complete pair. Reuse the same merged
   // player metadata that drives the track and album cover on the ordinary UI.
-  if(g!=null&&titles.now==null)titles.onMediaMetadataChanged(a.p.getMediaMetadata());
+  if(g!=null&&titles.now==null){titles.onMediaMetadataChanged(a.p.getMediaMetadata());titles.settle();}
   LyricTitles.Title t=g==null?null:titles.current();
   if(t!=song){
    if(call!=null)call.cancel();call=null;
    long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
-   song=t;found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
+   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
    if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
@@ -106,13 +111,14 @@ final class Lyrics {
    else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
    else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
    else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
-   else if(known(song,g)){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
+   else if(known(song,g)&&!l.rival){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
    if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
   }
   put(l);
   if(l!=null){
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
+  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.rival?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":"by title")+" · "+rows+heard);
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
@@ -160,7 +166,7 @@ final class Lyrics {
     busy=false;next=SystemClock.elapsedRealtime()+Math.max(EVERY,20*cost);
     if(!open||!LyricMode.on(a)||song!=t||songs!=sung||generation!=a.lyricMode.ear.breaks||over)return;
     if(fit==null){doubt();return;}
-    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");LyricLines l=lines.get(fit.lyrics);long at=a.lyricMode.ear.heard();
+    double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");if(dev)heard=" · "+seconds+" s "+Math.round(100*sure)+"%";LyricLines l=lines.get(fit.lyrics);long at=a.lyricMode.ear.heard();
     if(!gate.pass(fit,l))shown=null;
     else if(at==Long.MIN_VALUE||!during(l,at-fit.start))doubt();
     else{start=fit.start;shown=l;if(!picked){placed=l;best=start;}}
@@ -180,7 +186,7 @@ final class Lyrics {
     if(!open||call!=c)return;
     if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
     cue=cue(since,a.lyricMode.ear.heard(),a.p.getCurrentLiveOffset(),a.p.getTotalBufferedDuration(),SystemClock.elapsedRealtime());
-    answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
+    rows=c.detail;answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
    });
   });
  }

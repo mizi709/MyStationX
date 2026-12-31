@@ -50,6 +50,24 @@ public class DevicesTest{
   Reminders.prefs(c).edit().putInt("alerts",7).putString("zone","KDH04").commit();
   providers(c);open(true);assertEquals(0,Device.alerts(c));assertFalse(Reminders.needed(c));
  }
+ /** The name of each prayer stands in the middle above its time, on a phone and on a TV, in both languages. */
+ @Test @Config(sdk=34,qualifiers="w360dp-h640dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) public void prayerNamesAreCentred(){centred(false);}
+ @Test @Config(sdk=34,qualifiers="w960dp-h540dp-land-television-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) public void prayerNamesAreCentredOnTv(){centred(true);}
+ private void centred(boolean tv){
+  Context c=RuntimeEnvironment.getApplication();Shadows.shadowOf(c.getPackageManager()).setSystemFeature("android.software.leanback",tv);
+  for(boolean ms:new boolean[]{true,false}){
+   Reminders.prefs(c).edit().putBoolean("ms",ms).putBoolean("daily",false).putInt("ambientMinutes",0).commit();
+   Main m=Robolectric.buildActivity(Main.class).setup().get();m.switchTab(2);View root=m.getWindow().getDecorView();
+   int w=m.getResources().getDisplayMetrics().widthPixels,h=m.getResources().getDisplayMetrics().heightPixels;
+   root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+   for(TextView value:m.prayer.values){
+    ViewGroup box=(ViewGroup)value.getParent();TextView name=(TextView)box.getChildAt(0);name.onPreDraw();android.text.Layout l=name.getLayout(); // one line is laid out very wide and scrolled into place before drawing
+    float at=name.getLeft()+name.getTotalPaddingLeft()-name.getScrollX(),left=at+l.getLineLeft(0),right=box.getWidth()-at-l.getLineRight(0);
+    assertTrue(name.getText()+" "+left+" "+right,left>0&&Math.abs(left-right)<=2);assertEquals(0,l.getEllipsisCount(0));
+   }
+   m.finish();
+  }
+ }
  static void providers(Context c,String... on){
   org.robolectric.shadows.ShadowLocationManager m=Shadows.shadowOf((android.location.LocationManager)c.getSystemService(Context.LOCATION_SERVICE));
   for(String x:new String[]{"gps","network"})if(!Arrays.asList(on).contains(x))m.removeProvider(x);

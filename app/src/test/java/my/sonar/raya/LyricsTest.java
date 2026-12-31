@@ -540,7 +540,9 @@ public class LyricsTest{
  @Test @Config(sdk={21,35}) public void takesOnlyTheSameSongAndTheWordsMostRowsAgreeOn()throws Exception{
   String a=lrc(1),b=lrc(2);
   assertEquals(1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+"]","ANA","lagu").size());
-  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("a row without an album adds nothing to one with (CAR-38)",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("same timing once",1,LyricSource.read("["+row(1,"Ana","Lagu","Y",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
+  assertEquals("copies have one vote (CAR-28)",0,LyricSource.read("["+row(1,"Ana","Lagu","X",a)+","+row(2,"Ana","Lagu","X",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals("a tie",0,LyricSource.read("["+row(1,"Ana","Lagu","",a)+","+row(3,"Ana","Lagu","",b)+"]","Ana","Lagu").size());
   assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu","Konsert Live",a)+","+row(2,"Ani","Lagu","",a)+","+row(3,"Ana","Lagu (Remix)","",a)+","+row(4,"Ana","Lagu","",null)+","+row(5,"Ana","Lagu","","[99:99]x")+"]","Ana","Lagu").size());
   // One row sent twice is one voice; rows without a number or with an impossible length have none.
@@ -916,6 +918,646 @@ public class LyricsTest{
     f.close();a.onDestroy();
    }
   }
+ }
+ private static final String ERA="https://stream.rcs.revma.com/gs7xxfmbv4uvv",HITZ="https://stream.rcs.revma.com/488kt4sbv4uvv",NONE="https://stream.example/lain";
+ private static android.content.SharedPreferences prefs(){return RuntimeEnvironment.getApplication().getSharedPreferences("sona",0);}
+ private static Audio inCar(String url)throws Exception{
+  prefs().edit().putBoolean("lyrics",true).putBoolean("ms",true).putBoolean(LyricCar.CHOICE,true).commit();Library.ms=true;
+  Audio a=radio("ERA",url);a.metadata();
+  java.lang.reflect.Field q=LyricCar.class.getDeclaredField("asks");q.setAccessible(true);q.set(a.lyricCar,false); // the test says whether there is a car; nobody is asked
+  a.lyricCar.connection(2);shadowOf(1);return a;
+ }
+ private static String artist(Audio a){return a.shown().getString("android.media.metadata.ARTIST");}
+ private static void name(Audio a,String artist,String title){ // as the player tells both of its listeners, the radio first
+  androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist(artist).setTitle(title).build();a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);
+ }
+ /** The next station, the way the listener's choice goes. */
+ private static void station(Audio a,String name,String url)throws Exception{
+  a.select(new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url)));assertEquals(url,a.stream);
+ }
+ private static String lines(String word){StringBuilder b=new StringBuilder();for(int i=0;i<48;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s %d\n",i*4/60,i*4%60,word,i));return b.toString();}
+ private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}assertTrue(done.call());}
+ private static Web songs()throws IOException{return new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Satu","",lines("satu"))+","+row(2,"Ana","Lagu Dua","",lines("dua"))+"]").getBytes(StandardCharsets.UTF_8));}
+ private static void singing(Audio a,int from)throws Exception{ // the line of that second is on
+  final long zero=1_000_000_000_000L+from*1_000_000_000L;a.lyricMode.ear.cursor=zero;if(a.lyricMode.titles.now==null){a.lyricMode.titles.put("X","before");shadowOf(600);}
+ }
+
+ /** The choice, the car and the radio are three things; only all of them together start the engine, and none changes another. */
+ @Test @Config(sdk={28,35}) public void theCarNeedsChoiceConnectionAndRadio()throws Exception{
+  Audio a=radio("ERA",ERA);LyricCar c=a.lyricCar;a.metadata();prefs().edit().remove("lyrics").remove(LyricCar.CHOICE).commit();shadowOf(1);assertNull("no car",c.follow);c.press();assertFalse("a stray press chooses nothing",prefs().contains(LyricCar.CHOICE));c.connection(2);shadowOf(1);
+  assertTrue("on without a visit to Settings",LyricCar.on(a));assertNotNull(c.follow);assertTrue(c.offered());assertFalse(prefs().contains(LyricCar.CHOICE));
+  c.press();assertFalse(LyricCar.on(a));assertNull("off at once",c.follow);assertNull(a.lyricMode.ear.out);assertTrue("and back by the same button",c.offered());c.press();shadowOf(1);assertNotNull(c.follow);
+  c.connection(0);assertNull(c.follow);assertNull(a.lyricMode.ear.out);assertFalse(c.offered());assertTrue("the choice stays",LyricCar.on(a));c.connection(1);shadowOf(1);assertNotNull(c.follow);
+  a.pause();assertNull(c.follow);assertTrue(LyricCar.on(a));a.desired=true;a.changed();shadowOf(1);assertNotNull(c.follow);
+  prefs().edit().putBoolean("lyrics",false).commit();assertNull("lyrics off altogether",c.follow);assertFalse(c.offered());prefs().edit().putBoolean("lyrics",true).commit();shadowOf(1);assertNotNull(c.follow);
+  a.end();assertNull(c.follow);assertTrue(LyricCar.on(a));a.onDestroy();assertNull(a.lyricMode.ear.out);
+ }
+ /** Whoever asks for the station list, and however often, says nothing about the car. */
+ @Test @Config(sdk={21,35}) public void theStationListSaysNothingAboutTheCar()throws Exception{
+  Audio a=inCar(ERA);Lyrics one=a.lyricCar.follow;assertNotNull(one);
+  for(int i=0;i<50;i++){assertNotNull(a.onGetRoot(i%2==0?"com.google.android.projection.gearhead":"com.google.android.googlequicksearchbox",10000+i,null));a.changed();shadowOf(50);assertSame(one,a.lyricCar.follow);}
+  a.onUnbind(new android.content.Intent());shadowOf(3000);assertSame(one,a.lyricCar.follow);assertTrue(LyricCar.on(a));a.onDestroy();
+  prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();a=radio("ERA",ERA);a.onGetRoot("com.google.android.projection.gearhead",10000,null);a.changed();shadowOf(3000);assertNull("a list without a car",a.lyricCar.follow);a.onDestroy();
+ }
+ private static android.content.pm.Signature key(String s){return new android.content.pm.Signature(s.getBytes(StandardCharsets.UTF_8));}
+ private static String sha(String s)throws Exception{StringBuilder b=new StringBuilder();for(byte x:java.security.MessageDigest.getInstance("SHA-256").digest(key(s).toByteArray()))b.append(String.format("%02x",x));return b.toString();}
+ private static String[] before;
+ private static void host(String app,boolean system,String... keys){
+  org.robolectric.shadows.ShadowPackageManager m=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());for(String x:new String[]{LyricCar.AUTO,"app.lain","com.android.car"})m.removePackage(x);
+  android.content.pm.PackageInfo k=new android.content.pm.PackageInfo();k.packageName=app;k.applicationInfo=new android.content.pm.ApplicationInfo();k.applicationInfo.packageName=app;k.applicationInfo.flags=android.content.pm.ApplicationInfo.FLAG_INSTALLED|(system?android.content.pm.ApplicationInfo.FLAG_SYSTEM:0);
+  android.content.pm.ProviderInfo v=new android.content.pm.ProviderInfo();v.packageName=app;v.name="Host";v.authority=LyricCar.HOST;v.applicationInfo=k.applicationInfo;k.providers=new android.content.pm.ProviderInfo[]{v};k.signatures=new android.content.pm.Signature[keys.length];for(int i=0;i<keys.length;i++)k.signatures[i]=key(keys[i]);
+  if(android.os.Build.VERSION.SDK_INT>=28){k.signingInfo=new android.content.pm.SigningInfo();org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setSignatures(k.signatures);
+   if(before!=null){android.content.pm.Signature[] q=new android.content.pm.Signature[before.length];for(int i=0;i<q.length;i++)q[i]=key(before[i]);org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowSigningInfo>extract(k.signingInfo).setPastSigningCertificates(q);}}m.installPackage(k);
+ }
+ /** Numbers that mean nothing are no car. */
+ @Test public void onlyOneAndTwoAreCars()throws Exception{
+  Audio a=inCar(ERA);for(int x:new int[]{-1,3,9,Integer.MAX_VALUE,Integer.MIN_VALUE}){a.lyricCar.connection(2);shadowOf(1);assertNotNull(a.lyricCar.follow);a.lyricCar.connection(x);shadowOf(1);assertEquals(0,a.lyricCar.connected);assertNull(""+x,a.lyricCar.follow);assertNull(a.lyricMode.ear.out);assertFalse(a.lyricCar.offered());}a.onDestroy();
+ }
+ /** Before Android 9 nobody can tell who pressed: no button, and whoever sends its action changes nothing. */
+ @Test @Config(sdk={21,27}) public void whoCannotBeKnownChangesNothing()throws Exception{
+  Audio a=inCar(ERA);assertNotNull("lyrics do work",a.lyricCar.follow);assertFalse(a.lyricCar.offered());assertFalse(a.lyricCar.allowed());a.lyricCar.press();assertTrue(LyricCar.on(a));
+  prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();a.lyricCar.press();assertFalse(LyricCar.on(a));assertNull(a.lyricCar.follow);a.onDestroy();
+ }
+ /** Android Auto's own word is asked for when the service begins and whenever it says that something changed. */
+ @Test @Config(sdk={21,28,33,35}) public void theHostSaysWhetherACarIsThere()throws Exception{
+  final int[] state={2};class Host extends android.content.ContentProvider{
+   public boolean onCreate(){return true;}public String getType(android.net.Uri u){return null;}public android.net.Uri insert(android.net.Uri u,android.content.ContentValues v){return null;}
+   public int delete(android.net.Uri u,String w,String[] x){return 0;}public int update(android.net.Uri u,android.content.ContentValues v,String w,String[] x){return 0;}
+   public android.database.Cursor query(android.net.Uri u,String[] p,String w,String[] x,String o){if(state[0]==-1)return null;android.database.MatrixCursor c=new android.database.MatrixCursor(new String[]{state[0]==-7?"other":LyricCar.STATE});c.addRow(new Object[]{state[0]});return c;}
+  }
+  org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,new Host());prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");try{
+  final Audio a=radio("ERA",ERA);until(()->a.lyricCar.connected==2);
+  for(int[] x:new int[][]{{0,0},{1,1},{0,0},{2,2},{9,0},{2,2},{3,0},{1,1},{2,2}}){state[0]=x[0];a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));final int want=x[1];until(()->a.lyricCar.connected==want);}
+  for(int i=0;i<30;i++){state[0]=i%2==0?2:0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));}until(()->a.lyricCar.connected==0);for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);assertEquals("the last word counts",0,a.lyricCar.connected);}
+  state[0]=2;host("app.lain",false,"google");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("another app took the name",0,a.lyricCar.connected);
+  for(String[] k:new String[][]{{"lain"},{},{"google","lain"}}){host(LyricCar.AUTO,false,k);a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));for(int i=0;i<10;i++){shadowOf(50);Thread.sleep(10);}assertEquals("the package name with another key",0,a.lyricCar.connected);}
+  host(LyricCar.AUTO,false,"google");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
+  if(android.os.Build.VERSION.SDK_INT>=28){ // Android Auto has a new key since Android 13; the old one is in its history
+   state[0]=2;before=new String[]{"google","baharu"};host(LyricCar.AUTO,false,"baharu");before=null;
+   a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);state[0]=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==0);state[0]=2;
+  }
+  host("com.android.car",true,"lain");a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));until(()->a.lyricCar.connected==2);
+  a.onDestroy();state[0]=2;RuntimeEnvironment.getApplication().sendBroadcast(new android.content.Intent(LyricCar.UPDATED));shadowOf(500);assertEquals("nobody listens any more",0,a.lyricCar.connected);
+  }finally{LyricCar.KEYS[0]=google;}
+ }
+ private static final class Host extends android.content.ContentProvider{
+  volatile int state,asked,slow;volatile java.util.concurrent.CountDownLatch hang;
+  public boolean onCreate(){return true;}public String getType(android.net.Uri u){return null;}public android.net.Uri insert(android.net.Uri u,android.content.ContentValues v){return null;}
+  public int delete(android.net.Uri u,String w,String[] x){return 0;}public int update(android.net.Uri u,android.content.ContentValues v,String w,String[] x){return 0;}
+  public android.database.Cursor query(android.net.Uri u,String[] p,String w,String[] x,String o){asked++;int state=this.state;java.util.concurrent.CountDownLatch x0=hang;if(x0!=null)try{x0.await(60,java.util.concurrent.TimeUnit.SECONDS);}catch(InterruptedException e){}if(slow>0)try{Thread.sleep(slow);}catch(InterruptedException e){}if(state==-1)return null;
+   if(state==-2)return new android.database.MatrixCursor(new String[]{LyricCar.STATE});if(state==-3){android.database.MatrixCursor c=new android.database.MatrixCursor(new String[]{"other"});c.addRow(new Object[]{0});return c;}
+   if(state==-4){android.database.MatrixCursor c=new android.database.MatrixCursor(new String[]{LyricCar.STATE});c.addRow(new Object[]{null});return c;}android.database.MatrixCursor c=new android.database.MatrixCursor(new String[]{LyricCar.STATE});c.addRow(new Object[]{state});return c;}
+ }
+ private static void pass(long ms)throws Exception{for(long i=0;i<ms;i+=250){shadowOf(250);Thread.sleep(4);}}
+ /** What the owner saw in the Civic: lyrics on the phone, and in the car no line and no button, although it was connected. One late or missing answer must not cost the whole drive. */
+ @Test @Config(sdk={21,28,35}) public void oneBadAnswerDoesNotCostTheDrive()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
+  try{
+   for(int first:new int[]{0,-1}){ // it answers no, or nothing at all, and never says that this changed
+    w.state=first;Audio a=radio("ERA",ERA);a.metadata();pass(3500);assertEquals(0,a.lyricCar.connected);w.state=2;pass(5000);assertEquals("asked again by itself, first "+first,2,a.lyricCar.connected);assertNotNull(a.lyricCar.follow);
+    w.state=-1;a.lyricCar.nudge();pass(20000);assertEquals("no answer is not a no",2,a.lyricCar.connected);pass(20000);assertEquals("but it does not stay for ever",0,a.lyricCar.connected);
+    int n=w.asked;pass(60000);assertEquals("then it is quiet",n,w.asked);w.state=2;
+    if(first==0)a.onGetRoot(LyricCar.AUTO,10000,null);else name(a,"Ana","Lagu "+first);pass(1000);assertEquals("the list or the next song asks anew",2,a.lyricCar.connected);
+    w.state=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));pass(2500);assertEquals(0,a.lyricCar.connected);
+    n=w.asked;a.onDestroy();pass(40000);assertEquals("nobody asks any more",n,w.asked);
+   }
+  }finally{LyricCar.KEYS[0]=google;}
+ }
+ /** Android Auto stays, its provider goes. */
+ private static void away()throws Exception{host(LyricCar.AUTO,false,"google");android.content.pm.PackageInfo k=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(LyricCar.AUTO);
+  org.robolectric.shadows.ShadowPackageManager m=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());k.providers=null;m.removePackage(LyricCar.AUTO);m.installPackage(k);assertNull(RuntimeEnvironment.getApplication().getPackageManager().resolveContentProvider(LyricCar.HOST,0));}
+ /** Dot's cases: a slow host while the list is read and titles come every moment, and answers with nothing in them. The answers count, and the host is not asked without end. */
+ @Test @Config(sdk={21,28,35}) public void manyRequestsLeaveTheAnswerAlone()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
+  try{
+   w.state=0;Audio a=radio("ERA",ERA);a.metadata();pass(1000);w.state=2;w.slow=100;int n=w.asked;boolean seen=false;
+   for(int i=0;i<60;i++){a.onGetRoot(LyricCar.AUTO,10000,null);if(i%5==0)name(a,"Ana","Lagu Laju "+i);shadowOf(800);Thread.sleep(30);seen|=a.lyricCar.connected==2;} // an answer takes three requests
+   assertTrue("an answer got through between requests",seen);assertTrue("once a second at most: "+(w.asked-n),w.asked-n<=50);w.slow=0;pass(40000);
+   for(int bad:new int[]{-1,-2,-3,-4}){
+    w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);w.state=bad;a.lyricCar.nudge();pass(20000);assertEquals("nothing in it, "+bad,2,a.lyricCar.connected);
+    assertTrue(a.lyricCar.word(),a.lyricCar.word().contains(bad==-1?"no answer":bad==-3?"no column":"empty"));pass(20000);assertEquals("for good "+bad,0,a.lyricCar.connected);
+   }
+   w.state=2;pass(2000);w.slow=600;n=w.asked;a.lyricCar.nudge();shadowOf(1);for(int i=0;i<80&&w.asked==n;i++)Thread.sleep(5);for(int i=0;i<3;i++){a.lyricCar.nudge();shadowOf(1200);}w.slow=0;Thread.sleep(900);assertEquals("one question waits, no others behind it",n+1,w.asked);
+   w.state=0;a.lyricCar.nudge();pass(40000);n=w.asked;name(a,"Ana","Lagu Biasa");pass(40000);assertEquals("a song without a car: one question",n+1,w.asked);a.onDestroy();
+  }finally{LyricCar.KEYS[0]=google;}
+ }
+ /** Dot's case: the host never answers. It is given up and asked again, twice at most; what it says in the end is about a time that is over. */
+ @Test @Config(sdk={21,28,35}) public void aHostThatHangsIsGivenUp()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
+  try{
+   w.state=2;Audio a=radio("ERA",ERA);a.metadata();pass(40000);assertEquals(2,a.lyricCar.connected);int n=w.asked;
+   java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);name(a,"Ana","Lagu Tersangkut"); // one question, for the song
+   pass(20000);assertEquals("not yet",2,a.lyricCar.connected);assertTrue(a.lyricCar.word(),a.lyricCar.word().matches(".*(slow|stuck).*"));pass(25000);assertEquals("nobody knows any more",0,a.lyricCar.connected);
+   for(int i=0;i<20;i++){a.lyricCar.nudge();pass(3000);}assertEquals("two may hang",n+2,w.asked);
+   pass(40000);w.state=0;w.hang=null;gate.countDown();for(int i=0;i<200;i++){Thread.sleep(3);shadowOf(250);assertEquals("they say 2, of then",0,a.lyricCar.connected);}
+   assertEquals("the host is back and asked once",n+3,w.asked);w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);
+   // One hangs and the host is well at once: the next answer counts.
+   pass(40000);gate=w.hang=new java.util.concurrent.CountDownLatch(1);n=w.asked;name(a,"Ana","Lagu Pulih");shadowOf(1);for(int i=0;i<200&&w.asked==n;i++)Thread.sleep(5);w.hang=null;w.state=0;pass(12000);assertEquals("the car went while one hung",0,a.lyricCar.connected);gate.countDown();
+   for(int i=0;i<60;i++){Thread.sleep(3);shadowOf(250);assertEquals(0,a.lyricCar.connected);}a.onDestroy();
+  }finally{LyricCar.KEYS[0]=google;}
+ }
+ private static void asked(Host w,int n)throws Exception{for(int i=0;i<300&&w.asked<n;i++)Thread.sleep(5);assertEquals(n,w.asked);}
+ /** Dot's cases: an answer from before the word of a change turns nothing on, a host that comes back says that the car is gone, and those that hang are two in all, whatever becomes of the service. */
+ @Test @Config(sdk={28,35},shadows=By.class) public void whatWasTrueBeforeIsOver()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).putInt("pauseMinutes",5).commit();By.who=null;android.content.Intent word=new android.content.Intent(LyricCar.UPDATED);
+  try{
+   for(int before:new int[]{2,0}){
+    int after=2-before;w.state=after;Audio a=radio("ERA",ERA);a.metadata();pass(40000);assertEquals(after,a.lyricCar.connected);
+    int n=w.asked;w.state=before;java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);name(a,"Ana","Lagu Sebelum "+before);shadowOf(1);asked(w,n+1); // it has seen how things were
+    w.hang=null;w.state=after;a.sendBroadcast(word);shadowOf(1);gate.countDown();for(int i=0;i<60;i++){Thread.sleep(4);shadowOf(100);assertEquals("said "+before+" of then",after,a.lyricCar.connected);}assertTrue(w.asked>n+1);
+    // Word after word without end does not keep every answer out.
+    w.state=before;w.slow=20;boolean seen=false;for(int i=0;i<120&&!seen;i++){a.sendBroadcast(word);shadowOf(200);Thread.sleep(6);seen=a.lyricCar.connected==before;}assertTrue("in the end one counts",seen);w.slow=0;a.onDestroy();Thread.sleep(60);
+   }
+   // 2, then nothing for long, then 0: the car is gone, and what was pressed in it is over.
+   for(boolean prayer:new boolean[]{false,true}){
+    w.state=2;Audio a=radio("ERA",ERA);a.metadata();a.desired=true;pass(40000);By.who=LyricCar.AUTO;By.back.onSkipToNext();shadowOf(1);By.who=null;w.state=-1;pass(45000);assertEquals("pressed",2,a.lyricCar.connected);assertTrue(a.lyricCar.word(),a.lyricCar.word().startsWith("car 2 says 2 pressed no answer"));
+    if(prayer)a.tools.prayer.rest(5,"Asar");w.state=0;a.lyricCar.nudge();pass(2000);assertEquals(0,a.lyricCar.connected);
+    if(prayer){for(int i=0;i<70&&!a.desired;i++){shadowOf(5000);Thread.sleep(2);}assertTrue(a.desired);pass(500);assertEquals("not after the prayer either",0,a.lyricCar.connected);}a.onDestroy();
+   }
+   // The service comes and goes while the host hangs.
+   int n=w.asked;w.state=2;java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);
+   for(int i=0;i<4;i++){Audio a=radio("ERA",ERA);a.metadata();pass(15000);a.onDestroy();}assertEquals("two in the whole process",n+2,w.asked);
+   Audio a=radio("ERA",ERA);a.metadata();pass(60000);assertEquals(0,a.lyricCar.connected);assertTrue(a.lyricCar.word().contains("stuck"));w.hang=null;gate.countDown();for(int i=0;i<40;i++){Thread.sleep(4);shadowOf(250);}
+   assertEquals("the host is back, for the service that lives now",2,a.lyricCar.connected);a.onDestroy();
+  }finally{By.who=null;LyricCar.KEYS[0]=google;prefs().edit().remove("pauseMinutes").commit();}
+ }
+ /** Dot's case: the radio rests for a prayer and goes on by itself. What a press said holds, unless Android Auto had something to say meanwhile, the listener stopped or the press is old. */
+ @Test @Config(sdk={28,35},shadows=By.class) public void aPrayerDoesNotEndThePress()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).putInt("pauseMinutes",5).commit();By.who=null;
+  try{for(String how:new String[]{"rest","broadcast","told","listener","old","none"}){
+   w.state=0;Audio a=radio("ERA",ERA);a.metadata();a.desired=true;pass(500);if(!how.equals("none")){By.who=LyricCar.AUTO;By.back.onSkipToNext();shadowOf(1);By.who=null;assertEquals(2,a.lyricCar.connected);}
+   if(how.equals("told")){w.state=2;pass(2000);}if(how.equals("old"))shadowOf(LyricCar.PRESS-60000);
+   a.tools.prayer.rest(5,"Asar");assertFalse(a.desired);if(!how.equals("told"))assertEquals(0,a.lyricCar.connected);pass(2000);w.state=0;
+   if(how.equals("broadcast"))a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));if(how.equals("told"))a.lyricCar.nudge();if(how.equals("listener")){a.resume();a.pause();a.resume();}
+   for(int i=0;i<70&&(i<65||!a.desired);i++){shadowOf(5000);Thread.sleep(2);}assertTrue(how+": the radio is back",a.desired);pass(500);assertEquals(how,how.equals("rest")?2:0,a.lyricCar.connected);a.onDestroy();
+  }}finally{By.who=null;LyricCar.KEYS[0]=google;prefs().edit().remove("pauseMinutes").commit();}
+ }
+ @org.robolectric.annotation.Implements(android.media.session.MediaSession.class) public static class By extends org.robolectric.shadows.ShadowMediaSession {
+  static String who;static android.media.session.MediaSession.Callback back;
+  @org.robolectric.annotation.Implementation protected void setCallback(android.media.session.MediaSession.Callback c){back=c;}
+  @org.robolectric.annotation.Implementation(minSdk=28) protected android.media.session.MediaSessionManager.RemoteUserInfo getCurrentControllerInfo(){if(who==null)throw new IllegalStateException();return new android.media.session.MediaSessionManager.RemoteUserInfo(who,1,1);}
+ }
+ /** Whoever presses a button on the car's screen is in a car, even when Android Auto says there is none. Nobody else counts, and neither does another app with its name. */
+ @Test @Config(sdk={28,35},shadows=By.class) public void aButtonOnTheCarsScreenIsACar()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();By.who=null;
+  try{
+   Audio a=radio("ERA",ERA);a.metadata();pass(1000);
+   for(String x:new String[]{null,"com.android.systemui","com.google.android.googlequicksearchbox"}){By.who=x;By.back.onSkipToNext();pass(500);assertEquals(""+x,0,a.lyricCar.connected);}
+   By.who=LyricCar.AUTO;By.back.onSkipToNext();shadowOf(1);assertEquals(2,a.lyricCar.connected);assertTrue(a.lyricCar.offered());assertNotNull(a.lyricCar.follow);pass(40000);assertEquals("the answers do not take it away",2,a.lyricCar.connected);
+   a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));pass(40000);assertEquals("anyone can send a broadcast",2,a.lyricCar.connected);
+   // Every way in which the radio stops ends it, and playing on from the phone does not bring it back.
+   for(int i=0;i<3;i++){
+    By.who=LyricCar.AUTO;a.desired=true;By.back.onSkipToPrevious();shadowOf(1);assertEquals(""+i,2,a.lyricCar.connected);
+    if(i==0)a.pause();else if(i==1)a.onPlayWhenReadyChanged(false,androidx.media3.common.Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY);else{a.desired=false;a.changed();}
+    assertEquals("stopped "+i,0,a.lyricCar.connected);By.who=null;a.desired=true;a.changed();pass(500);assertEquals("on again "+i,0,a.lyricCar.connected);
+   }
+   // Nothing plays, or there is no such station: no press.
+   By.who=LyricCar.AUTO;a.desired=false;By.back.onSkipToNext();pass(500);assertEquals(0,a.lyricCar.connected);a.desired=true;By.back.onPlayFromMediaId("radio/tiada",null);pass(500);assertEquals(0,a.lyricCar.connected);
+   // The word of the host that the car it told of is gone ends it too, and so do two hours without a press.
+   By.back.onSkipToNext();w.state=2;pass(2000);w.state=0;a.sendBroadcast(new android.content.Intent(LyricCar.UPDATED));pass(2000);assertEquals(0,a.lyricCar.connected);
+   By.back.onSkipToNext();pass(1000);assertEquals(2,a.lyricCar.connected);shadowOf(LyricCar.PRESS);assertEquals(0,a.lyricCar.connected);
+   // Its provider may be away: the app itself is still known by its key.
+   away();By.back.onSkipToNext();pass(500);assertEquals("no provider",2,a.lyricCar.connected);pass(40000);assertEquals(2,a.lyricCar.connected);a.pause();a.desired=true;
+   host(LyricCar.AUTO,false,"lain");By.back.onSkipToNext();pass(500);assertEquals("another app with its name",0,a.lyricCar.connected);
+   host("com.android.car",true,"lain");By.back.onSkipToNext();pass(500);assertEquals("a provider of the system is not that app",0,a.lyricCar.connected);a.onDestroy();
+  }finally{By.who=null;LyricCar.KEYS[0]=google;}
+ }
+ /** The line being sung and the three after it, on the beat of the lyrics; between songs the artist is back. */
+ @Test @Config(sdk={21,35}) public void theLineTakesTheArtistsPlace()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Satu");assertEquals("Ana  •  Lagu Satu",artist(a));
+   LyricTitles.Timing g=LyricTitles.timing(ERA);long begin=1_000_000_000_000L-(g.early+g.late)*500L;until(()->!c.line.isEmpty()&&!c.line.startsWith("Mencari"));
+   for(int i=3;i<20;i+=4){a.lyricMode.ear.cursor=begin+(i*4000+200)*1000L;shadowOf(LyricCar.REST+600);String want="≈ satu "+i+"\nsatu "+(i+1)+"\nsatu "+(i+2)+"\nsatu "+(i+3);assertEquals(want,c.line);
+    android.media.MediaMetadata d=a.shown();assertEquals(want,artist(a));assertEquals("the song above its line","Ana  •  Lagu Satu",d.getString("android.media.metadata.TITLE"));assertEquals("ERA",d.getString("android.media.metadata.ALBUM"));assertEquals(a.described().getString("android.media.metadata.MEDIA_ID"),d.getString("android.media.metadata.MEDIA_ID"));}
+   String first=c.line;a.lyricMode.ear.cursor+=4_000_000;shadowOf(600);String second=c.line;a.lyricMode.ear.cursor+=4_000_000;shadowOf(300);assertNotEquals(first,second);assertEquals("too soon for another",second,c.line);shadowOf(LyricCar.REST);assertNotEquals(second,c.line);
+   prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();assertEquals("the ordinary words are back at once","Ana  •  Lagu Satu",artist(a));assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));assertNull(a.shown().getString("android.media.metadata.ALBUM"));a.onDestroy();
+  }
+ }
+ /** What the owner saw in the car: a notice instead of the song when tuning in, and a line without the name of its song. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void theSongIsAlwaysNamed()throws Exception{
+  try(Web w=only("Ana","Lagu Satu","satu","Ana","Lagu Dua","dua")){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;a.lyricMode.ear.cursor=1_000_000_000_000L;Sent.all.clear();name(a,"Ana","Lagu Satu");
+   until(()->c.follow!=null&&c.follow.song!=null);for(int i=0;i<60;i++){shadowOf(300);Thread.sleep(10);}
+   assertEquals("on already when tuning in, so its time is not known","Ana  •  Lagu Satu",artist(a));assertFalse(Sent.all.isEmpty());for(String x:Sent.all)assertTrue(x,x.startsWith("ERA|")&&x.endsWith("|null")&&!x.contains("irik"));
+   Sent.all.clear();a.lyricMode.ear.cursor+=5_000_000;name(a,"Ana","Lagu Dua");until(()->c.line.contains("dua"));
+   for(String x:Sent.all)assertTrue(x,x.equals("Ana  •  Lagu Dua|"+c.line+"|ERA")||x.equals("ERA|Ana  •  Lagu Dua|null")||x.equals("ERA|Ana  •  Lagu Satu|null"));
+   name(a,"Ana","Tiada");until(()->!c.line.isEmpty());assertEquals(Lyrics.message(true,true,Lyrics.NONE),artist(a));assertEquals("Ana  •  Tiada",a.shown().getString("android.media.metadata.TITLE"));
+   shadowOf(Lyrics.SAY+1500);assertEquals("said once, then as always","Ana  •  Tiada",artist(a));assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));a.onDestroy();
+  }
+ }
+ /** What Dot found: the player kept the artist of some song before, and the line of the right song stood below the wrong name. The name comes from where the line comes from. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void theNameAndTheLineAreOfOneSong()throws Exception{
+  Object[][] all={{merged("Budi","Ana - M1"),icy("Ana - M1"),"Ana  •  M1"},{merged("Budi","Ana - M1"),id3("Budi","Ana - M1"),"Budi  •  Ana - M1"},{merged(null,"Ana - M1"),icy("Ana - M1"),"Ana  •  M1"},{merged("Budi","Tiada"),id3("Budi","Tiada"),"Budi  •  Tiada"}};
+  for(Object[] x:all)try(Web w=only("Ana","M1","satu","Budi","Ana - M1","dua")){
+   String want=(String)x[2];Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);Sent.all.clear();round(a,(androidx.media3.common.MediaMetadata)x[0],(androidx.media3.common.Metadata)x[1]);until(()->!c.line.isEmpty());
+   for(int i=0;i<5;i++){a.lyricMode.ear.cursor+=4_000_000;shadowOf(LyricCar.REST+600);round(a,((androidx.media3.common.MediaMetadata)x[0]).buildUpon().setArtworkData(new byte[]{(byte)i},3).build(),i%2==0?null:(androidx.media3.common.Metadata)x[1]);a.metadata();}
+   int seen=0;for(String y:Sent.all)if(y.endsWith("|ERA")){seen++;assertTrue(want+" sent "+y,y.startsWith(want+"|"));}assertTrue(want,seen>2);assertTrue(c.line,c.line.contains(want.endsWith("Tiada")?"Maaf":want.startsWith("Ana")?"satu":"dua"));
+   prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();assertEquals("",c.name);assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));a.onDestroy();
+  }
+ }
+ /** The phone says once what is on and what is sent. Without an Android Auto, on a TV or after a choice it says nothing, and nothing waits for it. */
+ @Test @Config(sdk={28,35}) public void thePhoneTellsOnce()throws Exception{
+  prefs().edit().putBoolean("ms",true).putBoolean("daily",false).putInt("ambientMinutes",0).commit();
+  Main m=Robolectric.buildActivity(Main.class).setup().get();assertNull("no Android Auto here",told());m.finish();
+  host(LyricCar.AUTO,true,"x");org.robolectric.android.controller.ActivityController<Main> k=Robolectric.buildActivity(Main.class).setup();android.app.AlertDialog d=told();assertNotNull(d);assertTrue(LyricCar.on(k.get()));
+  String s=org.robolectric.Shadows.shadowOf(d).getMessage().toString();for(String x:new String[]{"lrclib.net","np.tritondigital.com","alamat IP","skrin kunci","penumpang","Tetapan"})assertTrue(x,s.contains(x));
+  k.pause().resume();assertSame("one only",d,told());k.pause().stop().destroy();assertFalse(d.isShowing());assertFalse("not answered",prefs().getBoolean(LyricCar.TOLD,false));
+  k=Robolectric.buildActivity(Main.class).setup();d=told();assertNotNull("asked again",d);d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(50);assertTrue(LyricCar.on(k.get()));assertFalse(prefs().contains(LyricCar.CHOICE));
+  k.pause().resume();assertNull("once",told());k.pause().stop().destroy();
+  prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();told().getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();shadowOf(50);assertFalse(LyricCar.on(k.get()));k.pause().stop().destroy();
+  prefs().edit().remove(LyricCar.TOLD).commit();k=Robolectric.buildActivity(Main.class).setup();assertNull("chosen already",told());assertFalse("off stays off",LyricCar.on(k.get()));k.pause().stop().destroy();
+  prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();k=Robolectric.buildActivity(Main.class).setup();assertNull("who turned it on has read it in Settings",told());k.pause().stop().destroy();
+ }
+ private static android.app.AlertDialog told()throws Exception{shadowOf(50);java.lang.reflect.Field f=LyricCar.class.getDeclaredField("told");f.setAccessible(true);return (android.app.AlertDialog)f.get(null);}
+ /** Before the first line and where nothing is sung, the name of the song does not jump. */
+ @Test @Config(sdk={21,35}) public void whereNothingIsSungTheNameStays()throws Exception{
+  Audio a=inCar(ERA);LyricCar c=a.lyricCar;name(a,"Ana","Lagu Satu");a.lyricMode.titles.current();
+  java.lang.reflect.Field f=LyricCar.class.getDeclaredField("side");f.setAccessible(true);Lyrics.Screen side=(Lyrics.Screen)f.get(c);c.follow.song=a.lyricMode.titles.now;
+  side.lyrics(LyricLines.parse(lrc(3)));assertEquals("no line named yet","",c.line);side.place(LyricSheet.EXACT);assertEquals("",c.line);
+  side.line(-1);assertEquals("what is to come stands below",LyricCar.PAUSE,first(c));assertEquals(LyricCar.ROWS,c.line.split("\n").length);assertEquals("Ana  •  Lagu Satu",a.shown().getString("android.media.metadata.TITLE"));
+  side.line(0);assertNotEquals("the first line does not wait",LyricCar.PAUSE,first(c));assertFalse(c.line.isEmpty());
+  side.place(LyricSheet.FREE);assertEquals("",c.line);assertEquals("Ana  •  Lagu Satu",artist(a));org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2*LyricCar.REST));side.place(LyricSheet.ABOUT);assertEquals("an old place is forgotten","",c.line);a.onDestroy();
+ }
+ /** Words in doubt and cues without words are passed over, lines at one time are one, and the end has fewer. */
+ @Test @Config(sdk={21,35}) public void whatIsToComeStandsBelow()throws Exception{
+  Audio a=inCar(ERA);LyricCar c=a.lyricCar;name(a,"Ana","Lagu Satu");a.lyricMode.titles.current();c.follow.song=a.lyricMode.titles.now;
+  java.lang.reflect.Field f=LyricCar.class.getDeclaredField("side");f.setAccessible(true);Lyrics.Screen side=(Lyrics.Screen)f.get(c);
+  side.lyrics(LyricLines.parse("[00:01]a\n[00:02]b\n[00:03]\n[00:04]ragu\n[00:05]c\n[00:05]d\n[00:06]e\n[00:07]f").doubting(BitSet.valueOf(new long[]{1<<3})));side.place(LyricSheet.EXACT);
+  String[] want={"♪\na\nb\nc d","a\nb\nc d\ne","b\nc d\ne\nf","♪\nc d\ne\nf","♪\nc d\ne\nf","c d\ne\nf","e\nf","f"};
+  for(int i=0;i<want.length;i++){org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(LyricCar.REST+10));side.line(i-1);assertEquals("at "+(i-1),want[i],c.line);assertEquals(want[i],artist(a));}
+  a.onDestroy();
+ }
+ private static String first(LyricCar c){return c.line.split("\n")[0];}
+ public static final class Playing extends Main{@Override boolean canIdle(){return Audio.live!=null&&Audio.live.item!=null;}}
+ /** What the owner saw: a phone lying in the car never turned its screen off and grew hot. A TV has nobody to touch it and stays on. */
+ /** The button says what is behind it, in both languages, and the whole name fits on the narrowest phone. */
+ @Test @Config(sdk=35,qualifiers="w320dp-h569dp-hdpi") @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) public void theButtonNamesTheLyrics()throws Exception{
+  for(boolean ms:new boolean[]{false,true}){
+   prefs().edit().putBoolean("ms",ms).putBoolean("daily",false).commit();Main m=Robolectric.buildActivity(Main.class).setup().get();
+   String name=ms?"Lirik & Ambien":"Lyrics & Ambient";
+   java.util.ArrayList<android.view.View> found=new java.util.ArrayList<>();m.getWindow().getDecorView().findViewsWithText(found,name,android.view.View.FIND_VIEWS_WITH_TEXT);assertEquals(name,1,found.size());
+   android.widget.TextView v=(android.widget.TextView)found.get(0);int room=v.getWidth()-v.getPaddingLeft()-v.getPaddingRight();float need=v.getPaint().measureText(name);System.out.println("ROOM "+name+" "+need+" of "+room);assertTrue(name+" "+need+" of "+room,need<=room);
+   Audio a=Robolectric.buildService(Audio.class).create().get();station(a,"ERA",ERA);a.desired=true;v.performClick();assertNotNull(m.ambient);assertTrue(m.ambient.isShowing());m.ambient.dismiss();a.onDestroy();m.finish();Library.ms=false;
+  }
+ }
+ @Test @Config(sdk={23,35}) public void aPhoneMayTurnItsScreenOff()throws Exception{
+  int on=WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+  for(boolean tv:new boolean[]{false,true}){
+   if(tv)RuntimeEnvironment.setQualifiers("+television");prefs().edit().putBoolean("daily",false).putInt("ambientMinutes",5).commit();
+   Main m=Robolectric.buildActivity(Main.class).setup().get();assertEquals(tv,m.tv);Audio a=Robolectric.buildService(Audio.class).create().get();station(a,"ERA",ERA);a.desired=true;
+   m.awake=false;Ambient.open(m);assertEquals("Ambient, tv "+tv,tv,(m.ambient.getWindow().getAttributes().flags&on)!=0);m.ambient.dismiss();
+   a.onDestroy();m.finish();
+   // The list of stations as well, while the radio plays and Auto Ambient waits.
+   Main k=Robolectric.buildActivity(Playing.class).setup().get();Audio b=Robolectric.buildService(Audio.class).create().get();station(b,"ERA",ERA);b.desired=true;
+   k.syncIdle(true);assertEquals("stations, tv "+tv,tv,(k.getWindow().getAttributes().flags&on)!=0);assertTrue("Auto Ambient still waits",k.idle.deadline>0);b.onDestroy();k.finish();
+  }
+ }
+ /** What the owner saw: Dhuhr on the screen while Fajr was not over. The same minute by minute as the widget, for a day and the night after. */
+ @Test public void fajrEndsAtSyuruk()throws Exception{
+  String raw=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../QA/fixtures/KDH04.json")),"UTF-8");Calendar k=Times.now();k.clear();k.set(2026,11,26,0,0,20);long from=k.getTimeInMillis();
+  boolean was=Library.ms;Set<String> seen=new LinkedHashSet<>();
+  try{for(boolean ms:new boolean[]{false,true}){Library.ms=ms;for(int i=0;i<1440;i++){long now=from+i*60000L;WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);String s=Ambient.coming(raw,"KDH04",now);
+   assertEquals("minute "+i,(ms?WidgetPlan.bm:WidgetPlan.en)[p.next]+"  ·  "+PrayerMath.display(p.nextTime),s);assertEquals("only until the very minute",p.fajr,s.startsWith(ms?"Syuruk":"Sunrise"));if(p.fajr)seen.add(s.split("  ·  ")[0]);}}}finally{Library.ms=was;}
+  assertEquals("[Sunrise, Syuruk]",seen.toString());assertNull(Ambient.coming("{}","KDH04",from));
+  org.json.JSONObject gone=new org.json.JSONObject(raw);org.json.JSONArray rows=gone.getJSONArray("prayerTime"),rest=new org.json.JSONArray();for(int i=0;i<rows.length();i++)if(!rows.getJSONObject(i).getString("date").startsWith("26-"))rest.put(rows.get(i));assertEquals(rows.length()-1,rest.length());gone.put("prayerTime",rest);
+  for(boolean ms:new boolean[]{false,true})try{Library.ms=ms;String e=Ambient.coming(gone.toString(),"KDH04",from+13*3600000L),day=ms?"esok":"tomorrow";assertTrue("without the row of today: "+e,e.endsWith("  ·  "+day)); // CAR-40
+   assertFalse(Ambient.coming(gone.toString(),"KDH04",from+30*3600000L).contains(day));}finally{Library.ms=was;}
+ }
+ /** Every metadata that goes out, also those that are replaced a moment later. */
+ @org.robolectric.annotation.Implements(android.media.session.MediaSession.class) public static class Sent extends org.robolectric.shadows.ShadowMediaSession {
+  static final List<String> all=Collections.synchronizedList(new ArrayList<>());
+  @org.robolectric.annotation.Implementation protected void setMetadata(android.media.MediaMetadata m){all.add(m==null?"null":m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM"));}
+ }
+ /** What Dot found: nothing of the song or station before may go out with the name of the next, not even for a moment. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void nothingOfTheSongBeforeIsLeft()throws Exception{
+  try(Web w=songs()){
+   for(String how:new String[]{"song","station","plain","reconnect","stop","talk"}){
+    Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
+    for(int gap:new int[]{0,30,700}){ // since the last line went out
+     a.lyricMode.ear.cursor+=4_000_000;shadowOf(LyricCar.REST+600);a.lyricMode.ear.cursor+=4_000_000;shadowOf(600+gap);assertTrue(how,c.line.contains("satu"));assertTrue("recorded",Sent.all.get(Sent.all.size()-1).contains("≈ satu"));Sent.all.clear();
+     if(how.equals("song")){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle("Lagu Dua").build();a.onMediaMetadataChanged(m);assertEquals("Ana  •  Lagu Dua",artist(a));a.lyricMode.titles.onMediaMetadataChanged(m);}
+     else if(how.equals("station"))station(a,"HITZ",HITZ);else if(how.equals("plain"))station(a,"Lain",NONE);
+     else if(how.equals("reconnect")){a.prepare();}else if(how.equals("stop"))a.end();
+     else name(a,"","DJ bercakap");
+     for(int i=0;i<200;i++){assertFalse(how+" "+gap+" after "+i*10+" ms: "+c.line,c.line.contains("satu"));if(a.item!=null)assertFalse(how,String.valueOf(artist(a)).contains("≈ satu"));shadowOf(10);}
+     assertFalse(how,Sent.all.isEmpty());for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
+     if(how.equals("plain")){assertNull(c.follow);assertFalse(c.offered());}
+     if(how.equals("stop"))a.desired=true;
+     station(a,"ERA",ERA);a.desired=true;a.changed();shadowOf(1);assertNotNull(how+" the choice stays",c.follow);singing(a,2+gap);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));
+    }
+    a.onDestroy();
+   }
+  }
+ }
+ /** Half a name says that something changed but not what: nothing of the song before may come back, until the station names it again. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void halfANameShowsNothing()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
+   for(String[] half:new String[][]{{"Budi",null},{"Ana",null},{null,null},{"Budi",""},{null,""},{null,"Lagu Satu"},{"","Lagu Satu"},{null,"Lagu Lain"},{"Budi","Lagu Satu"}}){
+    String how=Arrays.toString(half);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);Sent.all.clear();
+    name(a,half[0],half[1]);assertEquals(how,"",c.line);
+    for(int i=0;i<600;i++){if(i%40==0){a.lyricMode.ear.cursor+=400_000;name(a,half[0],half[1]);}shadowOf(10);assertFalse(how+" after "+i*10+" ms: "+c.line,c.line.contains("satu"));}
+    assertFalse(Sent.all.isEmpty());for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
+    a.lyricMode.ear.cursor+=1_000_000;name(a,"Ana","Lagu Dua");until(()->c.line.contains("dua"));for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
+   }
+   a.onDestroy();
+  }
+ }
+ /** Another cover, or the same names written with other capitals, is no other song: the line stays. */
+ @Test @Config(sdk={21,35}) public void theSameSongKeepsItsLine()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));String line=c.line;
+   androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle("Lagu Satu").setArtworkData(new byte[]{1,2,3},3).build();a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);assertEquals(line,c.line);shadowOf(600);assertEquals(line,c.line);
+   prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();assertEquals("",c.line);prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();until(()->c.line.contains("satu"));a.onDestroy();
+  }
+ }
+ /** The answer for the song before comes when the next one is on already. */
+ @Test @Config(sdk={21,35}) public void aLateAnswerIsForNobody()throws Exception{
+  for(String how:new String[]{"song","station","off","car","stop"})try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu "+how,"",lines("satu"))+"]").getBytes(StandardCharsets.UTF_8))){
+   w.hold=new java.util.concurrent.CountDownLatch(1);Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,3);name(a,"Ana","Lagu "+how);for(int i=0;i<80&&w.asked.get()==0;i++){shadowOf(50);Thread.sleep(20);}assertEquals(1,w.asked.get());
+   if(how.equals("song"))name(a,"","Iklan");if(how.equals("station"))station(a,"Lain",NONE);if(how.equals("off"))prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();if(how.equals("car"))c.connection(0);if(how.equals("stop"))a.end();
+   w.hold.countDown();for(int i=0;i<60;i++){shadowOf(500);Thread.sleep(5);assertEquals(how,"",c.line);}assertEquals(how+": nothing is asked again",1,w.asked.get());
+   if(how.equals("off")){assertNull(a.lyricMode.ear.out);assertEquals("Ana  •  Lagu "+how,artist(a));}a.onDestroy();
+  }
+ }
+ /** What an engine that was let go still says is not heard. */
+ @Test public void anOldEngineSpeaksToNobody()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;Lyrics old=c.follow;Lyrics.Screen side=old.screen;station(a,"HITZ",HITZ);shadowOf(1);assertNotSame(old,c.follow);
+   singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu")); // the new one shows a line, so only who speaks makes the difference
+   for(int i=0;i<3;i++){shadowOf(LyricCar.REST);side.lyrics(LyricLines.parse(lrc(3)));side.place(LyricSheet.EXACT);side.line(i);side.state("lama");assertTrue(c.line,c.line.startsWith("≈ satu"));shadowOf(LyricCar.REST);assertTrue(c.line,c.line.startsWith("≈ satu"));}
+   a.onDestroy();side.lyrics(LyricLines.parse(lrc(3)));side.line(1);assertEquals("",c.line);
+  }
+ }
+ private static androidx.media3.common.MediaMetadata merged(String artist,String title){return new androidx.media3.common.MediaMetadata.Builder().setArtist(artist).setTitle(title).build();}
+ private static Web only(String... names)throws IOException{StringBuilder b=new StringBuilder("[");for(int i=0;i<names.length;i+=3)b.append(i==0?"":",").append(row(i+1,names[i],names[i+1],"",lines(names[i+2])));return new Web("200 OK\r\nContent-Type: application/json",b.append("]").toString().getBytes(StandardCharsets.UTF_8));}
+ /** Names that look alike once the spaces and marks are gone are still two songs. Not one metadata may carry the line of the first with the name of the second. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void namesThatLookAlikeAreTwoSongs()throws Exception{
+  String[][] all={{"Artist","Now Here","Artist","Nowhere"},{"Ana Is","Lagu","Anais","Lagu"},{"Artist","Lagu Kita","Artist","Lagu Kita (Live)"},{"Penyanyi","Lagu Kita (Live)","Penyanyi","Lagu Kita (Akustik)"},{"Artist","Re-Cover","Artist","Recover"},{"Artist","Lagu 1 1","Artist","Lagu 11"},{"A B","Sama","AB","Sama"}};
+  for(String[] x:all)try(Web w=only(x[0],x[1],"satu",x[2],x[3],"dua")){
+   String how=Arrays.toString(x);Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);name(a,x[0],x[1]);until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);Sent.all.clear();
+   name(a,x[2],x[3]);assertFalse(how,Sent.all.isEmpty());assertEquals(how,"",c.line);a.lyricMode.ear.cursor+=1_000_000;until(()->c.line.contains("dua"));for(String y:Sent.all)assertFalse(how+" sent "+y,y.contains("≈ satu"));
+   a.onDestroy();
+  }
+ }
+ /** The other way round: one song that the player and the plain stream write differently keeps its lyrics, and its place. In the order of ExoPlayer: merged first, raw after. */
+ @Test @Config(sdk={21,35}) public void oneSongInTwoSpellingsIsOneSong()throws Exception{
+  Object[][] all={{"Ana","Caf\u00e9",icy("Ana - Cafe\u0301")},{"Ana","Cafe\u0301",icy("Ana - Caf\u00e9")},{"UK'S","Lagu",icy("Ukays - Lagu")},{"Ukays","Lagu",icy("U.K.'s - Lagu")},{"Ana","Budi - Lagu Baru",icy("Budi - Lagu Baru")},{null,"Ana - Lagu Biasa",icy("Ana - Lagu Biasa")},{"ANA","LAGU, KITA!",icy("Ana - Lagu Kita")}};
+  for(Object[] x:all)try(Web w=only("Ana","Café","satu","Ukays","Lagu","satu","Budi","Lagu Baru","satu","Ana","Lagu Biasa","satu","Ana","Lagu Kita","satu")){
+   String how=x[0]+" / "+x[1];Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
+   androidx.media3.common.MediaMetadata m=merged((String)x[0],(String)x[1]);round(a,m,(androidx.media3.common.Metadata)x[2]);
+   until(()->c.line.contains("satu"));LyricTitles.Title one=a.lyricMode.titles.now;String line=c.line;
+   for(int i=0;i<5;i++){ // both again, as when a cover comes or the stream repeats itself
+    round(a,m,i%2==0?null:(androidx.media3.common.Metadata)x[2]);assertSame(how,one,a.lyricMode.titles.now);assertEquals(how,line,c.line);shadowOf(700);assertEquals(how,line,c.line);
+   }
+   a.onDestroy();
+  }
+ }
+ /** As ExoPlayer does it: merged names first if they changed, then what came in the stream, then the end of the round. raw is null when only the names changed. */
+ private static void round(Audio a,androidx.media3.common.MediaMetadata m,androidx.media3.common.Metadata raw){
+  androidx.media3.common.util.ListenerSet<Player.Listener> all=new androidx.media3.common.util.ListenerSet<>(android.os.Looper.getMainLooper(),androidx.media3.common.util.Clock.DEFAULT,(l,flags)->l.onEvents(a.p,new Player.Events(flags)));
+  all.add(a);all.add(a.lyricMode.titles);
+  if(m!=null)all.queueEvent(Player.EVENT_MEDIA_METADATA_CHANGED,l->l.onMediaMetadataChanged(m));if(raw!=null)all.queueEvent(Player.EVENT_METADATA,l->l.onMetadata(raw));all.flushEvents();
+ }
+ private static androidx.media3.common.Metadata id3(String artist,String title){
+  List<androidx.media3.common.Metadata.Entry> l=new ArrayList<>();if(title!=null)l.add(new TextInformationFrame("TIT2",null,com.google.common.collect.ImmutableList.of(title)));if(artist!=null)l.add(new TextInformationFrame("TPE1",null,com.google.common.collect.ImmutableList.of(artist)));return new androidx.media3.common.Metadata(l);
+ }
+ /** What Dot found: the title of the new song is, letter by letter, what the plain stream called the song before. In every order and with nothing in the stream after it. */
+ @Test @Config(sdk={21,35},shadows=Sent.class) public void whatTheStreamSaidBeforeProvesNothing()throws Exception{
+  for(int way=0;way<5;way++)try(Web w=only("Ana","Song","satu","Budi","Ana - Song","dua","Budi","Lagu Lain","tiga")){
+   String how="way "+way;Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,1);
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->c.line.contains("satu"));shadowOf(LyricCar.REST);LyricTitles.Title one=a.lyricMode.titles.now;Sent.all.clear();
+   String word="dua";
+   if(way==0)round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));
+   else if(way==1)round(a,merged("Budi","Ana - Song"),null);                               // nothing in the stream after it
+   else if(way==2){a.onMediaMetadataChanged(merged("Budi","Ana - Song"));assertEquals(how,"",c.line);assertFalse(a.lyricMode.titles.whole);shadowOf(5000);assertEquals("held for as long as it is not known","",c.line);round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));}
+   else if(way==3){round(a,merged("Budi","Ana - Song"),null);round(a,merged("Ana","Budi - Lagu Lain"),icy("Budi - Lagu Lain"));word="tiga";} // and back to the plain stream, with an artist left over
+   else{round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));for(int i=0;i<4;i++)round(a,new androidx.media3.common.MediaMetadata.Builder().setArtist("Budi").setTitle("Ana - Song").setArtworkData(new byte[]{(byte)i},3).build(),null);}
+   for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));a.lyricMode.ear.cursor+=1_000_000;final String want=word;until(()->c.line.contains(want));assertNotSame(one,a.lyricMode.titles.now);
+   assertEquals(how,"Budi",a.lyricMode.titles.now.artist);assertEquals(how,way==3?"Lagu Lain":"Ana - Song",a.lyricMode.titles.now.title);for(String x:Sent.all)assertFalse(how+" sent "+x,x.contains("≈ satu"));
+   a.onDestroy();
+  }
+ }
+ /** What one pair of names turned out to be says nothing of another pair. */
+ @Test public void eachPairOfNamesIsJudgedAnew(){
+  LyricTitles t=new LyricTitles(()->1000);t.onMediaMetadataChanged(merged("Ana","Budi - Lagu"));assertFalse(t.whole);t.onMetadata(icy("Budi - Lagu"));assertTrue(t.whole);assertEquals("Budi",t.now.artist);assertEquals("Lagu",t.now.title);
+  for(String[] x:new String[][]{{"Cici","Budi - Lagu"},{"Cici","Dedi - Lain"},{"Ana","Budi - Lagu"}}){t.onMediaMetadataChanged(merged(x[0],x[1]));assertFalse("known only at the end of the round",t.whole);t.settle();assertTrue(t.whole);assertEquals(x[0],t.now.artist);assertEquals(x[1],t.now.title);t.settle();assertEquals(x[0],t.now.artist);}
+  t.onMediaMetadataChanged(merged("Ana","Budi - Lagu"));t.clear();assertNull(t.now);t.settle();assertNull("nothing is left of it",t.now);
+ }
+ /** Ambient reads the same titles: the lyrics of the song before go, and those of the next come without opening it again. */
+ @Test @Config(sdk={21,35}) public void ambientFollowsTheSameTitles()throws Exception{
+  try(Web w=only("Ana","Song","satu","Budi","Ana - Song","dua","Budi","New Song","tiga")){
+   prefs().edit().putBoolean("lyrics",true).commit();Audio a=radio("ERA",ERA);LyricLines[] up={null};Lyrics f=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines l){up[0]=l;}public void line(int i){}public void state(String s){}});
+   a.lyricMode.ear.cursor=1_000_000_000_000L;f.open();
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->up[0]!=null&&up[0].text(0).contains("satu"));
+   round(a,merged("Budi","Ana - Song"),id3("Budi","Ana - Song"));shadowOf(600);assertTrue(up[0]==null||!up[0].text(0).contains("satu"));until(()->up[0]!=null&&up[0].text(0).contains("dua"));
+   round(a,merged("Ana","Budi - New Song"),icy("Budi - New Song"));shadowOf(600);assertTrue(up[0]==null||!up[0].text(0).contains("dua"));until(()->up[0]!=null&&up[0].text(0).contains("tiga"));
+   round(a,merged(null,"Ana - Song"),icy("Ana - Song"));until(()->up[0]!=null&&up[0].text(0).contains("satu"));f.close();a.onDestroy();
+  }
+ }
+ /** The plain stream alone says that the song is over, before the player's merged names do. */
+ @Test public void thePlainStreamAloneTakesTheLineAway()throws Exception{
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;for(String next:new String[]{"","Iklan","Budi - Lain"}){
+    singing(a,1);name(a,"Ana","Lagu Satu");until(()->c.line.contains("satu"));a.lyricMode.titles.onMetadata(icy(next));assertEquals(next,"",c.line);for(int i=0;i<200;i++){shadowOf(10);assertFalse(c.line,c.line.contains("satu"));}
+   }
+   a.onDestroy();
+  }
+ }
+ /** A pause in the singing takes the line away at once; only a new line waits its turn. And there is never a second engine. */
+ @Test public void onlyANewLineWaits()throws Exception{
+  Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Tunggu");shadowOf(600);Lyrics.Screen s=c.follow.screen;s.lyrics(LyricLines.parse(lrc(3)));s.place(LyricSheet.EXACT);shadowOf(LyricCar.REST);s.line(0);shadowOf(LyricCar.REST);String one=c.line;assertFalse(one.isEmpty());
+  s.line(1);shadowOf(1);String two=c.line;assertNotEquals(one,two);s.line(2);shadowOf(1);assertEquals("not yet its turn",two,c.line);s.line(-1);assertEquals("at once",LyricCar.PAUSE,first(c));assertEquals("Ana  •  Lagu Tunggu",a.shown().getString("android.media.metadata.TITLE"));
+  s.line(3);assertEquals("and a line after it still waits",LyricCar.PAUSE,first(c));s.line(-1);shadowOf(LyricCar.REST);assertEquals("nothing put off comes after",LyricCar.PAUSE,first(c));
+  Lyrics first=c.follow;LyricEar.Out ear=a.lyricMode.ear.out;Lyrics.Screen more=blind();assertSame("never a second engine",first,a.lyricMode.take(a,more));assertSame(ear,a.lyricMode.ear.out);a.lyricMode.drop(first,more);assertSame("the car still looks",ear,a.lyricMode.ear.out);c.drop();assertNull(a.lyricMode.ear.out);a.onDestroy();
+ }
+ /** Stopped and started again within a tenth of a second. */
+ @Test @Config(sdk={21,35}) public void stoppedAndStartedAgain()throws Exception{
+  Audio a=inCar(ERA);for(int i=0;i<20;i++){Lyrics old=a.lyricCar.follow;Library.Item x=a.item;a.end();assertNull(a.lyricCar.follow);assertNull(a.lyricMode.ear.out);assertEquals("",a.lyricCar.line);shadowOf(100);a.item=x;a.desired=true;a.metadata();a.changed();shadowOf(1);assertNotNull(a.lyricCar.follow);assertNotSame(old,a.lyricCar.follow);assertTrue(LyricCar.on(a));}
+  a.onDestroy();
+ }
+ private static int engines(){int n=0;for(Thread t:Thread.getAllStackTraces().keySet())if(t.getName().equals("lyrics")&&t.isAlive())n++;return n;}
+ /** Ambient on the phone and the car show the same at the same time, from one engine, however often either comes and goes. */
+ @Test @Config(sdk={23,35}) public void ambientAndTheCarShareOne()throws Exception{
+  for(int i=0;i<100&&engines()>0;i++)Thread.sleep(20);final int before=engines();
+  Audio a=inCar(ERA);prefs().edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();a.lyricCar.connection(0);
+  Main m=Robolectric.buildActivity(Main.class).setup().get();Ambient.open(m);Ambient v=m.ambient;shadowOf(600);LyricEar.Out phone=a.lyricMode.ear.out;assertNotNull(phone);assertSame(v.lyricMode,a.lyricMode.page);assertNull(a.lyricCar.follow);
+  for(int i=0;i<25;i++){
+   a.lyricCar.connection(2);shadowOf(30);assertSame("nothing starts anew",phone,a.lyricMode.ear.out);assertNotNull(v.lyricMode.follow);assertSame(v.lyricMode.follow,a.lyricCar.follow);assertEquals(before+1,engines());
+   if(i%2==0)a.lyricCar.connection(0);else{prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();a.lyricCar.connection(0);prefs().edit().putBoolean(LyricCar.CHOICE,true).commit();}
+   shadowOf(30);assertSame(phone,a.lyricMode.ear.out);assertNotNull(v.lyricMode.follow);assertNull(a.lyricCar.follow);
+  }
+  v.dismiss();shadowOf(600);assertNull(a.lyricMode.page);assertNull("nobody looks",a.lyricMode.ear.out);until(()->engines()<=before);
+  a.lyricCar.connection(2);shadowOf(30);Lyrics car=a.lyricCar.follow;assertNotNull(car);Ambient.open(m);shadowOf(600);assertSame("Ambient opened in the car has them too",car,m.ambient.lyricMode.follow);
+  m.ambient.dismiss();shadowOf(600);assertSame("and closing it leaves the car alone",car,a.lyricCar.follow);assertNotNull(a.lyricMode.ear.out);a.onDestroy();m.finish();until(()->engines()<=before);
+ }
+ /** What the owner saw in the Civic: tuned in halfway, Ambient has the whole text and the car no line. The line tapped on the phone is then the car's too. */
+ @Test @Config(sdk={28,35}) public void aTapOnThePhoneIsRightInTheCar()throws Exception{
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Phoenix","1901","",lines("satu"))+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);prefs().edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();a.lyricMode.ear.cursor=1_000_000_000_000L;name(a,"Phoenix","1901");
+   Main m=Robolectric.buildActivity(Main.class).setup().get();until(()->a.lyricCar.follow!=null&&w.asked.get()==1);shadowOf(1000);Ambient.open(m);until(()->m.ambient.lyricMode.lyrics.lines!=null);
+   assertEquals("one question for both",1,w.asked.get());assertEquals("",a.lyricCar.line);
+   LyricLines l=m.ambient.lyricMode.lyrics.lines;m.ambient.lyricMode.follow.pick(l,7);until(()->!a.lyricCar.line.isEmpty());
+   assertEquals("satu 7\nsatu 8\nsatu 9\nsatu 10",a.lyricCar.line);assertEquals("Phoenix  •  1901",a.shown().getString("android.media.metadata.TITLE"));
+   m.ambient.dismiss();shadowOf(600);assertEquals("and it stays there without Ambient","satu 7",first(a.lyricCar));
+   // Ambient opened again is told at once what is known.
+   Ambient.open(m);shadowOf(30);assertSame(l,m.ambient.lyricMode.lyrics.lines);m.ambient.dismiss();a.onDestroy();m.finish();
+  }
+ }
+ /** Real answers: a word written in another way, a line broken elsewhere, or one live recording took away more than half of the songs that LRCLIB has. */
+ @Test public void oneStrangeRowDoesNotTakeTheSongAway()throws Exception{
+  String[] w=new String[20];for(int i=0;i<20;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu ini";
+  String good=sheet(w,0,5);String[] odd=w.clone();for(int i=0;i<8;i++)odd[i*2]="baris no "+(char)('a'+i*2)+" lagu ini";
+  for(int[] n:new int[][]{{1,1,0},{2,1,0},{3,2,0},{14,2,0},{2,14,0}}){ // good, odd, usable
+   List<String> r=new ArrayList<>();for(int i=0;i<n[0]+n[1];i++)r.add(row(i+1,"Ana","Lagu","",i<n[0]?good:sheet(odd,0,5)));
+   for(int seed=0;seed<5;seed++){Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertEquals(Arrays.toString(n),n[2]>0,!l.isEmpty());if(n[2]>0)assertEquals(w[0],l.get(0).shown(0));}
+  }
+  // Two more who write each another line their own way: the text that the others bear out, but for nothing.
+  String[] p=w.clone(),q=w.clone(),z=w.clone();p[3]="lain satu";q[7]="lain dua";for(int i=0;i<8;i++)z[i*2]=odd[i*2];
+  for(int seed=0;seed<5;seed++){List<LyricLines> r=new ArrayList<>();for(String[] x:new String[][]{w,p,q,z,z,z})r.add(LyricLines.parse(sheet(x,0,5)));Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.agreed(r);assertEquals(1,l.size());for(int i=0;i<20;i++)assertEquals(w[i],l.get(0).shown(i));}
+  // Two lines on one: the same words, so they count.
+  StringBuilder joined=new StringBuilder();for(int i=0;i<20;i+=2)joined.append(String.format(Locale.ROOT,"[%02d:%02d]%s %s\n",i*5/60,i*5%60,w[i],w[i+1]));
+  List<LyricLines> l=LyricSource.read("["+row(1,"Ana","Lagu","",good)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",joined.toString())+","+row(4,"Ana","Lagu","",joined.toString())+"]","Ana","Lagu");assertFalse(l.isEmpty());
+  // A line that only half of the rows have is hidden, and with too many of those there is nothing.
+  String[] one=w.clone();one[4]="kata lain sama sekali";List<LyricLines> h=LyricSource.vote(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good),LyricLines.parse(sheet(one,0,5)),LyricLines.parse(sheet(one,0,5))));assertFalse(h.isEmpty());for(LyricLines x:h){assertEquals("",x.shown(4));assertEquals(w[5],x.shown(5));}
+  assertTrue(LyricSource.vote(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good),LyricLines.parse(sheet(odd,0,5)),LyricLines.parse(sheet(odd,0,5)))).isEmpty());
+  // A word between the others makes it another line, though all its words are there.
+  List<LyricLines> five=new ArrayList<>(Arrays.asList(LyricLines.parse(good),LyricLines.parse(good)));for(String x:new String[]{"satu","dua","tiga"}){String[] in=w.clone();in[4]=in[4].replace("nombor","nombor "+x);five.add(LyricLines.parse(sheet(in,0,5)));}
+  for(LyricLines x:LyricSource.vote(five)){assertEquals("",x.shown(4));assertEquals(w[3],x.shown(3));}assertFalse(LyricSource.vote(five).isEmpty());
+  // The live recording is sung faster: only the singing may say which it is.
+  String live=sheet(w,0,4);List<LyricLines> t=LyricSource.read("["+row(1,"Ana","Lagu","",live)+","+row(2,"Ana","Lagu","",good)+","+row(3,"Ana","Lagu","",good)+"]","Ana","Lagu");
+  assertEquals("other times stay rivals",2,t.size());
+  // Three that agree but for where the song starts: the one in the middle is on screen first.
+  List<LyricLines> c=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,0,5))+","+row(2,"Ana","Lagu","",sheet(w,12,5))+","+row(3,"Ana","Lagu","",sheet(w,13,5))+"]","Ana","Lagu");assertEquals(3,c.size());assertEquals(12000,c.get(0).time(0));
+ }
+ private static String sheet(String[] w,int from,int every){StringBuilder b=new StringBuilder();for(int i=0;i<w.length;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d]%s\n",(from+i*every)/60,(from+i*every)%60,w[i]));return b.toString();}
+ /** MIX says "Last Friday Nite (TGIF)". Spelling only: other words are another song. */
+ @Test public void aTitleSpelledByTheStation()throws Exception{
+  assertEquals(LyricMatch.titleKey("Last Friday Night (T.G.I.F.)"),LyricMatch.titleKey("Last Friday Nite (TGIF)"));
+  for(String[] x:new String[][]{{"Last Friday Night","Last Friday Nite (TGIF)"},{"U & I","UI"},{"A & B & C","ABC"},{"A B C","ABC"},{"A.B & C","ABC"},{"Vitamin C","Vitamin"},{"Night","Nites"}})assertNotEquals(LyricMatch.titleKey(x[0]),LyricMatch.titleKey(x[1]));
+  AtomicInteger n=new AtomicInteger();byte[] none="[]".getBytes(),some=("["+row(1,"Katy Perry","Last Friday Night (T.G.I.F.)","",lrc(1))+","+row(2,"Katy Perry","Last Friday Nights","",lrc(2))+"]").getBytes(StandardCharsets.UTF_8);
+  try(ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"))){
+   List<String> asked=Collections.synchronizedList(new ArrayList<>());Thread t=new Thread(()->{try{while(true)try(Socket c=s.accept()){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,Math.max(0,k),"UTF-8").split("\r")[0];asked.add(q);byte[] o=q.contains("track_name=last+friday+night+tgif&")?some:none;OutputStream out=c.getOutputStream();out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());out.write(o);}}catch(IOException end){}});t.setDaemon(true);t.start();
+   LyricSource.base="http://127.0.0.1:"+s.getLocalPort();LyricSource.blocked=0;
+   try{assertEquals(asked.toString(),1,LyricSource.find("Katy Perry","Last Friday Nite (TGIF)",yes()).size());assertEquals(2,asked.size());}finally{LyricSource.base="https://lrclib.net";}
+  }
+ }
+ /** Dot's case: a wrong version sent in twice, under two IDs, against one right row. Copies have one say, also a little shifted. */
+ @Test public void copiesHaveOneVote()throws Exception{
+  String[] w=new String[8],bad;for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";bad=w.clone();for(int i=0;i<3;i++)bad[i]="baris nombor "+(char)('a'+i)+" lagu yang salah ini";
+  for(int copies:new int[]{1,2,5,18})for(int shift=0;shift<2;shift++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","",sheet(w,0,5)));for(int i=0;i<copies;i++)r.add(row(i+2,"Ana","Lagu","",sheet(bad,i*shift,5)));
+   for(int seed=0;seed<6;seed++){Collections.shuffle(r,new Random(seed));for(LyricLines l:LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu"))for(int i=0;i<l.size();i++)assertFalse(copies+" "+l.shown(i),l.shown(i).contains("salah"));}
+  }
+  // With one line in dispute the rest is what both say.
+  bad=w.clone();bad[4]="kata yang salah";List<LyricLines> l=LyricSource.vote(Arrays.asList(LyricLines.parse(sheet(w,0,5)),LyricLines.parse(sheet(bad,0,5)),LyricLines.parse(sheet(bad,0,5))));
+  assertEquals(1,l.size());for(int i=0;i<8;i++)assertEquals(i==4?"":w[i],l.get(0).shown(i));
+ }
+ /** Dot's cases: copies of a wholly other text, a word more at the end of a line whose neighbours differ too, and copies of other times. */
+ @Test public void copiesOfAnotherSongHaveOneVoteToo()throws Exception{
+  String[] w=new String[8],other=new String[8];for(int i=0;i<8;i++){w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";other[i]="something else entirely "+(char)('p'+i)+" wrong";}
+  for(int copies:new int[]{2,5,18})for(int shift=0;shift<2;shift++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","",sheet(w,0,5)));for(int i=0;i<copies;i++)r.add(row(i+2,"Ana","Lagu","",sheet(other,i*shift,5)));
+   for(int seed=0;seed<10;seed++){Collections.shuffle(r,new Random(seed));assertEquals(0,LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu").size());}
+  }
+ }
+ @Test public void withTwoTextsALineIsTheSameToItsEnd(){
+  String[] w=new String[12];for(int i=0;i<12;i++)w[i]=i==5||i==9?"korus yang sama":"baris nombor "+(char)('a'+i)+" ini";
+  for(int at=0;at<12;at++)for(int side=0;side<3;side++){ // one word more, at the end, at the start; the line beside it differs as well
+   String[] b=w.clone();int beside=at==11?10:at+1;b[at]=side==1?"extra "+w[at]:w[at]+" extra";if(side<2)b[beside]="kata lain sama sekali";
+   for(List<LyricLines> r:Arrays.asList(Arrays.asList(LyricLines.parse(sheet(w,0,5)),LyricLines.parse(sheet(b,0,5))),Arrays.asList(LyricLines.parse(sheet(b,0,5)),LyricLines.parse(sheet(w,0,5))))){
+    List<LyricLines> l=LyricSource.vote(r);assertFalse(l.isEmpty());for(LyricLines x:l){assertEquals(at+" "+side,"",x.shown(at));for(int i=0;i<12;i++)if(Math.abs(i-at)>1)assertEquals(at+" "+side,w[i],x.shown(i));}
+   }
+  }
+ }
+ /** Which of two timings is right only the singing knows; how often one was sent in says nothing. */
+ @Test @Config(sdk={28,35}) public void copiesDoNotSetTheTime()throws Exception{
+  String[] w=new String[8];for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";String five=sheet(w,0,5),eight=sheet(w,0,8);
+  String both="["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",eight)+","+row(3,"Ana","Lagu","",eight)+"]";
+  List<LyricLines> l=LyricSource.read(both,"Ana","Lagu");assertEquals(2,l.size());for(LyricLines x:l)assertTrue(x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",five)+","+row(2,"Ana","Lagu","",sheet(w,3,5))+","+row(3,"Ana","Lagu","",eight)+"]","Ana","Lagu");assertEquals(3,l.size());assertEquals(35000,l.get(0).time(7)-l.get(0).time(0));for(LyricLines x:l)assertFalse(x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,0,4))+","+row(2,"Ana","Lagu","",five)+","+row(3,"Ana","Lagu","",sheet(w,3,5))+"]","Ana","Lagu");assertEquals("the kind that most are of, whatever the order",35000,l.get(0).time(7)-l.get(0).time(0));assertFalse(l.get(0).rival);
+  for(String title:new String[]{"Dua Masa","Satu Masa"}){String rows=(title.equals("Dua Masa")?both:"["+row(1,"Ana","Lagu","",five)+"]").replace("\"Lagu\"","\""+title+"\"");try(Web web=new Web("200 OK\r\nContent-Type: application/json",rows.getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);singing(a,1);name(a,"Ana",title);until(()->a.lyricCar.follow!=null&&!a.lyricCar.follow.found().isEmpty());if(title.equals("Dua Masa")){for(int i=0;i<60;i++){shadowOf(100);assertEquals("two timings: the name only","",a.lyricCar.line);}}else until(()->a.lyricCar.line.contains("nombor"));a.onDestroy();
+  }}
+ }
+ /** Dot's cases: a copy with the words in capitals is no second witness to its times, and a long intro is another time. */
+ @Test public void aWitnessIsATiming()throws Exception{
+  String[] w=new String[8],big=new String[8];for(int i=0;i<8;i++){w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";big[i]=w[i].toUpperCase(Locale.ROOT);}
+  List<LyricLines> l=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,0,5))+","+row(2,"Ana","Lagu","",sheet(w,0,8))+","+row(3,"Ana","Lagu","",sheet(big,0,8))+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)assertTrue(x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,2,5))+","+row(2,"Ana","Lagu","",sheet(w,45,5))+"]","Ana","Lagu");assertEquals(2,l.size());for(LyricLines x:l)assertTrue("43 s of intro",x.rival);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",sheet(w,2,5))+","+row(2,"Ana","Lagu","",sheet(w,4,5))+","+row(3,"Ana","Lagu","",sheet(w,45,5))+"]","Ana","Lagu");assertEquals(3,l.size());assertTrue(l.get(0).time(0)<5000);for(LyricLines x:l)assertFalse(x.rival);
+  // Dot's case: which of two starts comes first is not for a copy to say.
+  String two=row(1,"Ana","Lagu","",sheet(w,2,5))+","+row(2,"Ana","Lagu","",sheet(w,6,5));for(String more:new String[]{"",","+row(3,"Ana","Lagu","",sheet(big,6,5)),","+row(3,"Ana","Lagu","",sheet(big,2,5))})assertEquals(2000,LyricSource.read("["+two+more+"]","Ana","Lagu").get(0).time(0));
+  StringBuilder mute=new StringBuilder();for(int i=0;i<8;i++)mute.append(String.format(Locale.ROOT,"[00:%02d]\n",i*5));assertEquals("times and no words",0,LyricSource.read("["+row(1,"Ana","Lagu","",mute.toString())+","+row(2,"Ana","Lagu","",mute+"[00:50]\n")+"]","Ana","Lagu").size());
+  // A row that names no album adds nothing to those that do.
+  String[] far=new String[8];for(int i=0;i<8;i++)far[i]="kata lain sama sekali "+(char)('p'+i);
+  assertEquals(0,LyricSource.read("["+row(1,"Ana","Lagu","Satu",sheet(w,0,5))+","+row(2,"Ana","Lagu","",sheet(w,0,5))+","+row(3,"Ana","Lagu","Dua",sheet(far,0,5))+"]","Ana","Lagu").size());
+ }
+ /** What the owner saw during advertisements: the station's own name as the artist is no song. Nothing is asked and nothing is said; the song after it begins with its title. */
+ @Test @Config(sdk={28,35}) public void theStationItselfIsNoSong()throws Exception{
+  for(String s:new String[]{"HOT-FM","Hot FM","Kool FM","KOOL 101","Kool 101 FM","FLY-FM","ERA FM","THR GEGAR","Suria FM","hitz.fm","LITE FM","ERA","Sinar","MIX","HITZ","Lite","GEGAR"})assertFalse(s,new LyricTitles.Title(s,"Masih Nombor 1",0,true).song());
+  for(String s:new String[]{"Hot Chip","Kool & The Gang","Mix Master Mike","FM Static","Flyleaf","Hot FM All Stars","Little Mix","Suria","Kool","Thr"})assertTrue(s,new LyricTitles.Title(s,"Lagu",0,true).song());
+  try(Web w=songs()){
+   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;a.lyricMode.ear.cursor=1_000_000_000_000L;a.lyricMode.titles.put("X","Sebelum Iklan "+android.os.Build.VERSION.SDK_INT);shadowOf(600);singing(a,1);until(()->w.asked.get()==1);name(a,"HOT-FM","Masih Nombor 1"); // the one before was asked for
+   for(int i=0;i<50;i++){shadowOf(100);assertEquals("",c.line);}assertEquals("nobody is asked",1,w.asked.get());assertEquals("HOT-FM  •  Masih Nombor 1",artist(a));
+   name(a,"Ana","Lagu Satu");assertTrue(a.lyricMode.titles.now.began);until(()->!c.follow.found().isEmpty());int n=w.asked.get();
+   name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(n,w.asked.get());a.onDestroy();
+  }
+ }
+ /** What the owner saw with "Back to December": eighteen rows and no lyrics. Albums that agree are not outvoted by an odd row, and copies without an album of their own still are one. */
+ @Test public void albumsThatAgreeAreHeard()throws Exception{
+  String[] w=new String[12],odd=new String[12],far=new String[12];for(int i=0;i<12;i++){w[i]="I was standing there "+(char)('a'+i)+" waiting";odd[i]=i%2==0?"kata lain "+(char)('a'+i):w[i];far[i]="something else entirely "+(char)('p'+i);}
+  String[] full=w.clone();for(int i=0;i<12;i++)full[i]=i==5?w[i]+" for you":w[i];
+  for(String[] other:new String[][]{odd,far})for(int seed=0;seed<6;seed++){
+   List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","Pelik",sheet(other,0,5)));for(int i=0;i<4;i++)r.add(row(i+2,"Ana","Lagu","Album "+(char)('a'+i),sheet(i%2==0?w:full,0,5)));Collections.shuffle(r,new Random(seed));
+   List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(i+x.shown(i),x.shown(i).equals(w[i])||i==5&&x.shown(i).isEmpty()); // "for you" is on two albums of five
+   // Each of the two ways weighs albums by itself.
+   List<LyricLines> all=new ArrayList<>();for(String x:r){org.json.JSONObject o=new org.json.JSONObject(x);LyricLines y=LyricLines.parse(o.getString("syncedLyrics"));y.album=o.getString("albumName");all.add(y);}
+   if(other==far)assertFalse("most",LyricSource.most(all).isEmpty());l=LyricSource.vote(all);assertFalse("vote",l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(i==5||x.shown(i).equals(w[i]));
+   // The same album again and again, in other letters, is one.
+   List<String> same=new ArrayList<>();same.add(row(1,"Ana","Lagu","Betul",sheet(w,0,5)));for(int i=0;i<18;i++)same.add(row(i+2,"Ana","Lagu",i%2==0?"Pelik":"PELIK!",sheet(other,0,5)));Collections.shuffle(same,new Random(seed));
+   assertEquals(0,LyricSource.read("["+String.join(",",same)+"]","Ana","Lagu").size());
+  }
+ }
+ /** Dot's case: the car joins while the time is lost. The line from before that must not come back when the time does. */
+ @Test @Config(sdk={28,35}) public void noOldLineWhenTheTimeComesBack()throws Exception{
+  Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu Lama");shadowOf(600);Lyrics.Screen more=blind();Lyrics e=a.lyricMode.take(a,more);a.lyricCar.connection(0);shadowOf(600);
+  LyricLines l=LyricLines.parse(lrc(3));e.screen.lyrics(l);e.screen.place(LyricSheet.ABOUT);e.screen.line(0);e.screen.place(LyricSheet.FREE);
+  a.lyricCar.connection(2);shadowOf(1);LyricCar c=a.lyricCar;assertSame(e,c.follow);
+  e.screen.lyrics(l);e.screen.place(LyricSheet.ABOUT);e.screen.line(0);e.screen.place(LyricSheet.FREE);assertEquals("",c.line);
+  e.screen.place(LyricSheet.ABOUT);shadowOf(LyricCar.REST);assertEquals("not before a new line is told","",c.line);e.screen.line(2);assertEquals("\u2248 "+l.shown(2),first(c));
+  // The same for whoever joins between the two.
+  c.drop();e.screen.place(LyricSheet.FREE);List<Integer> told=new ArrayList<>();Lyrics.Screen late=new Lyrics.Screen(){public void lyrics(LyricLines x){}public void line(int i){told.add(i);}public void state(String s){}};
+  a.lyricMode.take(a,late);e.screen.place(LyricSheet.ABOUT);assertTrue(told.toString(),told.isEmpty());e.screen.line(4);assertEquals(Arrays.asList(4),told);
+  // Joined when the time is known again but no line was told since: nothing to repeat. After that, the present one is.
+  a.lyricMode.drop(e,late);told.clear();e.screen.place(LyricSheet.FREE);e.screen.place(LyricSheet.ABOUT);a.lyricMode.take(a,late);assertTrue(told.toString(),told.isEmpty());
+  a.lyricMode.drop(e,late);e.screen.line(5);a.lyricMode.take(a,late);assertEquals(Arrays.asList(5),told);
+  a.lyricMode.drop(e,late);a.lyricMode.drop(e,more);a.onDestroy();
+ }
+ /** The engine stopped by itself: Ambient, still open, and the car get the next one, and it is one. */
+ @Test @Config(sdk={28,35}) public void anEngineThatStoppedIsReplaced()throws Exception{
+  Audio a=inCar(ERA);prefs().edit().putBoolean("daily",false).putInt("ambientMinutes",0).commit();Main m=Robolectric.buildActivity(Main.class).setup().get();Ambient.open(m);shadowOf(600);
+  for(int i=0;i<3;i++){
+   Lyrics old=m.ambient.lyricMode.follow;assertNotNull(old);assertSame(old,a.lyricCar.follow);old.close();assertNull(a.lyricMode.ear.out);
+   if(i%2==0){m.ambient.update();a.lyricCar.sync();}else{a.lyricCar.sync();shadowOf(1);m.ambient.update();}shadowOf(30);
+   Lyrics now=m.ambient.lyricMode.follow;assertNotSame(old,now);assertTrue(now.runs());assertSame(now,a.lyricCar.follow);assertNotNull(a.lyricMode.ear.out);
+  }
+  m.ambient.dismiss();shadowOf(600);assertTrue(a.lyricCar.follow.runs());a.lyricCar.connection(0);assertNull(a.lyricMode.ear.out);a.onDestroy();m.finish();
+ }
+ /** The row in Settings says who it is for, and turns it off and on. */
+ @Test @Config(sdk=35) public void settingsSayWhoItIsFor()throws Exception{
+  prefs().edit().putBoolean("lyrics",true).putBoolean("ms",true).putBoolean("daily",false).putInt("ambientMinutes",0).commit();Main m=Robolectric.buildActivity(Main.class).setup().get();m.switchTab(3);
+  LyricCar.ask(m.options);android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();String s=org.robolectric.Shadows.shadowOf(d).getMessage().toString();
+  for(String x:new String[]{"penumpang","Pemandu tidak boleh membacanya","skrin kunci","lrclib.net","≈"})assertTrue(x,s.contains(x));assertTrue("on from the start",LyricCar.on(m));d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(50);assertFalse("off stays off",LyricCar.on(m));
+  LyricCar.ask(m.options);((android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(50);assertTrue(LyricCar.on(m));m.finish();
  }
  static Audio radio(String name,String url)throws Exception{
   Audio a=Robolectric.buildService(Audio.class).create().get();a.item=new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url));a.stream=url;a.desired=true;return a;

@@ -94,6 +94,42 @@ final class LyricWords {
  }
  /** Less than the second that agree() allows, as each row's start is found on its own. And less than a line takes: further off, the same words are another line. */
  static final int APART=700,PLACE=2000;
+ String[] words(){return String.join(" ",lines).split(" ");}
+ /**
+  * One more vote for each line of which the other text has all words, with none between. When whole is set, neither may there
+  * be one before or after them on the same line: "satu dua" is not "satu dua tiga". Where the two only break the lines elsewhere, all words are there.
+  */
+ void count(String[] mine,LyricWords text,boolean whole,int weight,int[] votes){
+  String[] other=text.words();BitSet edge=new BitSet();int e=0;for(String l:text.lines){edge.set(e);e+=l.split(" ").length;}edge.set(e);
+  int[] at=new int[mine.length];Arrays.fill(at,-1);int a=0,az=mine.length,bz=other.length; // where each word is in the other
+  while(a<az&&a<bz&&mine[a].equals(other[a])){at[a]=a;a++;}       // mostly the same: what is left is little work
+  while(az>a&&bz>a&&mine[az-1].equals(other[bz-1]))at[--az]=--bz;
+  int n=az-a,m=bz-a;if((long)n*m>WORK)return;
+  int[][] c=new int[n+1][m+1];
+  for(int i=n-1;i>=0;i--)for(int k=m-1;k>=0;k--)c[i][k]=mine[a+i].equals(other[a+k])?c[i+1][k+1]+1:Math.max(c[i+1][k],c[i][k+1]);
+  for(int i=0,k=0;i<n&&k<m;)if(mine[a+i].equals(other[a+k])){at[a+i]=a+k;i++;k++;}else if(c[i+1][k]>=c[i][k+1])i++;else k++;
+  for(int l=0,i=0;l<lines.length;l++){boolean every=true;for(int s=i,z=i+lines[l].split(" ").length;i<z;i++)every&=at[i]>=0&&(i==s?!whole||i>0&&at[i-1]==at[i]-1||edge.get(at[i]):at[i]==at[i-1]+1);if(whole&&every&&(i==mine.length||at[i]!=at[i-1]+1)&&!edge.get(at[i-1]+1))every=false;if(every)votes[l]+=weight;}
+ }
+ private static final long WORK=4000000;
+ /** Whether two rows with one text have all but an eighth of the lines at the same place in the song, wherever the song itself starts. */
+ static boolean near(LyricLines a,LyricLines b){return near(of(a).time,of(b).time);}
+ static boolean near(long[] x,long[] y){
+  long[] d=new long[x.length];for(int i=0;i<d.length;i++)d[i]=x[i]-y[i];
+  long[] o=d.clone();Arrays.sort(o);int off=0;for(long v:d)if(Math.abs(v-o[o.length/2])>PLACE/2)off++;return off*8<=d.length;
+ }
+ /** Rows with one text, of which only the lines are shown that more than half of all have. */
+ static List<LyricLines> settle(List<LyricLines> rows,int[] votes,int all){
+  List<LyricLines> out=new ArrayList<>();
+  for(LyricLines l:settle(rows)){
+   BitSet doubt=new BitSet(),show=(BitSet)l.showing.clone();
+   for(int k=0;k<l.places.length;k++)if(votes[k]*2<=all)show.clear(k);
+   if((votes.length-show.cardinality())*4>votes.length)return new ArrayList<>();
+   LyricLines from=null;for(LyricLines r:rows)if(LyricSource.compare(r,l)==0)from=r;if(from==null)return new ArrayList<>();
+   int[] cue=of(from).cue;for(int k=0;k<cue.length;k++)if(!show.get(k))doubt.set(cue[k]);
+   LyricLines x=from.doubting(doubt);x.showing=show;x.places=l.places;out.add(x);
+  }
+  return out;
+ }
  /** The longest run of lines, with gaps, that both have. */
  private static String[] common(String[] a,String[] b){
   if(Arrays.equals(a,b))return a;

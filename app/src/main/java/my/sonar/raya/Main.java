@@ -313,7 +313,7 @@ public class Main extends Activity {
         smartDetail=shortcut(row,ms?"Audio pintar":"Smart audio",6,options::smart);
         body.addView(row,-1,-2);space(body,8);
         LinearLayout moreTools=line(false);
-        moreTools.addView(chip(ms?"Mod ambien":"Ambient mode",false,()->Ambient.open(this)),weight(dp(44)));space(moreTools,8);
+        moreTools.addView(chip(ms?"Lirik & Ambien":"Lyrics & Ambient",false,()->Ambient.open(this)),weight(dp(44)));space(moreTools,8);
         moreTools.addView(chip(ms?"Sejarah lagu":"Song history",false,()->SongLog.show(this)),weight(dp(44)));
         body.addView(moreTools,-1,-2);space(body,10);
     }
@@ -620,7 +620,7 @@ public class Main extends Activity {
     }
     void syncIdle(boolean input){
         if(!canIdle()){resetIdle();return;}
-        if(!awake){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=true;}
+        if(tv&&!awake){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=true;}
         if(fingerDown){meterClock.removeCallbacks(idleCheck);idle.clear();return;}
         long now=SystemClock.uptimeMillis();
         if(idle.arm(now,prefs.getInt("ambientMinutes",5),Audio.live.item,input)){
@@ -685,8 +685,9 @@ public class Main extends Activity {
         if(Device.alerts(this)!=0||prefs.getInt("pauseMinutes",0)>0)Reminders.update(this);
         if(tv&&Audio.live!=null)Audio.live.tools.routeLater();
         if(!tv)WidgetSetup.resumed(this,options::widgetChanged);
+        LyricCar.notice(this);
         if(tab==2)prayer.start();Audio.observer=obs;mini();}
-    protected void onDestroy(){options.closeWidget();if(isFinishing())WidgetSetup.cancel();super.onDestroy();}
+    protected void onDestroy(){options.closeWidget();LyricCar.leave();if(isFinishing())WidgetSetup.cancel();super.onDestroy();}
     protected void onPause(){WidgetSetup.paused();PrayerWidget.update(this);fingerDown=false;resetIdle();if(ambient!=null)ambient.dismiss();if(Audio.observer==obs)Audio.observer=null;active=false;if(sleepDetail!=null)sleepDetail.removeCallbacks(timerRefresh);Updates.activityChanged(this);stopMeter();prayer.stop();super.onPause();}
     public void onRequestPermissionsResult(int code,String[] names,int[] results){
         super.onRequestPermissionsResult(code,names,results);
