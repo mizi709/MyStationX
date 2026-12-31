@@ -36,7 +36,7 @@ final class WidgetPlan{
   p.times=Times.read(raw,zone,day);JSONObject row=Times.row(raw,zone,day);
   p.minute=day.get(11)*60+day.get(12);
   p.marks=new int[6];for(int i=0;i<6;i++)p.marks[i]=PrayerMath.minutes(p.times[i]);
-  p.fajr=p.minute>=p.marks[0]&&p.minute<p.marks[1];p.next=p.fajr?1:Times.next(p.times,p.minute);
+  p.fajr=p.minute>=p.marks[0]&&p.minute<p.marks[1];p.next=Times.coming(p.times,p.minute);
   p.wake=retry(now);p.turn=midnight(now);
   if(p.next<0){
    p.next=0;p.tomorrow=true;

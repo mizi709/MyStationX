@@ -12,7 +12,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 ## Next • Lyrics on Android Auto
 
-- **What:** on the ten stations with lyrics, the playback screen shows the song with one line of its lyrics below. The station's name comes back when there are none. "≈" says that the time is estimated and can be off by some lines; "♪" that there is no line to show at the moment.
+- **What:** on the ten stations with lyrics, the playback screen shows the song with its lyrics below: the line being sung and up to three to come, each on a row of its own. Android Auto decides how many rows fit; a Honda Civic was seen to give two, and a long line takes both. The station's name comes back when there are none. "≈" says that the time is estimated and can be off by some lines; "♪" that nothing is sung at the moment.
 - **Tuning in to the middle of a song:** nobody knows yet which line is on, so the song stands there as usual. Its lyrics come if the singing gives the time away, otherwise those of the next song.
 - **On or off:** on from the start, also after an update; who turns it off keeps it off. Settings and, from Android 9, the lyrics button on the playback screen switch it; before that the app cannot tell who pressed it, so it is Settings only. Lyrics run only while Android Auto says that a car is connected and the radio plays. While connected, the line is also on the phone's lock screen and notification, because the media session is one for all.
 - **Told once:** where the phone has Android Auto, the app says on opening what is shown and what is sent to lrclib.net (and np.tritondigital.com for Suria FM), with a button to turn it off. Lyrics do not wait for that.
@@ -25,8 +25,9 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Programme guide:** EPG.pw writes Malaysian time as if it were UTC, so radio and TV named the programme of eight hours before. The app now tells from live programmes with a fixed hour (six on weekday mornings on six stations, the news at eight on TV1 and TV3) which it is: three stations, TV and radio among them, must say so on two days each. When they contradict each other or are too few, no programme is named. A guide in another time zone, such as +0800, is read as it says.
 - **Advertisements:** Hot FM, Kool 101 and Fly FM name themselves as the artist during breaks ("HOT-FM • Masih Nombor 1"). That is no song: nothing is sent to LRCLIB and the app no longer says that it has no lyrics for it.
 - **Dev builds** say in Ambient, in small letters, why there is a line or none.
-- **Prayer:** the names stand in the middle above their times.
-- **Tested:** two short tests of Dev builds in a parked Honda Civic. In the first lyrics came up, and it showed that Android Auto there has room for a title and an artist only. In the second none did: some songs were turned down for one odd row, others had been joined halfway. The changes made after it have not been in a car yet.
+- **Prayer:** the names stand in the middle above their times. While Fajr lasts, Ambient and the Prayer page say when it ends, at sunrise (Syuruk), as the widget does. They named Dhuhr.
+- **Screen:** on phones and tablets the app no longer keeps the screen on during radio, in Ambient neither. It turns off as set on the device, and the radio plays on. TVs stay on, and so does video.
+- **Tested:** three short tests of Dev builds in a parked Honda Civic. In the first lyrics came up, and it showed that Android Auto there has room for a title and an artist only. In the second none did: some songs were turned down for one odd row, others had been joined halfway. In the third, with build 12, the line came with the next song on MIX and changed with it, one at a time. Several lines at once have not been in a car yet.
 
 ## 0.9.2 • Lyrics stay for every song
 

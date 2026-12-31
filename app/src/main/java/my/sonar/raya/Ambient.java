@@ -63,7 +63,7 @@ final class Ambient extends Dialog {
   }else panel.addView(buttons,-1,a.dp(50));
   setContentView(panel);
   Window window=getWindow();
-  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  if(a.tv)window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); // a phone turns its screen off when its owner has set it to
   window.getDecorView().setSystemUiVisibility(5894);
   setOnDismissListener(d->{if(a.ambient==this){a.ambient=null;a.syncIdle(true);}});
  }
@@ -81,6 +81,13 @@ final class Ambient extends Dialog {
  @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
   if(automatic&&e.getActionMasked()==MotionEvent.ACTION_SCROLL){dismiss();return true;}
   return super.dispatchGenericMotionEvent(e);
+ }
+ /** The next prayer and its time, or Syuruk while Fajr lasts; null when it is not known. */
+ static String coming(String raw,String zone,long now)throws Exception{
+  Calendar c=Times.now();c.setTimeInMillis(now);
+  try{String[] t=Times.read(raw,zone,c);if(Times.coming(t,c.get(11)*60+c.get(12))==1)return (ms?WidgetPlan.bm:WidgetPlan.en)[1]+"  ·  "+PrayerMath.display(t[1]);}catch(Exception noRow){}
+  PrayerPlan.Event e=PrayerPlan.next(raw,zone,now,1);if(e==null)return null;
+  c.setTimeInMillis(e.at);return e.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12));
  }
  static void open(Main a){open(a,false);}
  static void open(Main a,boolean auto){
@@ -114,10 +121,7 @@ final class Ambient extends Dialog {
    if(z.isEmpty()||raw.isEmpty())next.setText(z.isEmpty()?(ms?"Pilih zon di Solat":"Choose a zone in Prayer"):z+"  ·  —");
    if(!z.isEmpty())io.execute(()->{
     try{
-     PrayerPlan.Event ev=PrayerPlan.next(raw,z,now,1);
-     if(ev==null){a.meterClock.post(()->{if(running&&minute==now/60000)next.setText(z+"  ·  —");});return;}
-     Calendar c=Times.now();c.setTimeInMillis(ev.at);
-     String txt=ev.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12))+" MYT  ·  "+z;
+     String s=coming(raw,z,now),txt=s==null?z+"  ·  —":s+" MYT  ·  "+z;
      a.meterClock.post(()->{if(running&&minute==now/60000)next.setText(txt);});
     }catch(Exception ignored){}
    });

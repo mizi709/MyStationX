@@ -55,7 +55,7 @@ final class Options {
    labels[i]=i==0?t("Off","Mati"):choices[i]+" min";
    if(choices[i]==current)selected=i;
   }
-  new AlertDialog.Builder(a).setTitle(t("Auto Ambient • keeps screen awake during radio playback","Ambien automatik • skrin kekal hidup semasa radio dimainkan"))
+  new AlertDialog.Builder(a).setTitle(a.tv?t("Auto Ambient • keeps screen awake during radio playback","Ambien automatik • skrin kekal hidup semasa radio dimainkan"):t("Auto Ambient • only if the phone's own screen timeout is longer","Ambien automatik • hanya jika masa tamat skrin telefon lebih lama"))
    .setSingleChoiceItems(labels,selected,(dialog,i)->{
     p.edit().putInt("ambientMinutes",choices[i]).apply();dialog.dismiss();
     a.syncIdle(true);a.render();

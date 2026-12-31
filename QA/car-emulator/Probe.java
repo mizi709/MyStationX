@@ -6,7 +6,7 @@ public final class Probe extends BroadcastReceiver {
  static void log(String s){Log.i("PROBE",s+" @"+SystemClock.uptimeMillis());}
  /** run.sh puts this into the only setMetadata with something in it, in its copy. Every metadata gets a number. */
  static int number;static volatile boolean voted;
- static android.media.MediaMetadata sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+(++number));return new android.media.MediaMetadata.Builder(m).putLong("probe.number",number).build();}
+ static android.media.MediaMetadata sent(android.media.MediaMetadata m){log("PUT "+m.getString("android.media.metadata.TITLE")+"|"+String.valueOf(m.getString("android.media.metadata.ARTIST")).replace("\n"," / ")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+(++number));return new android.media.MediaMetadata.Builder(m).putLong("probe.number",number).build();}
  /** As the player tells its listeners, in the order they were added. */
  static void name(Audio a,String t){androidx.media3.common.MediaMetadata m=new androidx.media3.common.MediaMetadata.Builder().setArtist("Ana").setTitle(t).build();log("SONG "+t+"|Ana  •  "+t);a.onMediaMetadataChanged(m);a.lyricMode.titles.onMediaMetadataChanged(m);}
  static final Runnable run=new Runnable(){public void run(){Audio a=Audio.live;if(a==null)return;a.lyricMode.ear.cursor=1_000_000_000_000L+(SystemClock.elapsedRealtime()-base)*1000;h.postDelayed(this,20);}};

@@ -4,7 +4,7 @@ import android.app.*;import android.content.*;import android.database.*;import a
 public class Host extends Service {
  static MediaBrowser b;static MediaController c;static MediaController.Callback cb;static String was="";
  static void log(String s){Log.i("HOST",s+" @"+SystemClock.uptimeMillis());}
- static String text(MediaMetadata m){return m.getString("android.media.metadata.TITLE")+"|"+m.getString("android.media.metadata.ARTIST")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+m.getLong("probe.number");}
+ static String text(MediaMetadata m){return m.getString("android.media.metadata.TITLE")+"|"+String.valueOf(m.getString("android.media.metadata.ARTIST")).replace("\n"," / ")+"|"+m.getString("android.media.metadata.ALBUM")+"|art="+(m.getBitmap("android.media.metadata.ALBUM_ART")!=null)+"|#"+m.getLong("probe.number");}
  /** One listener at a time, also when the browser comes back by itself after the app was killed. */
  static void deaf(){if(c!=null)try{c.unregisterCallback(cb);}catch(RuntimeException gone){}c=null;}
  public IBinder onBind(Intent i){return null;}

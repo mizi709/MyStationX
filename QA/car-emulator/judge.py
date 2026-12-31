@@ -2,7 +2,7 @@
 is held against that, and what the other process received against the numbers.
 
 Fails when a line or a note is sent for another song, below another name than the full one of its song, or while only half a
-name is known; when a line comes at the wrong time or stays too long, above all where the lyrics have nothing to sing; when a
+name is known; when what follows a line or a note is not the next three lines of the song; when a line comes at the wrong time or stays too long, above all where the lyrics have nothing to sing; when a
 note stands where there are words; when a change sends nothing; when a song has no line of its own, or no note, among those
 sent or among those received (a note never counts as a line); when something is received that was not sent like that, or an
 older one after a newer; when one is missing with nothing newer in its place, or the last one never comes; when a line comes
@@ -13,15 +13,17 @@ NOTED=['S1']+['N%d'%i for i in range(1,21)]
 SONGS=NOTED+['M1','M2','L2']                 # L1 is over before its lyrics come
 CUE,REST=2000,1500                           # Probe.java: a line every two seconds; LyricCar.java: how long one stays at least
 EARLY,LATE=300,1200                          # the clock of the probe goes in steps, and an emulator is slow
+LINES=90                                     # Probe.java: so many in a song
 def words(i):return i%5!=4                   # Probe.java: every fifth line has none
 def states(sdk):
   off,on=(0,False),(2,True)
   return [off,off,on,on,on,(2,False) if sdk>=28 else on,on,off,on,off,on,on]
 def line(text):
   """(song, number) of a line, ('♪', None) of a note, ('', None) of a notice, None when the app shows no lyrics."""
-  name,artist,album=text.split('|')[:3]
+  name,artist,album=text.split('|')[:3];artist=artist.split(' / ')[0]
   k=re.fullmatch(r'(?:≈ )?(\w+)-(\d+)',artist)
   return (k[1],int(k[2])) if k else ('♪',None) if artist=='♪' else ('',None) if album=='ERA' else None
+def after(song,i):return ['%s-%d'%(song,j) for j in range(i+1,LINES) if words(j)][:3] # LyricCar.java: three more to come
 def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
   bad=[];sent={};got=[];put={};come={};seen=[];song=None;name='';since=0;quiet=False;car=None;gone=0;newest='';on=None;slow=0;shown=-REST;t=0
   def until(k):                              # when k must be gone, counted from the start of the song; a line after it waits for the line sent last
@@ -61,6 +63,7 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
         k=('♪',i)
       elif k[0]:
         if not words(k[1]) or age<k[1]*CUE-EARLY or age>(k[1]+1)*CUE+LATE:bad.append('%s: line %d at %d ms'%(song,k[1],age));fine=False
+      if k[0] and x[1].split(' / ')[1:]!=after(song,k[1]):bad.append('%s: other lines to come: %s'%(song,x[1]));fine=False
       if k!=on:
         leave(t)
         if k[0]!='♪':shown=t

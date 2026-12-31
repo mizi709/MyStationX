@@ -6,14 +6,15 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
 /**
- * One line of the lyrics on Android Auto, below the name of the song. Four things are kept apart: what the listener chose
+ * Up to four lines of the lyrics on Android Auto, below the name of the song: the one being sung first, then those to come.
+ * How many of them fit is for Android Auto to say. Four things are kept apart: what the listener chose
  * ("car_lyrics", on until turned off), whether a car is connected, whether the radio plays, and the engine that
  * follows from these. The app cannot see whether the car moves or whether its screen is shown, and does not claim to.
  * The media session is one for all: while a car is connected the line is on the phone's own media controls as well.
  */
 final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListener {
  static final String CHOICE="car_lyrics";
- static final int REST=1500;
+ static final int REST=1500,ROWS=4;
  static final String PAUSE="♪";           // no line to show just now: the name of the song stays where it is
  /** How Android Auto says that it is connected; what androidx.car.app's CarConnection reads, without that library. */
  static final String AUTO="com.google.android.projection.gearhead",HOST="androidx.car.app.connection",STATE="CarConnectionState",UPDATED="androidx.car.app.connection.action.CAR_CONNECTION_UPDATED";
@@ -122,15 +123,17 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   if(follow==null||!same())return "";
   if(lyrics==null)return said.equals(Lyrics.message(true,true,Lyrics.ASKING))?"":said; // that it looks for them, or does not know the time yet, helps nobody in a car
   if(how==LyricSheet.FREE||at==NOWHERE)return "";
-  String s=at<0||at>=lyrics.size()?"":lyrics.shown(at).replace('\n',' ').trim();
-  return s.isEmpty()?PAUSE:how==LyricSheet.EXACT?s:"≈ "+s;
+  String s=row(at);StringBuilder b=new StringBuilder(s.isEmpty()?PAUSE:how==LyricSheet.EXACT?s:"≈ "+s);
+  for(int i=Math.max(at,-1)+1,n=1;i<lyrics.size()&&n<ROWS;i++){s=row(i);if(!s.isEmpty()){b.append('\n').append(s);n++;}}
+  return b.toString();
  }
+ private String row(int i){return i<0||i>=lyrics.size()?"":lyrics.shown(i).replace('\n',' ').trim();}
  private void blank(){h.removeCallbacks(put);if(line.isEmpty())return;line=name="";a.line();}
  /** Taking a line away is never put off, nor is the note in its place. A new one waits until the one before could be read, and the same is not sent twice. */
  private void put(){
   h.removeCallbacks(put);String s=now();if(s.isEmpty()){blank();return;}
   if(s.equals(line))return;long time=SystemClock.elapsedRealtime();
-  if(!s.equals(PAUSE)){long wait=shown+REST-time;if(shown!=0&&wait>0){h.postDelayed(put,wait);return;}shown=time;}
+  if(!s.startsWith(PAUSE)){long wait=shown+REST-time;if(shown!=0&&wait>0){h.postDelayed(put,wait);return;}shown=time;}
   LyricTitles.Title t=follow.song;line=s;name=t==null?"":t.artist+"  •  "+t.title;a.line();
  }
 
@@ -141,8 +144,8 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  static void notice(Main a){
   SharedPreferences p=a.prefs;if(a.tv||!on(a)||p.contains(CHOICE)||p.getBoolean(TOLD,false)||told!=null&&told.isShowing()||a.getPackageManager().resolveContentProvider(HOST,0)==null)return;
   told=new AlertDialog.Builder(a).setTitle(t("Lyrics on Android Auto","Lirik di Android Auto"))
-   .setMessage(t("Lyrics are on. While the radio plays in the car, the car's screen shows the song with one line of its lyrics, and so do the phone's lock screen and notification. They are for passengers, not for the driver.\n\nFor this, the artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Both can see your IP address and the time.\n\nYou can turn it off here or later in Settings.",
-    "Lirik aktif. Semasa radio dimainkan dalam kereta, skrin kereta menunjukkan lagu dengan sebaris lirik, begitu juga skrin kunci dan notifikasi telefon. Ini untuk penumpang, bukan pemandu.\n\nUntuk itu, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen dihantar ke np.tritondigital.com. Kedua-duanya boleh melihat alamat IP dan masa anda.\n\nAnda boleh mematikannya di sini atau kemudian di Tetapan."))
+   .setMessage(t("Lyrics are on. While the radio plays in the car, the car's screen shows the song with a few lines of its lyrics, and so do the phone's lock screen and notification. They are for passengers, not for the driver.\n\nFor this, the artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Both can see your IP address and the time.\n\nYou can turn it off here or later in Settings.",
+    "Lirik aktif. Semasa radio dimainkan dalam kereta, skrin kereta menunjukkan lagu dengan beberapa baris lirik, begitu juga skrin kunci dan notifikasi telefon. Ini untuk penumpang, bukan pemandu.\n\nUntuk itu, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen dihantar ke np.tritondigital.com. Kedua-duanya boleh melihat alamat IP dan masa anda.\n\nAnda boleh mematikannya di sini atau kemudian di Tetapan."))
    .setPositiveButton("OK",null).setNegativeButton(t("Turn off","Matikan"),(d,n)->p.edit().putBoolean(CHOICE,false).apply()).create();
   told.setOnDismissListener(d->{told=null;p.edit().putBoolean(TOLD,true).apply();});told.show();
  }
@@ -157,8 +160,8 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  static void ask(Options o){
   boolean on=on(o.a),button=Build.VERSION.SDK_INT>=28;
   new AlertDialog.Builder(o.a).setTitle(t("Lyrics on Android Auto","Lirik di Android Auto"))
-   .setMessage(t("On from the start. On the ten stations with lyrics, the car's playback screen shows the song with one line of its lyrics below, in place of the station's name. The same is seen, while the car is connected, on the phone's lock screen and notification.\n\nThis is for passengers. The driver must not read it: words that change take the eyes off the road, and Google's rules for media apps in cars do not allow text that scrolls by itself. The app cannot tell whether the car is moving."+(button?" The lyrics button on the playback screen hides them at any time.":" Turn them off here.")+"\n\nWhile the radio plays in the car, artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Android Auto decides what it shows. \"≈\" means that the time is estimated and can be off by some lines.",
-    "Aktif dari awal. Pada sepuluh stesen yang ada lirik, skrin playback kereta menunjukkan nama lagu dengan sebaris lirik di bawahnya, menggantikan nama stesen. Paparan yang sama keluar, semasa kereta disambung, pada skrin kunci serta notifikasi telefon.\n\nIni untuk penumpang. Pemandu tidak boleh membacanya: teks yang bertukar mengalihkan mata dari jalan, dan garis panduan Google untuk app media kereta tidak membenarkan teks yang bergerak sendiri. App tidak dapat mengesan sama ada kereta sedang bergerak."+(button?" Butang lirik pada skrin playback boleh menutupnya pada bila-bila masa.":" Matikannya di sini.")+"\n\nSemasa radio dimainkan dalam kereta, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen ke np.tritondigital.com. Android Auto menentukan apa yang dipaparkan. \"≈\" bermaksud masanya anggaran dan boleh lari beberapa baris."))
+   .setMessage(t("On from the start. On the ten stations with lyrics, the car's playback screen shows the song with the line being sung and up to three more below, as many as Android Auto has room for, in place of the station's name. The same is seen, while the car is connected, on the phone's lock screen and notification.\n\nThis is for passengers. The driver must not read it: words that change take the eyes off the road, and Google's rules for media apps in cars do not allow text that scrolls by itself. The app cannot tell whether the car is moving."+(button?" The lyrics button on the playback screen hides them at any time.":" Turn them off here.")+"\n\nWhile the radio plays in the car, artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Android Auto decides what it shows. \"≈\" means that the time is estimated and can be off by some lines.",
+    "Aktif dari awal. Pada sepuluh stesen yang ada lirik, skrin playback kereta menunjukkan nama lagu dengan baris yang sedang dinyanyikan dan sehingga tiga baris berikutnya di bawahnya, ikut ruang yang Android Auto beri, menggantikan nama stesen. Paparan yang sama keluar, semasa kereta disambung, pada skrin kunci serta notifikasi telefon.\n\nIni untuk penumpang. Pemandu tidak boleh membacanya: teks yang bertukar mengalihkan mata dari jalan, dan garis panduan Google untuk app media kereta tidak membenarkan teks yang bergerak sendiri. App tidak dapat mengesan sama ada kereta sedang bergerak."+(button?" Butang lirik pada skrin playback boleh menutupnya pada bila-bila masa.":" Matikannya di sini.")+"\n\nSemasa radio dimainkan dalam kereta, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen ke np.tritondigital.com. Android Auto menentukan apa yang dipaparkan. \"≈\" bermaksud masanya anggaran dan boleh lari beberapa baris."))
    .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Aktifkan"),(d,n)->{o.p.edit().putBoolean(CHOICE,!on).apply();if(o.a.tab==3)o.a.render();})
    .setNegativeButton(on?t("Keep on","Kekal aktif"):t("Cancel","Batal"),null).show();
  }

@@ -178,7 +178,7 @@ final class Prayer implements LocationListener{
  }};
  void paint(){
   Calendar now=Times.now();String[] times=null;int next=-1;
-  try{times=Times.read(raw,code,now);next=Times.next(times,now.get(11)*60+now.get(12));}catch(Exception ignored){}
+  try{times=Times.read(raw,code,now);next=Times.coming(times,now.get(11)*60+now.get(12));}catch(Exception ignored){}
   String date=String.format(Locale.US,"%02d/%02d/%d",now.get(5),now.get(2)+1,now.get(1));
   caption.setText(date+"  •  "+(code.isEmpty()?"MYT":code)+(auto()&&!verified&&!code.isEmpty()?t("  •  Last zone","  •  Zon terakhir"):""));
   place.setText(zones.containsKey(code)?zones.get(code):!canLocate()?t("Choose a Malaysian zone.","Pilih zon Malaysia."):t("Use location or choose a Malaysian zone.","Gunakan lokasi atau pilih zon Malaysia."));

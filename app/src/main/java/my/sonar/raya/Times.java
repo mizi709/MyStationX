@@ -41,6 +41,8 @@ final class Times{
   }
   return data.toString();
  }
+ /** What comes next on a screen: Syuruk while Fajr lasts, as in the widget; else the next prayer, or -1 after Isha. */
+ static int coming(String[] times,int minute){return minute>=PrayerMath.minutes(times[0])&&minute<PrayerMath.minutes(times[1])?1:next(times,minute);}
  static int next(String[] times,int minute){
   for(int j=0;j<times.length;j++)if(j!=1&&minute<Integer.parseInt(times[j].substring(0,2))*60+Integer.parseInt(times[j].substring(3)))return j;
   return -1;

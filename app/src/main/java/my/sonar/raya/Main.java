@@ -620,7 +620,7 @@ public class Main extends Activity {
     }
     void syncIdle(boolean input){
         if(!canIdle()){resetIdle();return;}
-        if(!awake){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=true;}
+        if(tv&&!awake){getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);awake=true;}
         if(fingerDown){meterClock.removeCallbacks(idleCheck);idle.clear();return;}
         long now=SystemClock.uptimeMillis();
         if(idle.arm(now,prefs.getInt("ambientMinutes",5),Audio.live.item,input)){
