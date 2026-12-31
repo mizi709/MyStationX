@@ -59,7 +59,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     void monitorStart(){h.removeCallbacks(monitor);if(desired&&!recovering)h.post(monitor);}
     boolean requested(){return desired&&item!=null;}
     void end(){
-        lyricCar.drop();
+        lyricCar.stopped();lyricCar.drop();
         tools.stop();song.clear();artwork=null;track="";
         version++;desired=recovering=false;health.interrupt();item=null;queue.clear();track=program=error="";
         h.removeCallbacksAndMessages(null);guideTimer.removeCallbacksAndMessages(null);
@@ -77,6 +77,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         session.setPlaybackState(new PlaybackState.Builder().setActions(ACTIONS).setState(PlaybackState.STATE_STOPPED,0,0).build());
     }
     public BrowserRoot onGetRoot(String pkg,int uid,Bundle extras){
+        if(LyricCar.AUTO.equals(pkg))lyricCar.nudge();
         if(uid==getApplicationInfo().uid||uid==1000||"com.google.android.projection.gearhead".equals(pkg)||"com.google.android.googlequicksearchbox".equals(pkg)||"com.google.android.carassistant".equals(pkg)||"com.google.android.apps.automotive.templates.host".equals(pkg))return new BrowserRoot("home",grid());
         return null;
     }
@@ -116,6 +117,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         return b;
     }
     public void onLoadChildren(String id,Result<List<MediaBrowser.MediaItem>> result){
+        lyricCar.nudge();
         if(id.equals("home")){
             List<MediaBrowser.MediaItem> list=new ArrayList<>();
             String[] labels={ms?"Pantas":"Quick picks","Radio",ms?"Kegemaran":"Favourites",ms?"Terkini":"Recent"};
@@ -258,20 +260,20 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);lyricMode.start(this);onAudioSessionIdChanged(p.getAudioSessionId());
         session=new MediaSession(this,"MyStationX");
         session.setCallback(new MediaSession.Callback(){
-            public void onPlay(){if(item!=null)resume();else voice("");}
-            public void onPlayFromSearch(String query,Bundle extras){voice(query);}
+            public void onPlay(){lyricCar.pressed();if(item!=null)resume();else voice("");}
+            public void onPlayFromSearch(String query,Bundle extras){lyricCar.pressed();voice(query);}
             public void onPause(){pause();}
             public void onStop(){end();}
             public void onPlayFromMediaId(String id,Bundle b){
                 if(id==null||!id.contains("/"))return;
-                String folder=id.substring(0,id.indexOf('/'));List<Item> items=stations(folder);
+                lyricCar.pressed();String folder=id.substring(0,id.indexOf('/'));List<Item> items=stations(folder);
                 for(Item x:items)if((folder+"/"+x.id()).equals(id)){drive(items,x);return;}
             }
             public void onCustomAction(String action,Bundle args){if("my.sonar.FAV".equals(action))toggleCarFavourite();
                 if("my.sonar.LYRICS".equals(action)&&lyricCar.allowed())lyricCar.press();
                 if("my.sonar.SLEEP".equals(action)&&item!=null)tools.sleep(tools.until>0?0:30);}
-            public void onSkipToNext(){skip(1);}
-            public void onSkipToPrevious(){skip(-1);}
+            public void onSkipToNext(){lyricCar.pressed();skip(1);}
+            public void onSkipToPrevious(){lyricCar.pressed();skip(-1);}
 
         });
         setSessionToken(session.getSessionToken());idle();session.setActive(true);lyricCar.start();
@@ -281,7 +283,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(item==null)return;
         tools.waiting=-1;
         version++;desired=recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
-        p.pause();p.stop();changed();
+        p.pause();p.stop();lyricCar.stopped();changed();
     }
     void resume(){if(item==null||desired)return;tools.prayer.cancel();tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();tools.prayer.plan();}
     void toggle(){if(requested())pause();else resume();}

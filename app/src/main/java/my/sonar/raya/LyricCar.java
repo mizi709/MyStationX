@@ -20,6 +20,12 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  static final String AUTO="com.google.android.projection.gearhead",HOST="androidx.car.app.connection",STATE="CarConnectionState",UPDATED="androidx.car.app.connection.action.CAR_CONNECTION_UPDATED";
  final Audio a;private final Handler h=new Handler(Looper.getMainLooper());
  int connected;                                  // 0: no car
+ /**
+  * What Android Auto answered last, and whether it has used the player since the radio began. One question is not enough: in a
+  * Civic there was no line and no button for a whole drive, while the car's screen showed the station.
+  */
+ private int answer,step=WAIT.length,questions,answers;private boolean used;private String fault="";
+ static final int[] WAIT={1000,2000,4000,8000,15000}; // it is asked again after each of these
  String line="";                                 // what stands in the artist's place; empty: the artist
  String name="";                                 // the song that this line is of, as the engine has it and nobody else
  Lyrics follow;private Library.Item of;          // the engine and the station it was started for
@@ -28,7 +34,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  private LyricLines lyrics;private int how=-1,at=NOWHERE;private String said="";
  private static final int NOWHERE=-2;               // the engine has not said which line
  private AsyncQueryHandler query;private BroadcastReceiver updates;
- private final Runnable put=this::put,settle=this::settle,look=()->{Lyrics f=follow;if(f!=null)f.look();put();};
+ private final Runnable put=this::put,settle=this::settle,again=this::again,look=()->{Lyrics f=follow;if(f!=null)f.look();put();};
  LyricCar(Audio service){a=service;}
  private static String t(String en,String bm){return Library.ms?bm:en;}
  private SharedPreferences prefs(){return a.getSharedPreferences("sona",0);}
@@ -40,16 +46,29 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   query=new AsyncQueryHandler(a.getContentResolver()){
    @Override protected void onQueryComplete(int token,Object cookie,Cursor c){
     if(token!=asked){if(c!=null)c.close();return;} // asked again since
-    int state=0;if(c!=null)try{int i=c.getColumnIndex(STATE);if(i>=0&&c.moveToNext())state=c.getInt(i);}catch(RuntimeException ignored){}finally{c.close();}
+    if(c==null){fault="no answer";if(step==WAIT.length)connection(0);return;} // no answer is not a no, unless it stays away
+    answers++;fault="";int state=0;try{int i=c.getColumnIndex(STATE);if(i>=0&&c.moveToNext())state=c.getInt(i);}catch(RuntimeException ignored){fault="unreadable";}finally{c.close();}
     connection(state);
    }
   };
-  updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){ask();}};
+  updates=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){used=false;nudge();}};
   IntentFilter f=new IntentFilter(UPDATED);
   if(Build.VERSION.SDK_INT>=33)a.registerReceiver(updates,f,Context.RECEIVER_EXPORTED);else a.registerReceiver(updates,f); // all it does is ask the host again
-  ask();
+  nudge();
  }
- private void ask(){AsyncQueryHandler q=query;if(q==null)return;q.cancelOperation(asked++);if(!host()){connection(0);return;}q.startQuery(asked,null,new Uri.Builder().scheme("content").authority(HOST).build(),new String[]{STATE},null,null,null);}
+ /** Something happened that may have to do with a car: it is asked now and five more times within half a minute. */
+ void nudge(){if(query==null)return;step=0;h.removeCallbacks(again);ask();h.postDelayed(again,WAIT[0]);}
+ private void again(){if(query==null||step>=WAIT.length)return;step++;ask();if(step<WAIT.length)h.postDelayed(again,WAIT[step]);}
+ /** A button or a station on the car's screen was pressed: there is a car, whatever the answer. Until Android Auto says that something changed, or the radio stops. */
+ void pressed(){
+  if(Build.VERSION.SDK_INT<28)return;String p;
+  try{p=a.session.getCurrentControllerInfo().getPackageName();}catch(IllegalStateException outside){return;}
+  if(p.equals(AUTO)&&query!=null&&host()){used=true;tell();nudge();}
+ }
+ void stopped(){if(used){used=false;tell();}}
+ /** For Dev builds. */
+ String word(){return "car "+connected+(used?" pressed":"")+(fault.isEmpty()?"":" "+fault)+" "+answers+"/"+questions;}
+ private void ask(){AsyncQueryHandler q=query;if(q==null)return;q.cancelOperation(asked++);questions++;if(!host()){fault="no Android Auto";used=false;connection(0);return;}q.startQuery(asked,null,new Uri.Builder().scheme("content").authority(HOST).build(),new String[]{STATE},null,null,null);}
  /** Google's certificate for Android Auto, SHA-256, as in androidx.car.app's list of hosts. */
  static final String[] KEYS={"fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf"};
  /** Android Auto by its certificate, or a part of the system as in cars that run Android; no other app that took the name. */
@@ -66,7 +85,8 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   }catch(Exception unknown){return false;}
  }
  /** 1: a car that runs Android, 2: Android Auto. Whatever else it says is no car. */
- void connection(int state){if(state!=1&&state!=2)state=0;if(state==connected||Audio.live!=a)return;connected=state;sync();a.changed();}
+ void connection(int state){answer=state==1||state==2?state:0;tell();}
+ private void tell(){int state=answer!=0?answer:used?2:0;if(state==connected||Audio.live!=a)return;connected=state;sync();a.changed();}
  @Override public void onSharedPreferenceChanged(SharedPreferences p,String key){if(key==null||key.equals(CHOICE)||key.equals("lyrics")){sync();a.changed();}}
 
  private boolean station(){return a.item!=null&&a.item.k==0&&LyricTitles.timing(a.stream)!=null;}
@@ -100,15 +120,15 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  /** What the player says, before it goes out. The titles are read in one place only, for the engine and for this. */
  void song(androidx.media3.common.MediaMetadata m){a.lyricMode.titles.onMediaMetadataChanged(m);}
  /** Another title, half of one, or none because the sound was started anew: the line belongs to the song before. */
- void moved(){if(follow==null)return;if(!same())blank();h.removeCallbacks(look);h.post(look);}
+ void moved(){nudge();if(follow==null)return;if(!same())blank();h.removeCallbacks(look);h.post(look);}
  /** Whether the engine is at the very title that the station gave last: the same object, not a name that looks like it. */
  private boolean same(){
   LyricTitles.Title s=follow.song;if(s==null||!s.song())return lyrics==null;
   return s==a.lyricMode.titles.now&&a.lyricMode.titles.whole;
  }
  void close(){
-  prefs().unregisterOnSharedPreferenceChangeListener(this);if(updates!=null)a.unregisterReceiver(updates);updates=null;if(query!=null)query.cancelOperation(1);query=null;
-  drop();connected=0;h.removeCallbacksAndMessages(null);
+  prefs().unregisterOnSharedPreferenceChangeListener(this);if(updates!=null)a.unregisterReceiver(updates);updates=null;if(query!=null)query.cancelOperation(asked++);query=null;
+  drop();connected=answer=0;used=false;h.removeCallbacksAndMessages(null);
  }
 
  /** What one engine says. Once another has taken over, or none, it speaks to nobody. */

@@ -50,7 +50,7 @@ final class LyricMode {
    info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
   private boolean open;
-  void start(){open=true;look();}
+  void start(){open=true;Audio s=Audio.live;if(s!=null)s.lyricCar.nudge();look();}
   /** Also when the engine stopped by itself, or the player was started anew: nobody has to close Ambient for that. */
   void look(){
    if(!open)return;Lyrics f=follow;if(f!=null&&(!f.runs()||f.a!=Audio.live))rest();
@@ -69,8 +69,8 @@ final class LyricMode {
   public void state(String s){said=s;label();}
   private TextView why;
   public void why(String s){
-   if(why==null){why=a.a.txt("",10,a.a.muted,false);why.setSingleLine(false);why.setMaxLines(2);why.setGravity(Gravity.CENTER);info.addView(why,-1,-2);}
-   String t="DEV · "+s;if(!t.contentEquals(why.getText()))why.setText(t);
+   if(why==null){why=a.a.txt("",10,a.a.muted,false);why.setSingleLine(false);why.setMaxLines(3);why.setGravity(Gravity.CENTER);info.addView(why,-1,-2);}
+   Audio on=Audio.live;String t="DEV · "+(on==null?"":on.lyricCar.word()+" · ")+s;if(!t.contentEquals(why.getText()))why.setText(t);
   }
   /** One line above the lyrics says how sure their time is, and what to do about it. */
   private void label(){
