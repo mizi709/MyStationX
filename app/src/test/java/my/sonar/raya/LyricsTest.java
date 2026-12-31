@@ -919,6 +919,41 @@ public class LyricsTest{
    }
   }
  }
+ private static final String SURIA="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3";
+ /** Suria FM's log says when the song began, so its lyrics follow by themselves, tuned in halfway too, and also when the log is late. No other station asks it or is timed by it. */
+ @Test @Config(sdk={21,35}) public void suriasLogMovesTheLyrics()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();LyricLines l=LyricLines.parse(lines("log"));
+  byte[] words=("["+row(1,"Ana","Lagu Log","",lines("log"))+"]").getBytes(StandardCharsets.UTF_8);
+  long server=1_798_732_800_000L;java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'",Locale.US);f.setTimeZone(TimeZone.getTimeZone("GMT"));String head="200 OK\r\nContent-Type: text/xml\r\nDate: "+f.format(new Date(server));
+  byte[] on=cue("Ana","Lagu Log",server-60000,"200","track").getBytes(StandardCharsets.UTF_8),old=cue("Budi","Lagu Lain",server-300000,"200","track").getBytes(StandardCharsets.UTF_8);
+  String[] all={SURIA,SURIA.replace("SURIA_FM.mp3","SURIA_FMAAC.aac"),SURIA+"#late",
+   "https://stream.rcs.revma.com/gs7xxfmbv4uvv","https://stream.rcs.revma.com/azatk0tbv4uvv","https://stream.rcs.revma.com/5k0z5ssbv4uvv","https://stream.rcs.revma.com/v5pq3htbv4uvv","https://stream.rcs.revma.com/488kt4sbv4uvv",
+   "https://stream.rcs.revma.com/bn4ex8sbv4uvv","https://stream.rcs.revma.com/drakdf8mtd3vv","https://stream.rcs.revma.com/3930238mtd3vv","https://stream.rcs.revma.com/q17aka9mtd3vv"};
+  try(Web late=new Web(head,old);Web log=new Web(head,on);Web w=new Web("200 OK\r\nContent-Type: application/json",words)){
+   String now="http://127.0.0.1:"+log.s.getLocalPort(),before="http://127.0.0.1:"+late.s.getLocalPort();
+   for(String u:all){
+    boolean suria=u.startsWith(SURIA.substring(0,60)),behind=u.endsWith("#late");LyricCue.base=behind?before:now;int asked=log.asked.get();
+    Audio a=radio("X",u.replace("#late",""));LyricLines[] up={null};int[] line={-9},how={-9};
+    Lyrics x=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines y){up[0]=y;line[0]=-9;}public void line(int i){line[0]=i;}public void state(String s){}public void place(int h){how[0]=h;}});
+    long zero=1_000_000_000_000L;a.lyricMode.ear.cursor=zero;x.open();a.lyricMode.titles.put("Ana","Lagu Log"); // on already when we tuned in
+    until(()->up[0]!=null);
+    if(behind){assertEquals("the log does not know yet",LyricSheet.FREE,how[0]);LyricCue.base=now;for(int i=0;i<60&&how[0]!=LyricSheet.ABOUT;i++){shadowOf(500);Thread.sleep(20);}}
+    if(!suria){shadowOf(60000);assertEquals(u,LyricSheet.FREE,how[0]);assertEquals(u,-9,line[0]);assertEquals("only Suria asks",asked,log.asked.get());x.close();a.onDestroy();continue;}
+    until(()->how[0]==LyricSheet.ABOUT);
+    int first=line[0];assertTrue(u+" "+first,first>=(behind?10:14)&&first<=15); // 58.5 s into the song, a line every four seconds; the clock of this test moves on while the log is awaited
+    a.lyricMode.ear.cursor=zero+20_000_000L;shadowOf(600);assertEquals("it moves along",first+5,line[0]);
+    x.pick(up[0],30);assertEquals("the listener knows better",LyricSheet.EXACT,how[0]);assertEquals(30,line[0]);
+    a.lyricMode.titles.put("Y","");shadowOf(600);assertNull("the next song",up[0]);x.close();a.onDestroy();
+   }
+   // A log that never knows is not asked for ever.
+   LyricCue.base=before;int n=late.asked.get();Audio a=radio("X",SURIA);Lyrics x=new Lyrics(a,blind());a.lyricMode.ear.cursor=1_000_000_000_000L;x.open();a.lyricMode.titles.put("Ana","Lagu Log");
+   for(int i=0;i<200;i++){shadowOf(1000);Thread.sleep(5);}assertEquals(1+Lyrics.ASKS,late.asked.get()-n);x.close();a.onDestroy();
+  }finally{LyricCue.base="https://np.tritondigital.com";}
+ }
+ /** A buffer so full that loading may have stopped does not end in the present. */
+ @Test public void aFullBufferSaysNothingAboutThePresent(){
+  assertTrue(Lyrics.near(5,10000));assertFalse(Lyrics.near(5,30000));assertFalse(Lyrics.near(Long.MIN_VALUE,10000));
+ }
  private static final String ERA="https://stream.rcs.revma.com/gs7xxfmbv4uvv",HITZ="https://stream.rcs.revma.com/488kt4sbv4uvv",NONE="https://stream.example/lain";
  private static android.content.SharedPreferences prefs(){return RuntimeEnvironment.getApplication().getSharedPreferences("sona",0);}
  private static Audio inCar(String url)throws Exception{

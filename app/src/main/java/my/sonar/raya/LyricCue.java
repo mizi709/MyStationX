@@ -6,11 +6,12 @@ import java.util.*;
 import java.util.regex.*;
 /** Triton's public log of what Suria FM played. It helps when tuning in to the middle of a song. */
 final class LyricCue {
+ static String base="https://np.tritondigital.com";
  private static final Pattern FIELD=Pattern.compile("name=\"(\\w+)\"><!\\[CDATA\\[(.{0,1000}?)\\]\\]>",Pattern.DOTALL);
  /** The song's cue time on SystemClock.elapsedRealtime. It goes by the server's clock, so the device's may be wrong. 0: the log does not say. */
  static long began(String mount,String artist,String title,LyricCall c)throws Exception{
   try{
-   int code=c.get("https://np.tritondigital.com/public/nowplaying?mountName="+mount+"&numberToFetch=3&eventType=track",8000);
+   int code=c.get(base+"/public/nowplaying?mountName="+mount+"&numberToFetch=3&eventType=track",8000);
    HttpURLConnection h=c.h;if(code!=200)return 0;
    long here=SystemClock.elapsedRealtime(),now=h.getHeaderFieldDate("Date",0),age=Math.max(0,h.getHeaderFieldInt("Age",0))*1000L;
    long ago=now==0?0:read(new String(Library.read(h.getInputStream(),65536),StandardCharsets.UTF_8),artist,title,now+500+age);

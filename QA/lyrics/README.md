@@ -11,7 +11,8 @@ Lyrics are up as soon as they are found, not only once their time is certain. Fo
 1. a line the listener tapped, or picked with OK on a remote, until the next song;
 2. the singing, once steps 4 to 6 below hold; then the line itself stands out;
 3. the title, when it came while we listened and the station sends titles at a steady time: ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM. This is marked as approximate;
-4. nothing: tuned in halfway, or on Fly FM, Kool 101 and Suria FM. Then all lines are shown, to scroll and to tap.
+4. on Suria FM, Triton's log of what was played, also when tuned in halfway. This is marked as approximate too, see below;
+5. nothing: tuned in halfway on another station, or on Fly FM and Kool 101. Then all lines are shown, to scroll and to tap.
 
 Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
 
@@ -32,6 +33,26 @@ The lyrics go away when the title changes, when the downloaded HLS playlist says
 A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
 The sound alone cannot tell apart two texts with the same rhythm. So if LRCLIB has both, the lines on which they differ are not shown, or none at all when they differ in more than a quarter. Rows outside the majority of step 2 have no say in this. If it has only the wrong one, it will be shown.
+
+## Suria FM's log
+
+Measured on the live stream on 1 January 2027, from midnight on, with speech recognition against LRCLIB's rows; the start of a song and its speed were fitted together. A place in the sound was turned into a time as the app does it: what is at the end of the buffer is the present.
+
+| Song | Heard after the log's time | Log knew it after |
+|---|---|---|
+| Permaisuri | 0.4 s | 9 s |
+| Bukan Mengungkit Tapi Membangkit | 3.3 s | 8 s |
+| Hanya Kau Yang Mampu | 0.4 s | 22 s |
+| Menamakanmu Cinta | 1.2 s | 22 s |
+| Terakhir | 2.3 s | 10 s |
+| Sudah Ku Tahu | 1.1 s | 15 s |
+| Dulu Sayang Kini Benci | 1.7 s | 9 s |
+
+Hence `Lyrics.LOGGED` is 1.5 s, and the log is asked again every 8 s, six times at most, when it does not know the song yet (it was looked at every 5 s here). With 30 s or more in the buffer the player may have stopped loading, so the log is then not used to show a line.
+
+With that, the line sung would have been among the four bright ones 99% of the time over these seven songs. That is a calculation from the recordings, and the 1.5 s was chosen on the same songs.
+
+What it does not show: one night, seven songs, no device. Songs whose words were not recognised well enough are left out. Permaisuri was broadcast about 4% faster than LRCLIB's timings, so its lyrics run about 8 s late towards the end; the listener or the singing has to correct that. Fly FM and Kool 101 have no such log that we know of.
 
 ## Songs heard before
 
