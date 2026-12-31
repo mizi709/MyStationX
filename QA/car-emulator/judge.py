@@ -104,11 +104,15 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
 def killed(log):
   """The log across the end of the app: a line is up, the app dies, the car is told so, and what it is given after that has no line of before."""
   # KILL is written just before the signal goes out. On a slow emulator the app lives on for a second and may send a line: it has ended when the car hears so.
-  bad=[];up=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None;put=set()
+  bad=[];up=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None;put=set();high=0
   for l in log:
     m=re.search(r'\s(\d+)\s+\d+ I (HOST|PROBE)\s*: (.*?)(?: @\d+)?\s*$',l)
     if not m:continue
     pid,who,say=m.groups()
+    n=re.search(r'^GOT .*\|#(\d+)$',say)
+    if n and not told:
+      if int(n[1])<high and kill:bad.append('between the end and word of it, an older one: '+say)
+      high=max(high,int(n[1]))
     if say=='KILL':kill=True
     elif who=='PROBE':
       (after if told else app).add(pid)

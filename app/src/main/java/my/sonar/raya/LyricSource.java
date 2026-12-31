@@ -162,11 +162,11 @@ final class LyricSource {
   * such a kind the title alone must not place any (LyricLines.rival).
   */
  static List<LyricLines> timed(List<LyricLines> rows){
-  List<List<LyricLines>> kinds=new ArrayList<>();
+  List<List<LyricLines>> kinds=new ArrayList<>();for(LyricLines l:rows)if(l.places.length==0)return new ArrayList<>(); // times and no words
   for(LyricLines l:rows){List<LyricLines> at=null;for(List<LyricLines> g:kinds)if(same(g.get(0).places,l.places)){at=g;break;}if(at==null)kinds.add(at=new ArrayList<>());at.add(l);}
   Map<List<LyricLines>,Integer> size=new IdentityHashMap<>();int all=0;for(List<LyricLines> g:kinds){int n=different(g);size.put(g,n);all+=n;}
   Collections.sort(kinds,(x,y)->size.get(y)-size.get(x));
-  List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){central(g);out.addAll(g);}
+  List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){List<LyricLines> one=new ArrayList<>(),copies=new ArrayList<>();next:for(LyricLines l:g){for(LyricLines x:one)if(Arrays.equals(x.places,l.places)){copies.add(l);continue next;}one.add(l);}central(one);out.addAll(one);out.addAll(copies);}
   if(kinds.size()>1&&size.get(kinds.get(0))*2<=all)for(LyricLines l:out)l.rival=true;
   return out;
  }
