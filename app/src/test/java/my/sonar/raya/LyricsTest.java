@@ -1083,7 +1083,7 @@ public class LyricsTest{
   String raw=new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../QA/fixtures/KDH04.json")),"UTF-8");Calendar k=Times.now();k.clear();k.set(2026,11,26,0,0,20);long from=k.getTimeInMillis();
   boolean was=Library.ms;Set<String> seen=new LinkedHashSet<>();
   try{for(boolean ms:new boolean[]{false,true}){Library.ms=ms;for(int i=0;i<1440;i++){long now=from+i*60000L;WidgetPlan p=WidgetPlan.of(raw,"KDH04",now);String s=Ambient.coming(raw,"KDH04",now);
-   assertEquals("minute "+i,(ms?WidgetPlan.bm:WidgetPlan.en)[p.next]+"  ·  "+PrayerMath.display(p.nextTime),s);if(p.fajr)seen.add(s.split("  ·  ")[0]);}}}finally{Library.ms=was;}
+   assertEquals("minute "+i,(ms?WidgetPlan.bm:WidgetPlan.en)[p.next]+"  ·  "+PrayerMath.display(p.nextTime),s);assertEquals("only until the very minute",p.fajr,s.startsWith(ms?"Syuruk":"Sunrise"));if(p.fajr)seen.add(s.split("  ·  ")[0]);}}}finally{Library.ms=was;}
   assertEquals("[Sunrise, Syuruk]",seen.toString());assertNull(Ambient.coming("{}","KDH04",from));
  }
  /** Every metadata that goes out, also those that are replaced a moment later. */
