@@ -117,7 +117,7 @@ final class LyricSource {
  }
  /**
   * Rows with the same words, line by line, stand together. Anyone can send in a text twice, so such a group has one vote for
-  * each release that its rows name, and one when they name none: seventeen albums with the same words are not outvoted by a
+  * each release that its rows name, and one only when they name none: seventeen albums with the same words are not outvoted by a
   * single odd row, and eighteen copies of one row are not seventeen albums.
   */
  private static List<List<LyricLines>> texts(List<LyricLines> all){
@@ -128,7 +128,7 @@ final class LyricSource {
   }
   return texts;
  }
- private static int weight(List<LyricLines> text){Set<String> of=new HashSet<>();for(LyricLines l:text)of.add(LyricMatch.normalize(l.album));return of.size();}
+ private static int weight(List<LyricLines> text){Set<String> of=new HashSet<>();for(LyricLines l:text)of.add(LyricMatch.normalize(l.album));if(of.size()>1)of.remove("");return of.size();}
  /**
   * Some rows spell a line in their own way or break it elsewhere, so that few lines are left which all rows have. Then every
   * line is put to the vote. Each text has as many votes as releases (weight()), whatever the number of its copies, their IDs or
@@ -157,17 +157,22 @@ final class LyricSource {
  }
  /**
   * Until the singing has chosen, the first row is on screen by the time that the title gives. When rows have the lines at clearly
-  * different times, that is one of the kind that more than half of the different timings are of; copies count as one. Without
+  * different times, that is one of the kind that more than half of the different timings are of; copies count as one, however their words are written.
+  * A song that starts elsewhere, after a long intro, has other times too. Without
   * such a kind the title alone must not place any (LyricLines.rival).
   */
  static List<LyricLines> timed(List<LyricLines> rows){
   List<List<LyricLines>> kinds=new ArrayList<>();
-  for(LyricLines l:rows){List<LyricLines> at=null;for(List<LyricLines> g:kinds)if(LyricWords.near(g.get(0).places,l.places)){at=g;break;}if(at==null)kinds.add(at=new ArrayList<>());at.add(l);}
-  Collections.sort(kinds,(x,y)->y.size()-x.size());
+  for(LyricLines l:rows){List<LyricLines> at=null;for(List<LyricLines> g:kinds)if(same(g.get(0).places,l.places)){at=g;break;}if(at==null)kinds.add(at=new ArrayList<>());at.add(l);}
+  Map<List<LyricLines>,Integer> size=new IdentityHashMap<>();int all=0;for(List<LyricLines> g:kinds){int n=different(g);size.put(g,n);all+=n;}
+  Collections.sort(kinds,(x,y)->size.get(y)-size.get(x));
   List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){central(g);out.addAll(g);}
-  if(kinds.size()>1&&kinds.get(0).size()*2<=rows.size())for(LyricLines l:out)l.rival=true;
+  if(kinds.size()>1&&size.get(kinds.get(0))*2<=all)for(LyricLines l:out)l.rival=true;
   return out;
  }
+ private static final long START=5000;
+ private static boolean same(long[] x,long[] y){long[] d=new long[x.length];for(int i=0;i<d.length;i++)d[i]=x[i]-y[i];Arrays.sort(d);return Math.abs(d[d.length/2])<=START&&LyricWords.near(x,y);}
+ private static int different(List<LyricLines> rows){int n=0;next:for(int i=0;i<rows.size();i++){for(int k=0;k<i;k++)if(Arrays.equals(rows.get(i).places,rows.get(k).places))continue next;n++;}return n;}
  /** The one whose times are nearest the middle of all comes first, not a long intro that only one has. */
  private static void central(List<LyricLines> rows){
   int n=rows.size();if(n<3)return;int lines=rows.get(0).places.length,first=0;long least=Long.MAX_VALUE;long[] off=new long[n],t=new long[n];

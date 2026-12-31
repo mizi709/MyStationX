@@ -56,6 +56,10 @@ public class GuideTest {
   java.util.Set<String> two=new java.util.HashSet<>(java.util.Arrays.asList("a","b")),one=java.util.Collections.singleton("a");
   say.put("mix",two);assert Guide.ahead(say,false)==-1&&Guide.ahead(say,true)==0;say.put("era",two);say.put("hitz",two);assert Guide.ahead(say,false)==-1:"radio only";
   say.put("tv3",one);assert Guide.ahead(say,false)==-1:"TV on one day only";say.put("tv3",two);assert Guide.ahead(say,false)==Guide.MALAYSIA&&Guide.ahead(say,true)==-1;
+  // Dot's case: two times on one day are one day.
+  StringBuilder o=new StringBuilder(head);for(String[] p:new String[][]{{"9","06","MIX Breakfast with Aishah"},{"7","06","3 Pagi Era"},{"8","20","Buletin Utama"}})for(String x:new String[]{"0000","0030"})o.append(show(p[0],"20261230"+p[1]+x+" +0000","20261230"+p[1]+"5900 +0000",p[2]));
+  o.append(show("8","20261230080000 +0000","20261230090000 +0000","Actual TV")).append(show("8","20261230160000 +0000","20261230170000 +0000","Late TV"));
+  java.nio.file.Files.write(temp.toPath(),gzip(o+"</tv>\n"));assert Guide.install(temp,cache,four);assert Guide.at("tv3",Guide.utc(four)).equals(""):Guide.at("tv3",Guide.utc(four));
   // Dot's case: a right UTC guide in which three stations repeat the morning show at 06:00 UTC and nothing shows the original.
   StringBuilder t=new StringBuilder(head+"<channel id=\"6\">\n<display-name>HITZ FM</display-name>\n");
   for(String[] p:new String[][]{{"9","MIX Breakfast with Aishah"},{"7","3 Pagi Era"},{"6","Hitz Morning Crew with Anne"}})for(int d=29;d<32;d++)t.append(show(p[0],"202612"+d+"060000 +0000","202612"+d+"070000 +0000",p[1]));

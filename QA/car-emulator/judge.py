@@ -23,6 +23,8 @@ def line(text):
   name,artist,album=text.split('|')[:3];artist=artist.split(' / ')[0]
   k=re.fullmatch(r'(?:≈ )?(\w+)-(\d+)',artist)
   return (k[1],int(k[2])) if k else ('♪',None) if artist=='♪' else ('',None) if album=='ERA' else None
+def stray(text): # a line of a song anywhere but in the first row, where line() finds it
+  x=text.split('|');return any(re.fullmatch(r'(?:≈ )?\w+-\d+',r) for f in x[:3] for r in f.split(' / '))
 def after(song,i):return ['%s-%d'%(song,j) for j in range(i+1,LINES) if words(j)][:3] # LyricCar.java: three more to come
 def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
   bad=[];sent={};got=[];put={};come={};seen=[];song=None;name='';since=0;quiet=False;car=None;gone=0;newest='';on=None;slow=0;shown=-REST;t=0
@@ -52,7 +54,9 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
       quiet=False;text,n=say[4:].rsplit('|#',1);newest=text
       if not gone:sent[int(n)]=(text,t)
       k=line(text)
-      if not k:leave(t);on=None;continue
+      if not k:
+        if stray(text):bad.append('at %d, %s: words of a song in an ordinary text: %s'%(t,song,text))
+        leave(t);on=None;continue
       x=text.split('|');fine=True;age=t-since
       if x[0]!=name or x[2]!='ERA' or k[0] not in('','♪',song) or song=='half':bad.append('at %d, %s: sent %s'%(t,song,text));fine=False
       if not text.endswith('art=true'):bad.append(text+': no cover');fine=False
@@ -100,7 +104,7 @@ def judge(log,sdk=35,songs=SONGS,noted=NOTED,want=None):
 def killed(log):
   """The log across the end of the app: a line is up, the app dies, the car is told so, and what it is given after that has no line of before."""
   # KILL is written just before the signal goes out. On a slow emulator the app lives on for a second and may send a line: it has ended when the car hears so.
-  bad=[];up=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None
+  bad=[];up=None;app=set();after=set();kill=False;told=False;back=False;holds=None;sent=None;put=set()
   for l in log:
     m=re.search(r'\s(\d+)\s+\d+ I (HOST|PROBE)\s*: (.*?)(?: @\d+)?\s*$',l)
     if not m:continue
@@ -108,15 +112,18 @@ def killed(log):
     if say=='KILL':kill=True
     elif who=='PROBE':
       (after if told else app).add(pid)
-      if say.startswith('PUT ') and not kill:sent=say[4:]
+      if say.startswith('PUT '):
+        put.add(say[4:])
+        if not kill:sent=say[4:]
     elif say.startswith('GOT ') and not kill:up=say[4:]
     elif not kill:pass
+    elif say.startswith('GOT ') and not told and say!='GOT null' and say[4:] not in put:bad.append('between the end and word of it, never sent: '+say)
     elif say=='DEAD':told=True
     elif say=='connected':back=told
     elif say.startswith(('GOT ','HOLDS ')):
       x=say.split(' ',1)[1]
       if say[0]=='H' and back:holds=x
-      if told and x.count('|')>2 and line(x):bad.append('after the end: '+say)
+      if told and x.count('|')>2 and (line(x) or stray(x)):bad.append('after the end: '+say)
   if not kill:bad.append('nothing was killed')
   if not up or not line(up) or not line(up)[0] or up!=sent:bad.append('no line was up: %s'%up)
   if not told:bad.append('the car was not told')

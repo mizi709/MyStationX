@@ -105,13 +105,14 @@ def off(o):t=state(o,5)[2];o[:]=[e for e in o if not(e[1][:4] in('PUT ','GOT ') 
 def alone(o):change(o,'≈ N7-1 / N7-2 / N7-3 / N7-5|','≈ N7-1|')
 def skipped(o):change(o,'≈ N7-1 / N7-2 / N7-3 / N7-5|','≈ N7-1 / N7-3 / N7-5 / N7-6|')
 def strange(o):change(o,'≈ N7-1 / N7-2 /','≈ N7-1 / N6-2 /')
+def below(o):both(o,when(o,'N5')+600,'ERA|Ana  •  N5 / N4-3 / N4-5|null')
 def note_alone(o):change(o,'♪ / N7-5 / N7-6 / N7-7|','♪|')
 def main():
   bad,text=judge(log());assert not bad,bad;print('PASS a good log:',text)
   for f in newer,newer_once:bad,text=judge(log(f));assert not bad,(f.__name__,bad);print('PASS right on',f.__name__+': never back')
   for f,why in [(only_first,'N1: no line of its own sent'),(after,'N20: sent'),(in_half,'half: sent'),(notice_in_half,'half: sent'),(same_name,'N5: sent'),(before_name,'N5: sent'),(icy_cache,'other: sent'),(no_name,'N7: sent ERA|≈ N7-1'),
     (other_artist,'N7: sent Budi'),(merged_name,'M2: sent Budi'),(notice_name,'other: sent Ana'),(note_other_artist,'N7: sent Budi'),(note_after,'N5: sent'),(note_for_words,'N7: a note at'),(note_to_note,'N1: the note at line 4 stayed until 18500'),(note_at_the_end,'N1: the note at line 4 stayed until 21000'),(words_for_note,'N7: line 3 stayed'),(too_early,'N7: line 3 at'),(too_late,'N7: line 1 at'),(no_note_received,'N7: no note received'),(late_answer,'L2: sent'),
-    (lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off')]:
+    (lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off'),(below,'ordinary text')]:
     bad,_=judge(log(f));hit=[b for b in bad if why in b];assert hit,(f.__name__,why,bad[:5]);print('PASS fails on',f.__name__+':',hit[0][:110])
   for f in alone,skipped,strange,note_alone:
     bad,_=judge(log(late=f));assert [b for b in bad if 'N7: other lines to come' in b],(f.__name__,bad[:5]);print('PASS fails on',f.__name__)
@@ -121,6 +122,6 @@ def main():
   late=[(1,'PROBE','PUT '+a),(2,'HOST','GOT '+a)] # the signal takes a second: before the car hears of the end that is the app alive, after it an old line
   assert not end(good[:3]+late+good[3:]);print('PASS a line on its way while the signal is')
   for x in (good[:4]+late+good[4:],good[:4]+late[1:]+good[4:]):assert [b for b in end(x) if 'after the end' in b];print('PASS fails on an end where: a line comes right after it')
-  for x,why in [(good[:3]+good[4:],'not told'),(good[:4]+good[5:],'no new session'),(good[:6],'nobody looked'),(good[:6]+[(2,'HOST','HOLDS '+a)],'after the end'),(good[:5]+[(2,'HOST','GOT '+a)]+good[5:],'after the end'),([(1,'PROBE','PUT ERA|Ana|null|art=true|#9'),(2,'HOST','GOT ERA|Ana|null|art=true|#9')]+good[2:],'no line was up'),(good[:5]+[(1,'PROBE','prefs')]+good[6:],'same process')]:
+  for x,why in [(good[:3]+good[4:],'not told'),(good[:4]+good[5:],'no new session'),(good[:6],'nobody looked'),(good[:6]+[(2,'HOST','HOLDS '+a)],'after the end'),(good[:6]+[(2,'HOST','HOLDS ERA|Ana / S1-4|null|art=true|#9')],'after the end'),(good[:3]+[(2,'HOST','GOT Ana  •  S1|≈ S1-5|ERA|art=true|#77')]+good[3:],'never sent'),(good[:5]+[(2,'HOST','GOT '+a)]+good[5:],'after the end'),([(1,'PROBE','PUT ERA|Ana|null|art=true|#9'),(2,'HOST','GOT ERA|Ana|null|art=true|#9')]+good[2:],'no line was up'),(good[:5]+[(1,'PROBE','prefs')]+good[6:],'same process')]:
     assert [b for b in end(x) if why in b],(why,end(x));print('PASS fails on an end where:',why)
 main()

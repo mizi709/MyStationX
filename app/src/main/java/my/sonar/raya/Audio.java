@@ -173,7 +173,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         }
         Intent start=new Intent(this,Audio.class).setAction("car").putExtra("auth",token);
         if(Build.VERSION.SDK_INT>=26)startForegroundService(start);else startService(start);
-        tone.car=true;queue=new ArrayList<>(items);select(choice);
+        tone.car=true;queue=new ArrayList<>(items);select(choice);lyricCar.pressed();
     }
     void voice(String q){
         List<Item> all=stations("radio");Set<String> ids=new HashSet<>();
@@ -260,20 +260,20 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         p.setAudioAttributes(AudioAttributes.DEFAULT,true);p.addListener(this);lyricMode.start(this);onAudioSessionIdChanged(p.getAudioSessionId());
         session=new MediaSession(this,"MyStationX");
         session.setCallback(new MediaSession.Callback(){
-            public void onPlay(){lyricCar.pressed();if(item!=null)resume();else voice("");}
-            public void onPlayFromSearch(String query,Bundle extras){lyricCar.pressed();voice(query);}
+            public void onPlay(){if(item!=null){resume();lyricCar.pressed();}else voice("");}
+            public void onPlayFromSearch(String query,Bundle extras){voice(query);}
             public void onPause(){pause();}
             public void onStop(){end();}
             public void onPlayFromMediaId(String id,Bundle b){
                 if(id==null||!id.contains("/"))return;
-                lyricCar.pressed();String folder=id.substring(0,id.indexOf('/'));List<Item> items=stations(folder);
+                String folder=id.substring(0,id.indexOf('/'));List<Item> items=stations(folder);
                 for(Item x:items)if((folder+"/"+x.id()).equals(id)){drive(items,x);return;}
             }
             public void onCustomAction(String action,Bundle args){if("my.sonar.FAV".equals(action))toggleCarFavourite();
                 if("my.sonar.LYRICS".equals(action)&&lyricCar.allowed())lyricCar.press();
                 if("my.sonar.SLEEP".equals(action)&&item!=null)tools.sleep(tools.until>0?0:30);}
-            public void onSkipToNext(){lyricCar.pressed();skip(1);}
-            public void onSkipToPrevious(){lyricCar.pressed();skip(-1);}
+            public void onSkipToNext(){skip(1);lyricCar.pressed();}
+            public void onSkipToPrevious(){skip(-1);lyricCar.pressed();}
 
         });
         setSessionToken(session.getSessionToken());idle();session.setActive(true);lyricCar.start();
@@ -283,7 +283,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(item==null)return;
         tools.waiting=-1;
         version++;desired=recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
-        p.pause();p.stop();lyricCar.stopped();changed();
+        p.pause();p.stop();changed();
     }
     void resume(){if(item==null||desired)return;tools.prayer.cancel();tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();tools.prayer.plan();}
     void toggle(){if(requested())pause();else resume();}
@@ -340,6 +340,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void changed(){
         if(item==null||live!=this||session==null)return;
+        if(!desired)lyricCar.stopped();
         lyricCar.sync();h.removeCallbacks(publish);h.postDelayed(publish,90);
     }
     final Runnable publish=()->publishNow();

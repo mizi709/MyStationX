@@ -114,7 +114,7 @@ final class Guide {
     zone=zone(start);if(zone!=null&&zone.equals(zone(end)))key=ids.get(m.group(1));
    }else if(key!=null&&line.startsWith("<title")&&line.contains("</title>")){
     String t=line.substring(line.indexOf('>')+1,line.lastIndexOf('<')).replace("&amp;","&").replace("&#39;","'");
-    if(zone==0){int v=says(key,start,t);if(v==2)label=true;if(v==1){Set<String> d=here.get(key);if(d==null)here.put(key,d=new HashSet<>());d.add(start);}}
+    if(zone==0){int v=says(key,start,t);if(v==2)label=true;if(v==1){Set<String> d=here.get(key);if(d==null)here.put(key,d=new HashSet<>());d.add(start.substring(0,8));}}
     // Compared as it is written: another zone's clock is that much ahead. +0000 may be Malaysian time.
     String[] w=window.get(zone);if(w==null)window.put(zone,w=new String[]{utc(now+zone),utc(now+zone+7200000+(zone==0?MALAYSIA:0))});
     if(start.substring(0,14).compareTo(w[1].substring(0,14))<0&&end.substring(0,14).compareTo(w[0].substring(0,14))>0){if(!next.containsKey(key))next.put(key,new ArrayList<>());

@@ -85,9 +85,9 @@ final class Ambient extends Dialog {
  /** The next prayer and its time, or Syuruk while Fajr lasts; null when it is not known. */
  static String coming(String raw,String zone,long now)throws Exception{
   Calendar c=Times.now();c.setTimeInMillis(now);
-  try{String[] t=Times.read(raw,zone,c);if(Times.coming(t,c.get(11)*60+c.get(12))==1)return (ms?WidgetPlan.bm:WidgetPlan.en)[1]+"  ·  "+PrayerMath.display(t[1]);}catch(Exception noRow){}
-  PrayerPlan.Event e=PrayerPlan.next(raw,zone,now,1);if(e==null)return null;
-  c.setTimeInMillis(e.at);return e.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12));
+  boolean today=true;try{String[] t=Times.read(raw,zone,c);if(Times.coming(t,c.get(11)*60+c.get(12))==1)return (ms?WidgetPlan.bm:WidgetPlan.en)[1]+"  ·  "+PrayerMath.display(t[1]);}catch(Exception noRow){today=false;}
+  int day=c.get(6);PrayerPlan.Event e=PrayerPlan.next(raw,zone,now,1);if(e==null)return null;
+  c.setTimeInMillis(e.at);return e.label(ms,1)+"  ·  "+PrayerMath.clock(c.get(11),c.get(12))+(today||c.get(6)==day?"":ms?"  ·  esok":"  ·  tomorrow"); // today's row is missing: nobody can see that it is for tomorrow
  }
  static void open(Main a){open(a,false);}
  static void open(Main a,boolean auto){
