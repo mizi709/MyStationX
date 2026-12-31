@@ -1060,6 +1060,32 @@ public class LyricsTest{
    for(int i=0;i<60;i++){Thread.sleep(3);shadowOf(250);assertEquals(0,a.lyricCar.connected);}a.onDestroy();
   }finally{LyricCar.KEYS[0]=google;}
  }
+ private static void asked(Host w,int n)throws Exception{for(int i=0;i<300&&w.asked<n;i++)Thread.sleep(5);assertEquals(n,w.asked);}
+ /** Dot's cases: an answer from before the word of a change turns nothing on, a host that comes back says that the car is gone, and those that hang are two in all, whatever becomes of the service. */
+ @Test @Config(sdk={28,35},shadows=By.class) public void whatWasTrueBeforeIsOver()throws Exception{
+  final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
+  prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).putInt("pauseMinutes",5).commit();By.who=null;android.content.Intent word=new android.content.Intent(LyricCar.UPDATED);
+  try{
+   for(int before:new int[]{2,0}){
+    int after=2-before;w.state=after;Audio a=radio("ERA",ERA);a.metadata();pass(40000);assertEquals(after,a.lyricCar.connected);
+    int n=w.asked;w.state=before;java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);name(a,"Ana","Lagu Sebelum "+before);shadowOf(1);asked(w,n+1); // it has seen how things were
+    w.hang=null;w.state=after;a.sendBroadcast(word);shadowOf(1);gate.countDown();for(int i=0;i<60;i++){Thread.sleep(4);shadowOf(100);assertEquals("said "+before+" of then",after,a.lyricCar.connected);}assertTrue(w.asked>n+1);
+    // Word after word without end does not keep every answer out.
+    w.state=before;w.slow=20;boolean seen=false;for(int i=0;i<120&&!seen;i++){a.sendBroadcast(word);shadowOf(200);Thread.sleep(6);seen=a.lyricCar.connected==before;}assertTrue("in the end one counts",seen);w.slow=0;a.onDestroy();Thread.sleep(60);
+   }
+   // 2, then nothing for long, then 0: the car is gone, and what was pressed in it is over.
+   for(boolean prayer:new boolean[]{false,true}){
+    w.state=2;Audio a=radio("ERA",ERA);a.metadata();a.desired=true;pass(40000);By.who=LyricCar.AUTO;By.back.onSkipToNext();shadowOf(1);By.who=null;w.state=-1;pass(45000);assertEquals("pressed",2,a.lyricCar.connected);assertTrue(a.lyricCar.word(),a.lyricCar.word().startsWith("car 2 says 2 pressed no answer"));
+    if(prayer)a.tools.prayer.rest(5,"Asar");w.state=0;a.lyricCar.nudge();pass(2000);assertEquals(0,a.lyricCar.connected);
+    if(prayer){for(int i=0;i<70&&!a.desired;i++){shadowOf(5000);Thread.sleep(2);}assertTrue(a.desired);pass(500);assertEquals("not after the prayer either",0,a.lyricCar.connected);}a.onDestroy();
+   }
+   // The service comes and goes while the host hangs.
+   int n=w.asked;w.state=2;java.util.concurrent.CountDownLatch gate=w.hang=new java.util.concurrent.CountDownLatch(1);
+   for(int i=0;i<4;i++){Audio a=radio("ERA",ERA);a.metadata();pass(15000);a.onDestroy();}assertEquals("two in the whole process",n+2,w.asked);
+   Audio a=radio("ERA",ERA);a.metadata();pass(60000);assertEquals(0,a.lyricCar.connected);assertTrue(a.lyricCar.word().contains("stuck"));w.hang=null;gate.countDown();for(int i=0;i<40;i++){Thread.sleep(4);shadowOf(250);}
+   assertEquals("the host is back, for the service that lives now",2,a.lyricCar.connected);a.onDestroy();
+  }finally{By.who=null;LyricCar.KEYS[0]=google;prefs().edit().remove("pauseMinutes").commit();}
+ }
  /** Dot's case: the radio rests for a prayer and goes on by itself. What a press said holds, unless Android Auto had something to say meanwhile, the listener stopped or the press is old. */
  @Test @Config(sdk={28,35},shadows=By.class) public void aPrayerDoesNotEndThePress()throws Exception{
   final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
