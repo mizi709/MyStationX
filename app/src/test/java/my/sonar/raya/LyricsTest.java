@@ -1028,13 +1028,15 @@ public class LyricsTest{
  /** Android Auto stays, its provider goes. */
  private static void away()throws Exception{host(LyricCar.AUTO,false,"google");android.content.pm.PackageInfo k=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).getInternalMutablePackageInfo(LyricCar.AUTO);
   org.robolectric.shadows.ShadowPackageManager m=org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());k.providers=null;m.removePackage(LyricCar.AUTO);m.installPackage(k);assertNull(RuntimeEnvironment.getApplication().getPackageManager().resolveContentProvider(LyricCar.HOST,0));}
+ /** Android's own, with a thread that answers later; Robolectric's answers at once. */
+ @org.robolectric.annotation.Implements(value=android.content.AsyncQueryHandler.class,callThroughByDefault=true) public static class Later {}
  /** Dot's cases: a slow host while the list is read and titles come every moment, and answers with nothing in them. The answers count, and the host is not asked without end. */
- @Test @Config(sdk={21,28,35}) public void manyRequestsLeaveTheAnswerAlone()throws Exception{
+ @Test @Config(sdk={21,28,35},shadows=Later.class) public void manyRequestsLeaveTheAnswerAlone()throws Exception{
   final String google=LyricCar.KEYS[0];LyricCar.KEYS[0]=sha("google");host(LyricCar.AUTO,false,"google");Host w=new Host();org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(LyricCar.HOST,w);
   prefs().edit().putBoolean("lyrics",true).putBoolean(LyricCar.CHOICE,true).commit();
   try{
-   w.state=0;Audio a=radio("ERA",ERA);a.metadata();pass(1000);w.state=2;w.slow=30;int n=w.asked;boolean seen=false;
-   for(int i=0;i<60;i++){a.onGetRoot(LyricCar.AUTO,10000,null);if(i%5==0)name(a,"Ana","Lagu Laju "+i);shadowOf(800);Thread.sleep(8);seen|=a.lyricCar.connected==2;} // every answer is three requests late
+   w.state=0;Audio a=radio("ERA",ERA);a.metadata();pass(1000);w.state=2;w.slow=100;int n=w.asked;boolean seen=false;
+   for(int i=0;i<60;i++){a.onGetRoot(LyricCar.AUTO,10000,null);if(i%5==0)name(a,"Ana","Lagu Laju "+i);shadowOf(800);Thread.sleep(30);seen|=a.lyricCar.connected==2;} // an answer takes three requests
    assertTrue("an answer got through between requests",seen);assertTrue("once a second at most: "+(w.asked-n),w.asked-n<=50);w.slow=0;pass(40000);
    for(int bad:new int[]{-1,-2,-3,-4}){
     w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);w.state=bad;a.lyricCar.nudge();pass(20000);assertEquals("nothing in it, "+bad,2,a.lyricCar.connected);
