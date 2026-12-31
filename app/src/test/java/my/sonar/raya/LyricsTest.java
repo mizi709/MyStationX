@@ -1040,6 +1040,7 @@ public class LyricsTest{
     w.state=2;a.lyricCar.nudge();pass(2000);assertEquals(2,a.lyricCar.connected);w.state=bad;a.lyricCar.nudge();pass(20000);assertEquals("nothing in it, "+bad,2,a.lyricCar.connected);
     assertTrue(a.lyricCar.word(),a.lyricCar.word().contains(bad==-1?"no answer":bad==-3?"no column":"empty"));pass(20000);assertEquals("for good "+bad,0,a.lyricCar.connected);
    }
+   w.state=2;pass(2000);w.slow=600;n=w.asked;a.lyricCar.nudge();shadowOf(1);for(int i=0;i<80&&w.asked==n;i++)Thread.sleep(5);for(int i=0;i<8;i++){a.lyricCar.nudge();shadowOf(1200);}w.slow=0;Thread.sleep(900);assertEquals("one question waits, no others behind it",n+1,w.asked);
    w.state=0;a.lyricCar.nudge();pass(40000);n=w.asked;name(a,"Ana","Lagu Biasa");pass(40000);assertEquals("a song without a car: one question",n+1,w.asked);a.onDestroy();
   }finally{LyricCar.KEYS[0]=google;}
  }
