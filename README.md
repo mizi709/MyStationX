@@ -2,7 +2,7 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.2 updates 0.9.1 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.3 updates 0.9.2 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
@@ -10,7 +10,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
 
-## Next • Lyrics on Android Auto
+## 0.9.3 • Lyrics on Android Auto
 
 - **What:** on the ten stations with lyrics, the playback screen shows the song with its lyrics below: the line being sung and up to three to come, each on a row of its own. Android Auto decides how many rows fit; a Honda Civic was seen to give two, and a long line takes both. The station's name comes back when there are none. "≈" says that the time is estimated and can be off by some lines; "♪" that nothing is sung at the moment.
 - **Tuning in to the middle of a song:** nobody knows yet which line is on, so the song stands there as usual. Its lyrics come if the singing gives the time away, otherwise those of the next song.
@@ -19,7 +19,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **Told once:** where the phone has Android Auto, the app says on opening what is shown and what is sent to lrclib.net (and np.tritondigital.com for Suria FM), with a button to turn it off. Lyrics do not wait for that.
 - **For passengers.** The app cannot tell whether the car moves. The driver must not read lyrics, and Google's rules for media apps in cars (ST-1) do not allow text that scrolls by itself. Android Auto decides what it shows.
 - **Songs:** the line is taken away before the name of the next song or station goes out, and comes only while the lyrics are of the very title that the station gave last, artist and title both.
-- **Lyrics of more songs:** of 163 titles that LRCLIB was asked for, lyrics now come up for 142; it was 79. Of 58 songs broadcast later, for 50. LRCLIB has 146 and 50 of them. One row that spells or times a song in its own way used to take the whole song away. Now each line is put to the vote. A text has a vote for every album it is listed under; copies without an album of their own have one together. "Last Friday Nite (TGIF)" is found as "Last Friday Night (T.G.I.F.)".
+- **Lyrics of more songs:** of 163 titles that LRCLIB was asked for, lyrics now come up for 141; it was 79. Of 58 songs broadcast later, for 50. LRCLIB has 146 and 50 of them. One row that spells or times a song in its own way used to take the whole song away. Now each line is put to the vote. A text has a vote for every album it is listed under; copies without an album of their own have one together. "Last Friday Nite (TGIF)" is found as "Last Friday Night (T.G.I.F.)".
 - **New name:** the button Ambient mode on the Radio page is now Lyrics & Ambient (Lirik & Ambien). What it opens is unchanged.
 - **Ambient and the car together:** the phone's Ambient mode keeps its lyrics while a car is connected. A line tapped there is right in the car too.
 - **Tuned in halfway:** nobody says where in the song we are, so the car shows only its name until the next song. The singing gave it away in 16 of 337 tries with songs not heard before (5%). On Fly FM, Kool 101 and Suria FM that holds for every song. A passenger can tap the line being sung in Ambient on the phone.
