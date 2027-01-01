@@ -2,13 +2,24 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.3 updates 0.9.2 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.4 updates 0.9.3 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
 **On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.9.4 • Lyrics that follow, and more of them
+
+- **Suria FM, Fly FM and Kool 101:** lyrics follow the song by themselves, in Ambient and on Android Auto. Until now they stood still there. The time is approximate. On Suria FM this also works after tuning in halfway; on the other stations from the next song on.
+- **More songs:** of 289 titles that the ten stations sent, 262 now have lyrics; it was 226. Names written otherwise are found, such as "WALI BAND" for Wali, and so are songs for which LRCLIB's answer was too long to be read, such as "Good Life" by G-Eazy and Kehlani.
+- **No missing lines:** 128 of those 262 songs had gaps, and 40 began with the second line, such as "The Reason" by Hoobastank. Now 3 have a gap.
+- **Words without times** are shown too. They say so, can be scrolled and do not move.
+- **Concerts** may show the words of another concert or of the studio recording, and do not follow by themselves.
+- **What is sent:** as before, artist and title to lrclib.net. For a song that is hard to find it is asked up to seven times, until now twice.
+- **Still open:** where a station leaves out part of a song, the lyrics are off from there on. Tap the line being sung, or press OK on it, and they follow again. On Fly FM 4 of 18 songs measured were more than three seconds off.
+- **Not tested on a device.** Times were measured on recorded broadcasts, see [QA/lyrics](QA/lyrics/README.md). No other AI has audited this release; the owner asked for it without.
 
 ## 0.9.3 • Lyrics on Android Auto
 
