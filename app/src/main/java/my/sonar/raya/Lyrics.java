@@ -33,6 +33,8 @@ final class Lyrics {
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
+ private LyricPlaces.Place kept;private String keep=""; // where this station started this song before, when not where the title says
+ private final LyricLean lean=new LyricLean();
  private LyricGate gate=new LyricGate();
  private LyricTitles.Edge edge=new LyricTitles.Edge();private boolean over,stale; // the next song may have begun; the title is too old
  private int answer;private volatile long cost;
@@ -60,7 +62,22 @@ final class Lyrics {
  private void doubt(){shown=null;gate.down();}
  /** The listener says that this line has just begun. That goes before everything else until the next song. */
  void pick(LyricLines l,int i){
-  long at=a.lyricMode.ear.heard();if(!open||l!=up||l.untimed||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
+  long at=a.lyricMode.ear.heard();if(!open||l!=up||l.untimed||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;keep(l,best,true);tick();
+ }
+
+ /** Where the song began by the log or its title, or MIN_VALUE when neither says. */
+ private long said(LyricTitles.Timing g){
+  return g==null||song==null?Long.MIN_VALUE:g.triton!=null&&logged?cue+LOGGED:known(song,g)?song.at-(g.early+g.late)/2:Long.MIN_VALUE;
+ }
+ private void keep(LyricLines l,long start,boolean tapped){
+  long by=said(a.item==null||a.item.k!=0?null:LyricTitles.timing(a.stream));if(keep.isEmpty()||by==Long.MIN_VALUE)return;
+  LyricPlaces.keep(a,keep,start-by,l,tapped);
+ }
+ /** What the singing says again and again moves a place that is approximate. Nearly sure of it after a minute and a half, it is kept for the next time. */
+ private void lean(LyricTracker.Fit f,LyricLines l,long by,long seconds){
+  if(!lean.says(f,l)||picked||by==Long.MIN_VALUE)return;
+  if(f.sure>=LyricLean.KEEP&&seconds>=LyricLean.HEARD)keep(l,f.start,false);
+  if(Math.abs(f.start-(placed!=null?best:kept!=null?by+kept.off:by))>LyricPlaces.NEAR){placed=l;best=f.start;}
  }
 
  /** On the player's thread: only puts the block in a queue of fixed length. When this device cannot keep up, the oldest go. */
@@ -97,7 +114,7 @@ final class Lyrics {
   if(t!=song){
    if(call!=null)call.cancel();call=null;
    long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
-   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;logged=false;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
+   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;logged=false;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;lean.clear();picked=false;keep=t!=null&&t.song()&&t.began?LyricPlaces.key(a.stream,t.artist,t.title):"";kept=keep.isEmpty()?null:LyricPlaces.find(a,keep);doubt();gate=new LyricGate();
    if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
@@ -112,15 +129,15 @@ final class Lyrics {
    else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
    else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
    else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
-   else if(g.triton!=null&&logged&&(!l.rival||l.guess)){from=cue+LOGGED;how=LyricSheet.ABOUT;}
-   else if(known(song,g)&&(!l.rival||l.guess)){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
+   else if(kept!=null&&said(g)!=Long.MIN_VALUE&&LyricPlaces.row(kept,found)!=null){l=LyricPlaces.row(kept,found);from=said(g)+kept.off;how=LyricSheet.ABOUT;}
+   else if(said(g)!=Long.MIN_VALUE&&(!l.rival||l.guess)){from=said(g);how=LyricSheet.ABOUT;}
    if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
   }
   put(l);
   if(l!=null){
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
-  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival&&!l.guess?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":l!=null&&l.guess?"most releases":logged?"by the log":"by title")+" · "+rows+heard);
+  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival&&!l.guess?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":kept!=null&&LyricPlaces.row(kept,found)!=null?"as last time":l!=null&&l.guess?"most releases":logged?"by the log":"by title")+" · "+rows+heard);
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
@@ -148,6 +165,7 @@ final class Lyrics {
   LyricTitles.Title t=song;List<LyricLines> lines=found;List<float[]> songs=sung;long longest=0;
   for(LyricLines l:lines)longest=Math.max(longest,l.time(l.size()-1)+30000);
   LyricTracker.Range r=range(t,g,cue,longest);final int generation=breaks;busy=true;
+  final LyricTracker.Range near=kept!=null&&LyricPlaces.row(kept,found)!=null&&r.spread>0?LyricPlaces.around(r,kept.off):r; // the singing is looked for there; what is heard still begins with this song
   String key=LyricMemory.key(t.artist,t.title);
   worker.execute(()->{
    LyricTracker.Fit f=null;long began=SystemClock.elapsedRealtime(),listened=0;
@@ -159,7 +177,7 @@ final class Lyrics {
      note=new Note(key,voice.time(from),r.spread>0&&voice.time(0)/1000<=Math.max(r.lo,r.a)?r:null);memory.open(key);boolean moved=memory.hear(voice,from,b,lines);
      float[] now=voice.sung(from,b);
      LyricMemory.Heard all=memory.with(now,voice.time(from)/1000);
-     if(!moved&&all.voice.length>=LEAST*LyricVoice.RATE)f=LyricTracker.fit(all.voice,all.at,songs,lines,r.spread<=0&&memory.known()?memory.began():r);
+     if(!moved&&all.voice.length>=LEAST*LyricVoice.RATE)f=LyricTracker.fit(all.voice,all.at,songs,lines,r.spread<=0&&memory.known()?memory.began():near);
     }
    }catch(RuntimeException ignored){}
    LyricTracker.Fit fit=f;long seconds=listened;cost=SystemClock.elapsedRealtime()-began;
@@ -169,6 +187,7 @@ final class Lyrics {
     if(!open||!LyricMode.on(a)||song!=t||songs!=sung||generation!=a.lyricMode.ear.breaks||over)return;
     if(fit==null){doubt();return;}
     double sure=fit.sure();android.util.Log.d("Lyrics","heard "+seconds+" s, sure "+Math.round(100*sure)+"%, "+cost+" ms");if(dev)heard=" · "+seconds+" s "+Math.round(100*sure)+"%";LyricLines l=lines.get(fit.lyrics);long at=a.lyricMode.ear.heard();
+    if(r.spread>0&&(!l.rival||l.guess))lean(fit,l,said(g),seconds);
     if(!gate.pass(fit,l))shown=null;
     else if(at==Long.MIN_VALUE||!during(l,at-fit.start))doubt();
     else{start=fit.start;shown=l;if(!picked){placed=l;best=start;}}

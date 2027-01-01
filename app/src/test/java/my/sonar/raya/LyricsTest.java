@@ -1591,6 +1591,62 @@ public class LyricsTest{
    Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Banyak Masa");until(()->a.lyricCar.line.equals(LyricCar.PAUSE));a.lyricMode.ear.cursor+=20_000_000;until(()->a.lyricCar.line.contains("nombor"));assertTrue("and says that it is not sure",a.lyricCar.line.startsWith("≈ "));a.onDestroy();
   }
  }
+ /** Money For Nothing: eight and a half minutes on the album, four on the radio. */
+ @Test public void stationsPlayTheSingle()throws Exception{
+  String[] w=new String[8];for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";String album=sheet(w,120,5),single=sheet(w,8,5);
+  java.util.function.BiFunction<String,Integer,String> of=(r,s)->r.replace("\"duration\":200","\"duration\":"+s);
+  String three=of.apply(row(1,"Ana","Singel","",album)+","+row(2,"Ana","Singel","",sheet(w,121,5))+","+row(3,"Ana","Singel","",sheet(w,122,5)),500),one=of.apply(row(4,"Ana","Singel","",single),250),two=one+","+of.apply(row(5,"Ana","Singel","",single),250);
+  List<LyricLines> l=LyricSource.read("["+three+","+two+"]","Ana","Singel");assertEquals(8000,l.get(0).time(0));assertEquals(4,l.size()-(l.size()>4?1:0));assertTrue("good enough to begin with",l.get(0).guess);
+  assertTrue("one person's upload is not enough",LyricSource.read("["+three+","+one+"]","Ana","Singel").get(0).time(0)>100000);
+  assertTrue("about as long",LyricSource.read("["+three+","+two.replace(":250",":490")+"]","Ana","Singel").get(0).time(0)>100000);
+  assertTrue("an excerpt",LyricSource.read("["+three+","+two.replace(":250",":100")+"]","Ana","Singel").get(0).time(0)>100000);
+  assertTrue("a song of ordinary length",LyricSource.read("["+three.replace(":500",":290")+","+two+"]","Ana","Singel").get(0).time(0)>100000);
+ }
+ /** Three weak fits that agree move what is approximate; two do not, nor three that wander, or with a doubtful one between. */
+ @Test public void whatTheSingingSaysThreeTimesCounts(){
+  LyricLines a=LyricLines.parse(lrc(1)),b=LyricLines.parse(lrc(2));LyricLean n=new LyricLean();
+  assertFalse(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));assertFalse(n.says(new LyricTracker.Fit(0,5400,.75,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));
+  assertFalse("elsewhere",n.says(new LyricTracker.Fit(0,9000,.9,.2,-1),a));assertFalse(n.says(new LyricTracker.Fit(0,9000,.9,.2,-1),a));assertFalse("other words",n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));
+  assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));assertFalse("unsure",n.says(new LyricTracker.Fit(1,9000,.65,.2,-1),b));assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));
+  assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));assertFalse("fits nothing",n.says(new LyricTracker.Fit(1,9000,.9,.1,-1),b));
+ }
+ /** Where a station starts a song: what the listener said stands, the singing may mend only itself, and nothing readable is kept. */
+ @Test public void aStationsOwnStartIsKept(){
+  android.content.Context c=RuntimeEnvironment.getApplication();LyricPlaces.erase(c);String k=LyricPlaces.key(ERA,"Ana","Lagu Satu");LyricLines l=LyricLines.parse(lrc(1));
+  assertFalse(k.toLowerCase(Locale.ROOT).contains("ana"));assertNotEquals("each station has its own",k,LyricPlaces.key("https://stream.rcs.revma.com/azatk0tbv4uvv","Ana","Lagu Satu"));assertEquals(k,LyricPlaces.key(ERA,"ANA","LAGU SATU"));assertNull(LyricPlaces.find(c,k));
+  LyricPlaces.keep(c,k,-1000,l,true);assertNull("the title is right",LyricPlaces.find(c,k));
+  LyricPlaces.keep(c,k,-18000,l,false);assertEquals(-18000,LyricPlaces.find(c,k).off);LyricPlaces.keep(c,k,-17000,l,true);assertEquals(-17000,LyricPlaces.find(c,k).off);
+  LyricPlaces.keep(c,k,-9000,l,false);LyricPlaces.keep(c,k,0,l,false);assertEquals("not for the singing to say",-17000,LyricPlaces.find(c,k).off);
+  assertSame(l,LyricPlaces.row(LyricPlaces.find(c,k),Arrays.asList(LyricLines.parse("[00:59]lain"),l)));assertNull(LyricPlaces.row(LyricPlaces.find(c,k),Arrays.asList(LyricLines.parse("[00:59]lain"))));
+  LyricPlaces.keep(c,k,500,l,true);assertNull("right again",LyricPlaces.find(c,k));
+  c.getSharedPreferences("lyric-places",0).edit().putString(k,"rosak").putString("lama","1 2 0 1").commit();assertNull(LyricPlaces.find(c,k));
+  for(int i=0;i<LyricPlaces.MOST+5;i++)LyricPlaces.keep(c,"k"+i,-9000,l,true);assertTrue(c.getSharedPreferences("lyric-places",0).getAll().size()<=LyricPlaces.MOST);assertFalse("the oldest goes",c.getSharedPreferences("lyric-places",0).contains("lama"));assertNotNull(LyricPlaces.find(c,"k"+(LyricPlaces.MOST+4)));
+  LyricPlaces.erase(c);assertTrue(c.getSharedPreferences("lyric-places",0).getAll().isEmpty());
+ }
+ /** The singing says it three times: the lyrics move and stay approximate. Nearly sure and long enough, it is kept; never against a tap. */
+ @Test @Config(sdk={28,35}) public void theSingingMovesWhatIsApproximate()throws Exception{
+  LyricPlaces.erase(RuntimeEnvironment.getApplication());
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Potong Lagi","",lines("satu"))+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Potong Lagi");until(()->c.follow!=null&&c.follow.found().size()==1&&c.line.startsWith("≈ satu"));
+   LyricTitles.Timing g=LyricTitles.timing(ERA);long by=(1_000_000_000_000L-(g.early+g.late)*500L)/1000;a.lyricMode.ear.cursor=by*1000+8_200_000;until(()->c.line.equals("≈ satu 2"));
+   java.lang.reflect.Method m=Lyrics.class.getDeclaredMethod("lean",LyricTracker.Fit.class,LyricLines.class,long.class,long.class);m.setAccessible(true);LyricLines l=c.follow.found().get(0);String k=LyricPlaces.key(a.stream,"Ana","Potong Lagi");
+   LyricTracker.Fit weak=new LyricTracker.Fit(0,by-20000,.75,.2,-1),good=new LyricTracker.Fit(0,by-20000,.85,.2,-1);
+   m.invoke(c.follow,weak,l,by,40L);m.invoke(c.follow,weak,l,by,45L);shadowOf(2500);assertEquals("twice is not enough","≈ satu 2",c.line);m.invoke(c.follow,weak,l,by,50L);until(()->c.line.equals("≈ satu 7"));assertNull("not sure enough to keep",LyricPlaces.find(a,k));
+   m.invoke(c.follow,good,l,by,60L);assertNull("too early to keep",LyricPlaces.find(a,k));m.invoke(c.follow,good,l,by,95L);assertEquals(-20000,LyricPlaces.find(a,k).off);assertFalse(LyricPlaces.find(a,k).tapped);
+   c.follow.pick(l,3);until(()->c.line.equals("satu 3"));long off=LyricPlaces.find(a,k).off;assertTrue(LyricPlaces.find(a,k).tapped);for(int i=0;i<4;i++)m.invoke(c.follow,good,l,by,100L);shadowOf(2500);assertEquals("satu 3",c.line);assertEquals(off,LyricPlaces.find(a,k).off);a.onDestroy();
+  }
+ }
+ /** What the owner asked: one tap, and the next time the station plays it the lyrics are right from the first line, in the car too. */
+ @Test @Config(sdk={28,35}) public void oneTapIsEnoughForNextTime()throws Exception{
+  LyricPlaces.erase(RuntimeEnvironment.getApplication());
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Potong Mula","",lines("satu"))+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Potong Mula");until(()->c.follow!=null&&c.follow.found().size()==1&&c.line.startsWith("≈ satu"));
+   LyricTitles.Timing g=LyricTitles.timing(ERA);long begin=1_000_000_000_000L-(g.early+g.late)*500L;a.lyricMode.ear.cursor=begin+8_200_000;until(()->c.line.equals("≈ satu 2"));
+   c.follow.pick(c.follow.found().get(0),7);until(()->c.line.equals("satu 7"));assertNotNull(LyricPlaces.find(a,LyricPlaces.key(a.stream,"Ana","Potong Mula")));
+   name(a,"Budi","Lain");shadowOf(3000);long again=a.lyricMode.ear.cursor+=200_000_000;name(a,"Ana","Potong Mula");until(()->c.follow.found().size()==1&&c.line.startsWith("≈ satu"));
+   a.lyricMode.ear.cursor=again-(g.early+g.late)*500L+8_200_000;until(()->c.line.equals("≈ satu 7"));a.lyricMode.ear.cursor+=8_000_000;until(()->c.line.equals("≈ satu 9"));a.onDestroy();
+  }
+ }
  /** Dot's cases: a copy with the words in capitals is no second witness to its times, and a long intro is another time. */
  @Test public void aWitnessIsATiming()throws Exception{
   String[] w=new String[8],big=new String[8];for(int i=0;i<8;i++){w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";big[i]=w[i].toUpperCase(Locale.ROOT);}

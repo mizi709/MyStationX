@@ -191,7 +191,7 @@ final class LyricSource {
   for(int i=0;i<rows.length();i++){
    JSONObject x=rows.optJSONObject(i);if(x==null||x.isNull("syncedLyrics"))continue;
    LyricMatch.Summary s=match(x,artist,title,how);if(s==null)continue;
-   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return null;}l.album=x.optString("albumName");l.rival=place!=null&&!place.equals(LyricMatch.titleKey(plain(x.optString("trackName"))));out.add(l);}}catch(IllegalArgumentException unusable){}
+   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return null;}l.album=x.optString("albumName");l.length=s.durationMs;l.rival=place!=null&&!place.equals(LyricMatch.titleKey(plain(x.optString("trackName"))));out.add(l);}}catch(IllegalArgumentException unusable){}
   }
   return out;
  }
@@ -271,20 +271,26 @@ final class LyricSource {
   Map<List<LyricLines>,Integer> size=new IdentityHashMap<>();int all=0;for(List<LyricLines> g:kinds){int n=different(g);size.put(g,n);all+=n;}
   Collections.sort(kinds,(x,y)->size.get(y)-size.get(x));
   boolean rival=kinds.size()>1&&size.get(kinds.get(0))*2<=all,guess=false;
-  if(rival){ // now every release has a say, also where it is a copy
-   Map<List<LyricLines>,Integer> have=new IdentityHashMap<>();for(List<LyricLines> g:kinds)have.put(g,0);
+  Map<List<LyricLines>,Integer> have=new IdentityHashMap<>();if(kinds.size()>1){ // now every release has a say, also where it is a copy
+   for(List<LyricLines> g:kinds)have.put(g,0);
    for(LyricLines l:releases){
     List<LyricLines> of=null;long least=START+1;LyricWords w=LyricWords.of(l.doubting(new BitSet()));
     for(List<LyricLines> g:kinds){long late=w.later(LyricWords.of(g.get(0).doubting(new BitSet())));if(late!=Long.MIN_VALUE&&Math.abs(late)<least){least=Math.abs(late);of=g;}}
     if(of!=null)have.put(of,have.get(of)+1);
    }
-   Collections.sort(kinds,(x,y)->have.get(y)-have.get(x));int most=have.get(kinds.get(0));guess=most>=RELEASES&&most>have.get(kinds.get(1));
+  }
+  if(rival){Collections.sort(kinds,(x,y)->have.get(y)-have.get(x));int most=have.get(kinds.get(0));guess=most>=RELEASES&&most>have.get(kinds.get(1));}
+  // A recording of more than five minutes is the album's: stations play the single, when there is one.
+  if(kinds.size()>1&&length(kinds.get(0))>ALBUM){
+   List<LyricLines> single=null;for(List<LyricLines> g:kinds)if(length(g)>=SHORT&&length(g)<=length(kinds.get(0))-CUT&&have.get(g)>=2&&(single==null||have.get(g)>have.get(single)))single=g;
+   if(single!=null){kinds.remove(single);kinds.add(0,single);rival=guess=true;}
   }
   List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){List<LyricLines> one=new ArrayList<>(),copies=new ArrayList<>();next:for(LyricLines l:g){for(LyricLines x:one)if(Arrays.equals(x.places,l.places)){copies.add(l);continue next;}one.add(l);}central(one);out.addAll(one);out.addAll(copies);}
   if(rival)for(LyricLines l:out){l.rival=true;l.guess=guess;}
   return out;
  }
- private static final long START=5000;private static final int RELEASES=3;
+ private static final long START=5000;private static final int RELEASES=3,ALBUM=300000,SHORT=150000,CUT=20000;
+ private static long length(List<LyricLines> g){long[] t=new long[g.size()];for(int i=0;i<t.length;i++)t[i]=g.get(i).length;Arrays.sort(t);return t[t.length/2];}
  private static boolean same(long[] x,long[] y){long[] d=new long[x.length];for(int i=0;i<d.length;i++)d[i]=x[i]-y[i];Arrays.sort(d);return Math.abs(d[d.length/2])<=START&&LyricWords.near(x,y);}
  private static int different(List<LyricLines> rows){int n=0;next:for(int i=0;i<rows.size();i++){for(int k=0;k<i;k++)if(Arrays.equals(rows.get(i).places,rows.get(k).places))continue next;n++;}return n;}
  /** The one whose times are nearest the middle of all comes first, not a long intro that only one has. */
