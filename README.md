@@ -22,7 +22,7 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **What is sent:** as before, artist and title to lrclib.net. For a song that is hard to find it is asked up to seven times, until now twice.
 - **Songs that a station cuts:** many are played without their intro, and then the lyrics came too late all through, up to 50 seconds. Of 67 songs measured on eight stations this, or another version, had 18 more than three seconds off. Three things help now:
   - **One tap is remembered.** Tap the line being sung, or press OK on it. The next time that station plays the song, the lyrics are right from the first line, on Android Auto as well. For this the song must have been on from its beginning. It is kept on the device only and goes when lyrics are turned off.
-  - **The app moves the lyrics by itself** when the singing says the same several times, and remembers that too when it is nearly sure. That takes one to two minutes and works for about a third of these songs.
+  - **The app moves the lyrics by itself** when the singing says the same several times, and remembers that too when it is nearly sure. That takes one to three minutes and works for about a third of these songs.
   - **The single, not the album version,** when LRCLIB has both, such as "Money For Nothing" by Dire Straits.
 - **Still open:** the first time a cut song comes, a tap is needed for most of them, and where a station leaves out something in the middle the lyrics are off from there on.
 - **Not tested on a device.** Times were measured on recorded broadcasts, see [QA/lyrics](QA/lyrics/README.md). No other AI has audited this release; the owner asked for it without.

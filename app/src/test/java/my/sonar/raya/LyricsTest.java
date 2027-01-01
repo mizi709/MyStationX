@@ -1605,9 +1605,9 @@ public class LyricsTest{
  /** Three weak fits that agree move what is approximate; two do not, nor three that wander, or with a doubtful one between. */
  @Test public void whatTheSingingSaysThreeTimesCounts(){
   LyricLines a=LyricLines.parse(lrc(1)),b=LyricLines.parse(lrc(2));LyricLean n=new LyricLean();
-  assertFalse(n.says(new LyricTracker.Fit(0,5000,.6,.2,-1),a));assertFalse(n.says(new LyricTracker.Fit(0,5400,.6,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.6,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.6,.2,-1),a));
+  assertFalse(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));assertFalse(n.says(new LyricTracker.Fit(0,5400,.75,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));assertTrue(n.says(new LyricTracker.Fit(0,5000,.75,.2,-1),a));
   assertFalse("elsewhere",n.says(new LyricTracker.Fit(0,9000,.9,.2,-1),a));assertFalse(n.says(new LyricTracker.Fit(0,9000,.9,.2,-1),a));assertFalse("other words",n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));
-  assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));assertFalse("unsure",n.says(new LyricTracker.Fit(1,9000,.4,.2,-1),b));assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));
+  assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));assertFalse("unsure",n.says(new LyricTracker.Fit(1,9000,.65,.2,-1),b));assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));
   assertFalse(n.says(new LyricTracker.Fit(1,9000,.9,.2,-1),b));assertFalse("fits nothing",n.says(new LyricTracker.Fit(1,9000,.9,.1,-1),b));
  }
  /** Where a station starts a song: what the listener said stands, the singing may mend only itself, and nothing readable is kept. */
@@ -1630,7 +1630,7 @@ public class LyricsTest{
    Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Potong Lagi");until(()->c.follow!=null&&c.follow.found().size()==1&&c.line.startsWith("≈ satu"));
    LyricTitles.Timing g=LyricTitles.timing(ERA);long by=(1_000_000_000_000L-(g.early+g.late)*500L)/1000;a.lyricMode.ear.cursor=by*1000+8_200_000;until(()->c.line.equals("≈ satu 2"));
    java.lang.reflect.Method m=Lyrics.class.getDeclaredMethod("lean",LyricTracker.Fit.class,LyricLines.class,long.class,long.class);m.setAccessible(true);LyricLines l=c.follow.found().get(0);String k=LyricPlaces.key(a.stream,"Ana","Potong Lagi");
-   LyricTracker.Fit weak=new LyricTracker.Fit(0,by-20000,.6,.2,-1),good=new LyricTracker.Fit(0,by-20000,.85,.2,-1);
+   LyricTracker.Fit weak=new LyricTracker.Fit(0,by-20000,.75,.2,-1),good=new LyricTracker.Fit(0,by-20000,.85,.2,-1);
    m.invoke(c.follow,weak,l,by,40L);m.invoke(c.follow,weak,l,by,45L);shadowOf(2500);assertEquals("twice is not enough","≈ satu 2",c.line);m.invoke(c.follow,weak,l,by,50L);until(()->c.line.equals("≈ satu 7"));assertNull("not sure enough to keep",LyricPlaces.find(a,k));
    m.invoke(c.follow,good,l,by,60L);assertNull("too early to keep",LyricPlaces.find(a,k));m.invoke(c.follow,good,l,by,95L);assertEquals(-20000,LyricPlaces.find(a,k).off);assertFalse(LyricPlaces.find(a,k).tapped);
    c.follow.pick(l,3);until(()->c.line.equals("satu 3"));long off=LyricPlaces.find(a,k).off;assertTrue(LyricPlaces.find(a,k).tapped);for(int i=0;i<4;i++)m.invoke(c.follow,good,l,by,100L);shadowOf(2500);assertEquals("satu 3",c.line);assertEquals(off,LyricPlaces.find(a,k).off);a.onDestroy();

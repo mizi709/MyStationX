@@ -105,13 +105,13 @@ Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 rec
 | --- | --- |
 | by the title only | 72.5% |
 | with `LyricGate`, as in 0.9.3 | 74.6% |
-| with `LyricLean` and the single too | 77.6% |
+| with `LyricLean` and the single too | 76.4% |
 
-- `LyricLean`: three fits in a row at the same place, each at least .5 sure, move lyrics that are approximate anyway. With two in a row more songs that were right went wrong. Right at the end: 54 songs instead of 53.
+- `LyricLean`: three fits in a row at the same place, each at least .7 sure, move lyrics that are approximate anyway. Right at the end: 54 songs instead of 53. With .5 it was 77.6%, but see below.
 - The single: when the first timing is of a recording of more than five minutes and two releases of another are at least 20 s shorter, that one comes first (`LyricSource.timed`). "No Regrets" was then right and "Money For Nothing" 12 s off instead of 128. Of the 289 titles it changes two more, which were not heard. On "No Regrets" the singing later preferred the other version for two minutes.
 - `LyricPlaces`: what the listener taps, and what the singing says with .8 after 90 s, is kept for that station and song. By the singing that would have been 6 songs of the 67, all nearer than their title: five within 1 s, "60'S TV" 5 s off instead of 9. Nobody has yet heard a second play with it.
 
-These rules were chosen on the same 67 songs. Of four Hot FM songs recorded and measured afterwards three were cut; the singing mended one, and none got worse.
+These rules were chosen on the same 67 songs. 13 songs on Hot FM, GEGAR and SINAR were measured afterwards: 73.8% by the title, 81.7% with the gate. With .5 for `LyricLean` it was 81.2%, and one song that was right went wrong near its end; with .7 it is 83.0% and none did. So .7 was taken, and these 13 are no longer a blind test either. Kept for the next time would have been "Selesa" on Hot FM and "Hijau" on GEGAR, 14 and 27 s off by the title, both within 1 s.
 
 ## Songs with different times
 
