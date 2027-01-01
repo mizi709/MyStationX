@@ -30,6 +30,7 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
+            testLogging { exceptionFormat "full"; events "failed" }
             maxHeapSize = '2g'
             systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
         }
