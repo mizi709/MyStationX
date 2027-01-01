@@ -117,6 +117,7 @@ final class LyricSource {
   List<LyricLines> majority=most(out);stats.majority=majority.size();
   List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);if(result.isEmpty())result=one(majority,out);
   boolean elsewhere=false;for(LyricLines l:out)elsewhere|=l.rival;result=timed(result);if(elsewhere)for(LyricLines l:result)l.rival=true;
+  result=whole(result,out);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
   else if(result.isEmpty())stats.reason="text disagreement";
@@ -161,6 +162,28 @@ final class LyricSource {
   for(LyricLines l:out)r.addAll(LyricWords.settle(Collections.singletonList(l)));
   return r;
  }
+ /**
+  * Nearly every second song had gaps: one row in twenty that spelled a line in its own way, or had it three seconds earlier,
+  * hid that line in all of them. It is sung all the same, so it is shown, in the words of the row that is on screen, when more
+  * than half of the votes have something sung there. Before the first line that is certain they must have that line, or one with half of its words:
+  * that is where rows put their credits.
+  */
+ static List<LyricLines> whole(List<LyricLines> rows,List<LyricLines> all){
+  List<LyricLines> sorted=new ArrayList<>(all),out=new ArrayList<>();Collections.sort(sorted,LyricSource::compare);List<List<LyricLines>> texts=texts(sorted);int total=0;for(List<LyricLines> g:texts)total+=weight(g);
+  for(LyricLines l:rows){
+   LyricWords w=LyricWords.of(l.doubting(new BitSet()));int n=w.lines.length,sure=0;while(sure<n&&l.hidden(w.cue(sure)))sure++;
+   int[] votes=new int[n];
+   for(List<LyricLines> g:texts){
+    LyricWords o=LyricWords.of(g.get(0));long late=w.later(o);if(late==Long.MIN_VALUE)continue;int h=weight(g);Set<String> has=new HashSet<>(Arrays.asList(o.lines));
+    for(int i=0;i<n;i++)if(l.hidden(w.cue(i))&&(i<sure?has.contains(w.lines[i])||o.about(w.lines[i],w.time[i]-late):has.contains(w.lines[i])||o.sings(w.time[i]-late)))votes[i]+=h;
+   }
+   BitSet hide=new BitSet();for(int i=0;i<n;i++)if(l.hidden(w.cue(i))&&(votes[i]*2<=total||JUNK.matcher(l.text(w.cue(i))).find()))hide.set(w.cue(i));
+   out.add(l.hiding(hide));
+  }
+  return out;
+ }
+ /** An address, or a time that ended up in the words. */
+ private static final java.util.regex.Pattern JUNK=java.util.regex.Pattern.compile("(?i)https?:|www\\.|\\.com\\b|\\p{Nd}{4,}[ .]?\\p{Nd}*\\s");
  private static List<LyricLines> rows(JSONArray rows,String artist,String title,int how,Stats stats)throws JSONException{
   List<LyricLines> out=new ArrayList<>();int left=LETTERS;
   // Two concerts have the same words but not the same times.

@@ -87,6 +87,16 @@ After the second and the third lot a few rules were added, for what these had sh
 
 Of the 27 still without lyrics, the ones searched for by hand, by artist and by parts of the title, were not in LRCLIB under any name found.
 
+## Lines that were missing
+
+Step 3 above hid a line in every row when one row spelled it otherwise or had it more than two seconds elsewhere. Of the 262 songs with lyrics this took lines from 128, and the first line from 40, such as "The Reason" (Hoobastank), which all twenty rows have. It looked as if the lyrics began late or jumped. `LyricSource.whole` now shows such a line, in the words of the row on screen, when more than half of the votes have something sung there. Before the first certain line, where credits stand, they must have that line or one with half its words. Three of the 262 songs still miss a line or two. **This gives up a rule:** a line may be shown whose words are not those of most rows. What the singing is compared with has not changed.
+
+## Songs that go astray halfway
+
+26 songs on MIX, HITZ, LITE and ERA, 1 January 2027, each line of the row on screen against speech recognition. Of 20 songs that the title places, 18 stayed within 3 s from the first line to the last. "Resah Kerinduan" was 15 s ahead throughout: the station leaves out the beginning. Of 6 whose rows have different times, which the title does not place, 5 were 4 to 35 s off; "Praise You" went from 28 to 35 s as if a part had been cut.
+
+Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 recorded songs, with 60 cuts made on purpose. With no false alarm it found 9 of them, after 50 s. That is too little, so it was left out. A tap on the right line corrects the rest of the song.
+
 ## Songs heard before
 
 Stations play the same recordings again and again. When a song was heard from its first second to the next title, `LyricMemory` keeps a print of it (`LyricPrint`, after Dot's AnchorMatch: ten times a second, which of 24 bands get louder and which softer) and how likely singing was: 20 kB for four minutes, at most 200 files and 4 MB, on the device only and gone when lyrics are turned off, no sound and no lyrics. The next time two windows of ten seconds must be found at the same place, and what was heard before must agree with it. Then the singing of the whole song counts as heard, also when we tuned in halfway. All rules above still apply; the print never chooses words or says when a line comes. No reference recordings from elsewhere are used.

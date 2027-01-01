@@ -603,6 +603,19 @@ public class LyricsTest{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+new String(new char[LyricSource.MAX]).replace('\0',' ')+"]").getBytes())){try{LyricSource.find("Ana","Lagu P",yes());fail();}catch(IOException tooLarge){}}
   try(Web w=new Web("200 OK\r\nContent-Type: application/json; charset=utf-8",body)){for(int i=0;i<3;i++)assertEquals(1,LyricSource.find("Ana","Lagu P",yes()).size());assertEquals("kept",1,w.asked.get());}
  }
+ /** What the owner saw with "The Reason" on MIX: every row had the first line, two of them three seconds earlier, and so nobody saw it. */
+ @Test @Config(sdk={21,35}) public void oneOddRowHidesNoLine()throws Exception{
+  String[] w=new String[20];for(int i=0;i<20;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu ini";List<String> r=new ArrayList<>();
+  for(int k=0;k<8;k++){StringBuilder b=new StringBuilder();if(k==7)b.append("[00:01.00]Lirik oleh seseorang\n");
+   for(int i=0;i<20;i++){int at=14+i*5-(i==0&&k>5?3:0);b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s\n",at/60,at%60,k==i-9?"baris no "+(char)('a'+i)+" lagu ini":w[i]));}r.add(row(k+1,"Ana","Lagu Penuh","Album "+k,b.toString()));}
+  for(int seed=0;seed<6;seed++){
+   Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu Penuh");assertFalse(l.isEmpty());
+   for(LyricLines x:l){List<String> seen=new ArrayList<>();for(int i=0;i<x.size();i++)if(!x.shown(i).isEmpty())seen.add(x.shown(i));assertEquals("no gap, and nobody's credits: "+seen,20,seen.size());assertEquals(w[0],seen.get(0));}
+  }
+  // A line that one row alone has, where nobody else sings, stays away.
+  r.clear();for(int k=0;k<5;k++){StringBuilder b=new StringBuilder();for(int i=0;i<20;i++){int at=14+i*5+(i>9?40:0);b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s\n",at/60,at%60,w[i]));if(i==9&&k==0)b.append("[01:20.00]www.contoh.com\n");}r.add(row(k+1,"Ana","Lagu Penuh","Album "+k,b.toString()));}
+  for(LyricLines x:LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu Penuh"))for(int i=0;i<x.size();i++)assertFalse(x.shown(i).contains("www"));
+ }
  /** What the owner saw with "Good Life" on MIX: twenty rows, and each brought the time of every word, which nobody here reads. The answer was 939 kB, more than was allowed, so there were no lyrics. */
  @Test @Config(sdk={21,35}) public void aLongAnswerIsReadToo()throws Exception{
   String words=new String(new char[46000]).replace('\0','w');StringBuilder b=new StringBuilder("[");
@@ -1565,7 +1578,7 @@ public class LyricsTest{
   String[] full=w.clone();for(int i=0;i<12;i++)full[i]=i==5?w[i]+" for you":w[i];
   for(String[] other:new String[][]{odd,far})for(int seed=0;seed<6;seed++){
    List<String> r=new ArrayList<>();r.add(row(1,"Ana","Lagu","Pelik",sheet(other,0,5)));for(int i=0;i<4;i++)r.add(row(i+2,"Ana","Lagu","Album "+(char)('a'+i),sheet(i%2==0?w:full,0,5)));Collections.shuffle(r,new Random(seed));
-   List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(i+x.shown(i),x.shown(i).equals(w[i])||i==5&&x.shown(i).isEmpty()); // "for you" is on two albums of five
+   List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(i+x.shown(i),x.shown(i).equals(w[i])||i==5&&x.shown(i).equals(full[i])); // "for you" is on two albums of five: either way there is a line
    // Each of the two ways weighs albums by itself.
    List<LyricLines> all=new ArrayList<>();for(String x:r){org.json.JSONObject o=new org.json.JSONObject(x);LyricLines y=LyricLines.parse(o.getString("syncedLyrics"));y.album=o.getString("albumName");all.add(y);}
    if(other==far)assertFalse("most",LyricSource.most(all).isEmpty());l=LyricSource.vote(all);assertFalse("vote",l.isEmpty());for(LyricLines x:l)for(int i=0;i<12;i++)assertTrue(i==5||x.shown(i).equals(w[i]));

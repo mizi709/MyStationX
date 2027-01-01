@@ -24,6 +24,9 @@ final class LyricLines {
         this.times = times; this.lines = lines; this.doubt = doubt;
     }
     LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
+    /** The same row with other lines hidden, and everything that is known about it. */
+    LyricLines hiding(BitSet cues) {LyricLines l = doubting(cues); l.places = places; l.showing = showing; l.rival = rival; l.untimed = untimed; l.album = album; return l;}
+    boolean hidden(int i) {return doubt.get(i);}
     /** For rows settled together: when each line comes that all of them have, and whether this row may show it. */
     long[] places; BitSet showing;
     /** Others with the same words are timed clearly otherwise, and nobody knows which is right. */
