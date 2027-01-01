@@ -9,7 +9,8 @@ import org.json.*;
  * Synced lyrics from LRCLIB. Its API is open to all apps, but it states no licence for the lyrics themselves.
  */
 final class LyricSource {
- static final int MAX=900000;
+ /** Twenty rows with the time of every word, which is not used here, came to 939 kB for "Good Life" (G-Eazy, Kehlani). Above this an answer is not read at all. */
+ static final int MAX=4000000;
  static String base="https://lrclib.net";
  static volatile long blocked;                    // on SystemClock.elapsedRealtime
  private static final long NONE=600000;          // ask again for a song without lyrics after ten minutes
@@ -267,6 +268,6 @@ final class LyricSource {
   return 0;
  }
  private static int letters(LyricLines l){int n=0;for(int i=0;i<l.size();i++)n+=l.text(i).length();return n;}
- /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows and real songs at most 4,200 letters. */
- static final int ROWS=40,TIMINGS=20,LETTERS=100000,NAME=300;
+ /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows, and "Rap God" has close to 8,000 letters in each. */
+ static final int ROWS=40,TIMINGS=20,LETTERS=200000,NAME=300;
 }

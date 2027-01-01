@@ -185,8 +185,8 @@ public class LyricsTest{
   assertEquals(1,LyricSource.read("["+row(1,"Ana / Budi","Lagu","",ok.toString())+"]","Ana","Lagu").size());
   assertEquals("such a name is not worked on",0,LyricSource.read("["+row(1,"Ana / "+new String(new char[300]).replace('\0','b'),"Lagu","",ok.toString())+"]","Ana","Lagu").size());
   for(int over=0;over<2;over++){ // exactly as many letters as allowed, and one more
-   StringBuilder c=new StringBuilder();int each=LyricSource.LETTERS/50;for(int i=0;i<50;i++)c.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5)).append(new String(new char[each+(i==0?over:0)]).replace('\0','a')).append('\n');
-   assertEquals(1-over,LyricSource.agreed(Arrays.asList(LyricLines.parse(c.toString()))).size());
+   StringBuilder c=new StringBuilder();int each=LyricSource.LETTERS/100;for(int i=0;i<50;i++)c.append(String.format(Locale.ROOT,"[%02d:%02d]",i/12,i%12*5)).append(new String(new char[each+(i==0?over:0)]).replace('\0','a')).append('\n');
+   assertEquals(1-over,LyricSource.agreed(Arrays.asList(LyricLines.parse(c.toString()),LyricLines.parse(c.toString()))).size()); // two rows of half as many
   }
  }
  /** Two texts at one time are kept as two lines, so a text can look like the next cue. It is not. */
@@ -602,6 +602,16 @@ public class LyricsTest{
    try(Web w=new Web(head,body)){try{LyricSource.find("Ana","Lagu P",yes());fail(head);}catch(IOException expected){}}
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+new String(new char[LyricSource.MAX]).replace('\0',' ')+"]").getBytes())){try{LyricSource.find("Ana","Lagu P",yes());fail();}catch(IOException tooLarge){}}
   try(Web w=new Web("200 OK\r\nContent-Type: application/json; charset=utf-8",body)){for(int i=0;i<3;i++)assertEquals(1,LyricSource.find("Ana","Lagu P",yes()).size());assertEquals("kept",1,w.asked.get());}
+ }
+ /** What the owner saw with "Good Life" on MIX: twenty rows, and each brought the time of every word, which nobody here reads. The answer was 939 kB, more than was allowed, so there were no lyrics. */
+ @Test @Config(sdk={21,35}) public void aLongAnswerIsReadToo()throws Exception{
+  String words=new String(new char[46000]).replace('\0','w');StringBuilder b=new StringBuilder("[");
+  for(int i=0;i<20;i++)b.append(i==0?"":",").append(new org.json.JSONObject(row(i+1,"Ana","Lagu Panjang","Album "+i,lrc(1))).put("lyricsfile",words));
+  byte[] body=b.append("]").toString().getBytes(StandardCharsets.UTF_8);assertTrue(body.length>900000);
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",body)){assertFalse(LyricSource.find("Ana","Lagu Panjang",yes()).isEmpty());assertEquals(1,w.asked.get());}
+  // And twenty rows of a song with as many words as the longest known.
+  b=new StringBuilder("[");StringBuilder l=new StringBuilder();for(int i=0;i<160;i++)l.append(String.format(Locale.ROOT,"[%02d:%02d.00]baris nombor %d dengan banyak perkataan di dalamnya\n",i/60,i%60,i));
+  for(int i=0;i<20;i++)b.append(i==0?"":",").append(row(i+1,"Ana","Lagu Laju","Album "+i,l.toString()));assertFalse(LyricSource.read(b.append("]").toString(),"Ana","Lagu Laju").isEmpty());
  }
  @Test public void asksOnceForTheSameSongAndAgainLaterWhenThereWasNone()throws Exception{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
@@ -1318,9 +1328,9 @@ public class LyricsTest{
  /** The answer for the song before comes when the next one is on already. */
  @Test @Config(sdk={21,35}) public void aLateAnswerIsForNobody()throws Exception{
   for(String how:new String[]{"song","station","off","car","stop"})try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu "+how,"",lines("satu"))+"]").getBytes(StandardCharsets.UTF_8))){
-   w.hold=new java.util.concurrent.CountDownLatch(1);Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,3);name(a,"Ana","Lagu "+how);for(int i=0;i<80&&w.asked.get()==0;i++){shadowOf(50);Thread.sleep(20);}assertEquals(1,w.asked.get());
+   w.hold=new java.util.concurrent.CountDownLatch(1);Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,3);name(a,"Ana","Lagu "+how);for(int i=0;i<80&&!w.seen.get().contains("Lagu+"+how);i++){shadowOf(50);Thread.sleep(20);}assertTrue(w.seen.get(),w.seen.get().contains("Lagu+"+how));Thread.sleep(150);int n=w.asked.get(); // the title before it may or may not have got as far as asking
    if(how.equals("song"))name(a,"","Iklan");if(how.equals("station"))station(a,"Lain",NONE);if(how.equals("off"))prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();if(how.equals("car"))c.connection(0);if(how.equals("stop"))a.end();
-   w.hold.countDown();for(int i=0;i<60;i++){shadowOf(500);Thread.sleep(5);assertEquals(how,"",c.line);}assertEquals(how+": nothing is asked again",1,w.asked.get());
+   w.hold.countDown();for(int i=0;i<60;i++){shadowOf(500);Thread.sleep(5);assertEquals(how,"",c.line);}assertEquals(how+": nothing is asked again",n,w.asked.get());
    if(how.equals("off")){assertNull(a.lyricMode.ear.out);assertEquals("Ana  •  Lagu "+how,artist(a));}a.onDestroy();
   }
  }
