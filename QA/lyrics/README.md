@@ -61,10 +61,10 @@ Until 0.9.3 these three were held to send titles at no fixed time, from 7 s befo
 | | Title after the start of the song | Songs | Middle used now | Sung line among the four bright ones, by the old middle and by the new |
 |---|---|---|---|---|
 | Kool 101 | -6.0 to -1.2 s: it comes before the song | 7 | -4 s | 19% and 99%; on the 3 songs recorded after it was chosen 39% and 100% |
-| Fly FM | 3.8 to 9.0 s, and 10 to 18 s for 5 of 18 | 18 | 6.5 s | 90% and 90%; on the 5 later songs 95% and 100% |
+| Fly FM | 3.8 to 9.0 s, and 10 to 18 s for 4 of 18 | 18 | 6.5 s | 90% and 90%; on the 5 later songs 95% and 100% |
 | Suria FM | 1.3 to 5.9 s | 12 | 3.5 s, when the log has nothing | 62% and 99% |
 
-The old middle was not used to show a line on these stations, so for the listener the lyrics stood still there. On Fly FM one song in six or so will be more than four seconds off. Over HLS, where titles come up to 4.5 s later, nothing was measured here. The 6.5 s of Fly FM was chosen on all 18 songs.
+The old middle was not used to show a line on these stations, so for the listener the lyrics stood still there. On Fly FM two songs in nine were more than three seconds off. Over HLS, where titles come up to 4.5 s later, nothing was measured here. The 6.5 s of Fly FM was chosen on all 18 songs.
 
 ## Songs that LRCLIB has and the app did not find
 
