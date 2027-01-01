@@ -147,7 +147,7 @@ final class Lyrics {
  }
  /** Keeps LyricSide going, and takes from it what it found out. */
  private void beside(LyricTitles.Timing g,long at){
-  String plain=LyricSide.plain(a.stream);if(plain==null){if(side!=null)side.want(null);return;}
+  String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
   if(side==null)side=new LyricSide();
   long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());if(n!=null)side.newest=n.newest;
   boolean is=song!=null&&song.song();
@@ -161,7 +161,7 @@ final class Lyrics {
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
   long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
   side.want(a.p.isPlaying()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
-  if(a.p.isPlaying()){final LyricSide s=side;side.others(LyricMode.recent(a,a.stream,is&&clock-song.seen>30000),clock,()->h.post(s::answered));}
+  if(a.p.isPlaying())side.others(a.stream,clock);
  }
  /** It was on already, but is now known to have begun here. */
  private void from(LyricTitles.Title t,long began){

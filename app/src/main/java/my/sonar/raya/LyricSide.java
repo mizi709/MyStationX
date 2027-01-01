@@ -12,11 +12,11 @@ import java.util.regex.*;
  * same station says it within two or three, and half a minute before the player gets there. This listens to that one, keeps
  * the frames that came with the name, and looks for them in the pieces. On metered data only when the song may soon be over.
  *
- * And it asks the two other stations heard last, every 25 seconds, what they play: who changes to one of them in the middle of a song
- * then knows when it began.
+ * And it asks the other stations, every 25 seconds, what they play: who changes to one of them in the middle of a song then knows when it
+ * began. The owner wanted all of them. Suria FM is not asked: its log says it.
  */
 final class LyricSide {
- static final int EVERY=25000,OTHERS=2,AFTER=12000,LIMIT=180000;
+ static final int EVERY=25000,AFTER=12000,LIMIT=180000;
  private static final Pattern TITLE=Pattern.compile("StreamTitle='(.*?)';",Pattern.DOTALL);
  private final ExecutorService ear=thread("lyrics-plain"),find=thread("lyrics-find");
  private final Map<String,Long> lates=Collections.synchronizedMap(new LinkedHashMap<String,Long>(){protected boolean removeEldestEntry(Map.Entry<String,Long> e){return size()>8;}});
@@ -49,7 +49,7 @@ final class LyricSide {
   });
  }
  private void stop(){if(call!=null)call.cancel();call=null;}
- void close(){open=false;wanted=null;stop();ear.shutdownNow();find.shutdownNow();}
+ void close(){open=false;wanted=null;stop();ear.shutdownNow();find.shutdownNow();ask.shutdownNow();}
  private void hear(String from,LyricCall c)throws IOException{
   String url=from;int code=0;
   try{
@@ -94,13 +94,15 @@ final class LyricSide {
  static long ago(String station,LyricTitles.Title t,long number){Start s=starts.get(station);long n=s==null?-1:number-s.number;return n<0||n>90||!s.song.equals(key(t.artist,t.title))?-1:n;}
  static void forget(){starts.clear();}
  static final class Watch {String list,song;long number=-1;}
- private final Map<String,Watch> watched=new HashMap<>();private long next;private boolean asking;
- /** Main thread. Those heard last come first. */
- void others(List<String> stations,long now,Runnable done){
-  if(!open||asking||now<next)return;next=now+EVERY;List<String> s=new ArrayList<>(stations.subList(0,Math.min(OTHERS,stations.size())));if(s.isEmpty())return;asking=true;
-  find.execute(()->{for(String u:s)try{ask(u);}catch(IOException|RuntimeException e){Watch w=watched.get(u);if(w!=null)w.list=null;}done.run();});
+ static final List<String> STATIONS;
+ static{List<String> s=new ArrayList<>();for(String c:new String[]{"gs7xxfmbv4uvv","azatk0tbv4uvv","5k0z5ssbv4uvv","v5pq3htbv4uvv","488kt4sbv4uvv","bn4ex8sbv4uvv","drakdf8mtd3vv","3930238mtd3vv","q17aka9mtd3vv"})s.add("https://stream.rcs.revma.com/"+c+"/hls.m3u8");STATIONS=Collections.unmodifiableList(s);}
+ private final Map<String,Watch> watched=new ConcurrentHashMap<>();private final Set<String> asking=Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());private long next;
+ private final ExecutorService ask=Executors.newFixedThreadPool(4,r->{Thread t=new Thread(r,"lyrics-others");t.setPriority(Thread.MIN_PRIORITY);t.setDaemon(true);return t;}); // one that does not answer must not hold up the others
+ /** Main thread. All but the one that is on. */
+ void others(String now,long clock){
+  if(!open||clock<next)return;next=clock+EVERY;
+  for(String u:STATIONS)if(!u.equals(now)&&asking.add(u))ask.execute(()->{try{ask(u);}catch(IOException|RuntimeException e){Watch w=watched.get(u);if(w!=null)w.list=null;}finally{asking.remove(u);}});
  }
- void answered(){asking=false;}
  void ask(String station)throws IOException{
   Watch w=watched.get(station);if(w==null)watched.put(station,w=new Watch());LyricCall c=new LyricCall(()->open);
   if(w.list==null){String[] u={station};String m=text(u,c),last=null;for(String l:m.split("[\\r\\n]+"))if(!l.isEmpty()&&l.charAt(0)!='#'){last=l.trim();break;}if(last==null)return;w.list=androidx.media3.common.util.UriUtil.resolve(u[0],last);}
@@ -109,7 +111,7 @@ final class LyricSide {
  static void look(String station,Watch w,List<LyricHls.Item> items){
   for(LyricHls.Item x:items){
    if(x.number<=w.number)continue;String s=x.title.isEmpty()||x.artist.isEmpty()?"":key(x.artist,x.title);
-   if(!s.equals(w.song)){if(w.song!=null&&x.number==w.number+1&&!s.isEmpty())starts.put(station,new Start(s,x.number));else starts.remove(station);}
+   if(!s.equals(w.song)){if(w.song!=null&&x.number==w.number+1&&!s.isEmpty())starts.put(station,new Start(s,x.number));else{Start old=starts.get(station);if(old==null||!old.song.equals(s))starts.remove(station);}} // what was known from listening to it stays
    w.song=s;w.number=x.number;
   }
  }

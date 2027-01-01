@@ -14,9 +14,9 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 - **When a song began, more exactly.** The app plays the stations in pieces of ten seconds, and a piece names its song only at its start. So on ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM and Kool 101 the title came up to ten seconds late, and the lyrics with it: of 47 titles measured, 36% were more than three seconds off for that alone. The plain stream of the same station says it sooner. The app now listens to that too and finds the place in the sound.
 - **Tuning in halfway:** the last 80 to 90 seconds of the six Astro stations and 30 to 40 of the others can still be fetched. When the song began in them, its lyrics follow at once.
-- **Changing stations:** while the radio plays, the two stations heard last are asked every 25 seconds what they play. Back on one of them, its lyrics follow from where the song is.
+- **Changing stations:** while the radio plays and lyrics are looked at, the other eight or nine stations are asked every 25 seconds what they play. Change to one of them in the middle of a song, and its lyrics follow from where the song is, if it began since.
 - **Lyrics are kept** on the device for a month, 400 songs at most, and work without a connection to LRCLIB.
-- **More data:** the second stream doubles what the radio uses on Wi-Fi. On mobile data it is listened to only from about two thirds into a song, and for up to three minutes when no song is known. For the station the app may count as two listeners, and asking other stations may count there.
+- **More data:** the second stream doubles what the radio uses on Wi-Fi. On mobile data it is listened to only from about two thirds into a song, and for up to three minutes when no song is known. Asking the other stations adds some 7 MB an hour, estimated. For the station the app may count as two listeners, and asking other stations may count there.
 - **Still open:** the first song after turning the radio on, when it began longer ago than that. And songs that a station cuts, see 0.9.4.
 - **Not tested on a device.** The parts were run against the nine live stations on a computer, see [QA/lyrics](QA/lyrics/README.md). No other AI has audited it.
 

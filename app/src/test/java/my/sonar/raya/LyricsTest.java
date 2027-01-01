@@ -1069,10 +1069,12 @@ public class LyricsTest{
   LyricSide.look(u,w,LyricHls.items("#EXTINF:10,title=\"\",artist=\" \"\nhttps://x/6.aac\n#EXTINF:10,title=\"Lagu\",artist=\"Ana\"\nhttps://x/7.aac\n",u));assertEquals(3,LyricSide.ago(u,t,10));assertEquals("another song",-1,LyricSide.ago(u,new LyricTitles.Title("Ana","Dua",0,false),10));assertEquals("too long ago",-1,LyricSide.ago(u,t,120));assertEquals(-1,LyricSide.ago("https://y/hls.m3u8",t,10));
   LyricSide.look(u,w,LyricHls.items("#EXTINF:10,title=\"Dua\",artist=\"Ana\"\nhttps://x/12.aac\n",u));assertEquals("pieces were missed",-1,LyricSide.ago(u,new LyricTitles.Title("Ana","Dua",0,false),13));LyricSide.forget();
  }
- /** The last stations come first, only those with pieces, and the one that is on does not count as another. */
- @Test public void remembersTheStationsHeardLast(){
-  android.content.Context c=RuntimeEnvironment.getApplication();String a="https://stream.rcs.revma.com/gs7xxfmbv4uvv/hls.m3u8",b="https://stream.rcs.revma.com/v5pq3htbv4uvv/hls.m3u8",d="https://stream.rcs.revma.com/bn4ex8sbv4uvv/hls.m3u8",e="https://stream.rcs.revma.com/488kt4sbv4uvv/hls.m3u8";
-  assertTrue(LyricMode.recent(c,a,false).isEmpty());LyricMode.recent(c,a,true);assertEquals(Arrays.asList(a),LyricMode.recent(c,b,false));LyricMode.recent(c,b,true);LyricMode.recent(c,d,true);assertEquals(Arrays.asList(d,b,a),LyricMode.recent(c,e,false));LyricMode.recent(c,e,true);assertEquals(Arrays.asList(d,b),LyricMode.recent(c,e,false));
+ /** All stations in pieces are asked, each has lyrics, and leaving one does not forget when its song began. */
+ @Test public void theOtherStationsAreAllAsked(){
+  assertEquals(9,new HashSet<>(LyricSide.STATIONS).size());for(String u:LyricSide.STATIONS){assertNotNull(LyricSide.plain(u));assertNotNull(LyricTitles.timing(u));assertNull(LyricTitles.timing(u).triton);}
+  String u=LyricSide.STATIONS.get(0);LyricSide.forget();LyricSide.began(u,"Ana","Lagu",40);LyricTitles.Title t=new LyricTitles.Title("Ana","Lagu",0,false);
+  LyricSide.look(u,new LyricSide.Watch(),LyricHls.items("#EXTINF:10,title=\"Lagu\",artist=\"Ana\"\nhttps://x/45.aac\n",u));assertEquals("known from listening to it",6,LyricSide.ago(u,t,46));
+  LyricSide.look(u,new LyricSide.Watch(),LyricHls.items("#EXTINF:10,title=\"Lain\",artist=\"Ana\"\nhttps://x/50.aac\n",u));assertEquals("another song since",-1,LyricSide.ago(u,t,51));LyricSide.forget();
  }
  /** The song that was on already is placed once its start is known, and then counts as heard from its beginning. */
  @Test @Config(sdk={28,35}) public void tunedInHalfwayItFollowsOnceTheStartIsKnown()throws Exception{
