@@ -1204,12 +1204,12 @@ public class LyricsTest{
    host("com.android.car",true,"lain");By.back.onSkipToNext();pass(500);assertEquals("a provider of the system is not that app",0,a.lyricCar.connected);a.onDestroy();
   }finally{By.who=null;LyricCar.KEYS[0]=google;}
  }
- /** The line being sung and the three after it, on the beat of the lyrics; between songs the artist is back. */
+ /** The line being sung, on the beat of the lyrics; between songs the artist is back. */
  @Test @Config(sdk={21,35}) public void theLineTakesTheArtistsPlace()throws Exception{
   try(Web w=songs()){
    Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Satu");assertEquals("Ana  •  Lagu Satu",artist(a));
    LyricTitles.Timing g=LyricTitles.timing(ERA);long begin=1_000_000_000_000L-(g.early+g.late)*500L;until(()->!c.line.isEmpty()&&!c.line.startsWith("Mencari"));
-   for(int i=3;i<20;i+=4){a.lyricMode.ear.cursor=begin+(i*4000+200)*1000L;shadowOf(LyricCar.REST+600);String want="≈ satu "+i+"\nsatu "+(i+1)+"\nsatu "+(i+2)+"\nsatu "+(i+3);assertEquals(want,c.line);
+   for(int i=3;i<20;i+=4){a.lyricMode.ear.cursor=begin+(i*4000+200)*1000L;shadowOf(LyricCar.REST+600);String want="≈ satu "+i;assertEquals(want,c.line);
     android.media.MediaMetadata d=a.shown();assertEquals(want,artist(a));assertEquals("the song above its line","Ana  •  Lagu Satu",d.getString("android.media.metadata.TITLE"));assertEquals("ERA",d.getString("android.media.metadata.ALBUM"));assertEquals(a.described().getString("android.media.metadata.MEDIA_ID"),d.getString("android.media.metadata.MEDIA_ID"));}
    String first=c.line;a.lyricMode.ear.cursor+=4_000_000;shadowOf(600);String second=c.line;a.lyricMode.ear.cursor+=4_000_000;shadowOf(300);assertNotEquals(first,second);assertEquals("too soon for another",second,c.line);shadowOf(LyricCar.REST);assertNotEquals(second,c.line);
    prefs().edit().putBoolean(LyricCar.CHOICE,false).commit();assertEquals("the ordinary words are back at once","Ana  •  Lagu Satu",artist(a));assertEquals("ERA",a.shown().getString("android.media.metadata.TITLE"));assertNull(a.shown().getString("android.media.metadata.ALBUM"));a.onDestroy();
@@ -1256,18 +1256,32 @@ public class LyricsTest{
   Audio a=inCar(ERA);LyricCar c=a.lyricCar;name(a,"Ana","Lagu Satu");a.lyricMode.titles.current();
   java.lang.reflect.Field f=LyricCar.class.getDeclaredField("side");f.setAccessible(true);Lyrics.Screen side=(Lyrics.Screen)f.get(c);c.follow.song=a.lyricMode.titles.now;
   side.lyrics(LyricLines.parse(lrc(3)));assertEquals("no line named yet","",c.line);side.place(LyricSheet.EXACT);assertEquals("",c.line);
-  side.line(-1);assertEquals("what is to come stands below",LyricCar.PAUSE,first(c));assertEquals(LyricCar.ROWS,c.line.split("\n").length);assertEquals("Ana  •  Lagu Satu",a.shown().getString("android.media.metadata.TITLE"));
+  side.line(-1);assertEquals("what is to come does not stand below",LyricCar.PAUSE,c.line);assertEquals("Ana  •  Lagu Satu",a.shown().getString("android.media.metadata.TITLE"));
   side.line(0);assertNotEquals("the first line does not wait",LyricCar.PAUSE,first(c));assertFalse(c.line.isEmpty());
   side.place(LyricSheet.FREE);assertEquals("",c.line);assertEquals("Ana  •  Lagu Satu",artist(a));org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2*LyricCar.REST));side.place(LyricSheet.ABOUT);assertEquals("an old place is forgotten","",c.line);a.onDestroy();
  }
- /** Words in doubt and cues without words are passed over, lines at one time are one, and the end has fewer. */
- @Test @Config(sdk={21,35}) public void whatIsToComeStandsBelow()throws Exception{
+ /** Words in doubt and cues without words are a note, lines at one time are one, and only what is sung is there. */
+ @Test @Config(sdk={21,35}) public void onlyWhatIsSungIsThere()throws Exception{
   Audio a=inCar(ERA);LyricCar c=a.lyricCar;name(a,"Ana","Lagu Satu");a.lyricMode.titles.current();c.follow.song=a.lyricMode.titles.now;
   java.lang.reflect.Field f=LyricCar.class.getDeclaredField("side");f.setAccessible(true);Lyrics.Screen side=(Lyrics.Screen)f.get(c);
   side.lyrics(LyricLines.parse("[00:01]a\n[00:02]b\n[00:03]\n[00:04]ragu\n[00:05]c\n[00:05]d\n[00:06]e\n[00:07]f").doubting(BitSet.valueOf(new long[]{1<<3})));side.place(LyricSheet.EXACT);
-  String[] want={"♪\na\nb\nc d","a\nb\nc d\ne","b\nc d\ne\nf","♪\nc d\ne\nf","♪\nc d\ne\nf","c d\ne\nf","e\nf","f"};
+  String[] want={"♪","a","b","♪","♪","c d","e","f"};
   for(int i=0;i<want.length;i++){org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(LyricCar.REST+10));side.line(i-1);assertEquals("at "+(i-1),want[i],c.line);assertEquals(want[i],artist(a));}
   a.onDestroy();
+ }
+ /** What the owner saw: a long line was cut. All of it is shown, in parts when two rows are not enough, each in its share of the time. */
+ @Test @Config(sdk={21,35}) public void aLongLineIsShownToItsEnd()throws Exception{
+  String two="perkataan yang muat dalam dua baris di skrin kereta tanpa dipotong",long_="satu dua tiga empat lima enam tujuh lapan sembilan sepuluh sebelas dua belas tiga belas empat belas lima belas";
+  assertEquals(Arrays.asList(two),LyricCar.parts(two));assertTrue(LyricCar.parts("").isEmpty());
+  for(String s:new String[]{long_,long_+" "+long_+" "+long_,"a".repeat(200),"pendek "+"b".repeat(90)+" akhir"}){List<String> p=LyricCar.parts(s);assertTrue(p.size()>1);for(String x:p)assertTrue(x,!x.isEmpty()&&x.length()<=LyricCar.PART);assertEquals("nothing is lost",s.replace(" ",""),String.join("",p).replace(" ",""));}
+  for(String x:LyricCar.parts(long_))assertTrue("no word is broken",(" "+long_+" ").contains(" "+x+" "));
+  List<String> p=LyricCar.parts(long_);assertEquals(2,p.size());String lrc="[00:04]"+two+"\n[00:12]"+long_+"\n[00:20]akhir\n"+sheet(new String[]{"selepas itu","masih ada","beberapa baris","yang pendek","sebelum lagu","ini habis"},40,5);
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Satu","",lrc)+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Satu");until(()->c.line.equals(LyricCar.PAUSE));
+   LyricTitles.Timing g=LyricTitles.timing(ERA);long begin=1_000_000_000_000L-(g.early+g.late)*500L;a.lyricMode.ear.cursor=begin+5_000_000;shadowOf(LyricCar.REST+600);assertEquals("≈ "+two,c.line);shadowOf(LyricCar.REST);
+   a.lyricMode.ear.cursor=begin+12_200_000;shadowOf(600);assertEquals("≈ "+p.get(0),c.line);assertEquals(c.line,artist(a));shadowOf(2800);assertEquals("not half of its 8 s","≈ "+p.get(0),c.line);shadowOf(1200);assertEquals("≈ "+p.get(1),c.line);assertEquals(c.line,artist(a));
+   shadowOf(3000);assertEquals("and stays","≈ "+p.get(1),c.line);a.lyricMode.ear.cursor=begin+20_200_000;shadowOf(600);assertEquals("≈ akhir",c.line);shadowOf(5000);assertEquals("the line before does not come back","≈ akhir",c.line);a.onDestroy();
+  }
  }
  private static String first(LyricCar c){return c.line.split("\n")[0];}
  public static final class Playing extends Main{@Override boolean canIdle(){return Audio.live!=null&&Audio.live.item!=null;}}
@@ -1480,7 +1494,7 @@ public class LyricsTest{
    Main m=Robolectric.buildActivity(Main.class).setup().get();until(()->a.lyricCar.follow!=null&&w.asked.get()==1);shadowOf(1000);Ambient.open(m);until(()->m.ambient.lyricMode.lyrics.lines!=null);
    assertEquals("one question for both",1,w.asked.get());assertEquals("",a.lyricCar.line);
    LyricLines l=m.ambient.lyricMode.lyrics.lines;m.ambient.lyricMode.follow.pick(l,7);until(()->!a.lyricCar.line.isEmpty());
-   assertEquals("satu 7\nsatu 8\nsatu 9\nsatu 10",a.lyricCar.line);assertEquals("Phoenix  •  1901",a.shown().getString("android.media.metadata.TITLE"));
+   assertEquals("satu 7",a.lyricCar.line);assertEquals("Phoenix  •  1901",a.shown().getString("android.media.metadata.TITLE"));
    m.ambient.dismiss();shadowOf(600);assertEquals("and it stays there without Ambient","satu 7",first(a.lyricCar));
    // Ambient opened again is told at once what is known.
    Ambient.open(m);shadowOf(30);assertSame(l,m.ambient.lyricMode.lyrics.lines);m.ambient.dismiss();a.onDestroy();m.finish();
@@ -1562,6 +1576,20 @@ public class LyricsTest{
   for(String title:new String[]{"Dua Masa","Satu Masa"}){String rows=(title.equals("Dua Masa")?both:"["+row(1,"Ana","Lagu","",five)+"]").replace("\"Lagu\"","\""+title+"\"");try(Web web=new Web("200 OK\r\nContent-Type: application/json",rows.getBytes(StandardCharsets.UTF_8))){
    Audio a=inCar(ERA);singing(a,1);name(a,"Ana",title);until(()->a.lyricCar.follow!=null&&!a.lyricCar.follow.found().isEmpty());if(title.equals("Dua Masa")){for(int i=0;i<60;i++){shadowOf(100);assertEquals("two timings: the name only","",a.lyricCar.line);}}else until(()->a.lyricCar.line.contains("nombor"));a.onDestroy();
   }}
+ }
+ /** What the owner saw with "It's My Life": ten releases at one time, five of the video with its long intro, and the car stayed empty. */
+ @Test @Config(sdk={28,35}) public void whatMostReleasesHaveIsGoodEnoughToBeginWith()throws Exception{
+  String[] w=new String[8];for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";String album=sheet(w,8,5),video=sheet(w,34,5),live=sheet(w,0,8);
+  String most=row(1,"Ana","Lagu","",video)+","+row(2,"Ana","Lagu","",album)+","+row(3,"Ana","Lagu","",live)+","+row(4,"Ana","Lagu","",album)+","+row(5,"Ana","Lagu","",video)+","+row(6,"Ana","Lagu","",album);
+  List<LyricLines> l=LyricSource.read("["+most+"]","Ana","Lagu");assertEquals(8000,l.get(0).time(0));assertEquals("the others are still there for the singing",3,l.stream().map(x->x.time(0)).distinct().count());for(LyricLines x:l)assertTrue(x.rival&&x.guess);
+  // As many of each, or only two: nobody knows.
+  l=LyricSource.read("["+most+","+row(7,"Ana","Lagu","",video)+"]","Ana","Lagu");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  l=LyricSource.read("["+row(1,"Ana","Lagu","",video)+","+row(2,"Ana","Lagu","",album)+","+row(3,"Ana","Lagu","",album)+"]","Ana","Lagu");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  // Another concert is another performance, however many have it.
+  l=LyricSource.read("["+most.replace("\"Lagu\"","\"Lagu (Live)\"")+"]","Ana","LAGU (LIVE AT DEWAN FILHARMONIK)");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  try(Web web=new Web("200 OK\r\nContent-Type: application/json",("["+most+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu");until(()->a.lyricCar.line.equals(LyricCar.PAUSE));a.lyricMode.ear.cursor+=20_000_000;until(()->a.lyricCar.line.contains("nombor"));assertTrue("and says that it is not sure",a.lyricCar.line.startsWith("≈ "));a.onDestroy();
+  }
  }
  /** Dot's cases: a copy with the words in capitals is no second witness to its times, and a long intro is another time. */
  @Test public void aWitnessIsATiming()throws Exception{

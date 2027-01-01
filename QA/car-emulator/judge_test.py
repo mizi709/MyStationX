@@ -3,8 +3,7 @@ none_received, other_artist, note_other_artist, note_for_words, note_to_note, no
 import os,sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,sys.argv[1] if len(sys.argv)>1 else os.path.dirname(os.path.abspath(__file__)))
-import re
-from judge import judge,killed,states,words,after as coming,NOTED
+from judge import judge,killed,states,words,NOTED
 def log(change=None,late=None):
   out=[];n=[0];on=[0,'',''] # when the song began, its name, its key
   def add(who,say,t):out.append([who,say,t])
@@ -24,18 +23,8 @@ def log(change=None,late=None):
   song(T,'S1','Ana  •  S1');lines(0,3000);state(q[4],T+3000);plain(T+3100);state(q[5],T+3200);put(T+4500,'Ana  •  S1|≈ S1-2|ERA');state(q[6],T+4600);plain(T+4700);state(q[7],T+4800)
   put(T+6500,'Ana  •  S1|≈ S1-3|ERA');state(q[8],T+6600);plain(T+6700);state(q[9],T+6800);put(T+8500,'Ana  •  S1|♪|ERA');state(q[10],T+8600);add('HOST','do bye',T+9000);state(q[11],T+9100)
   if change:change(out)
-  out.sort(key=lambda e:e[2]);number(out);follow(out);late and late(out)
+  out.sort(key=lambda e:e[2]);number(out);late and late(out)
   return ['12-29 10:12:29.061  %d  1 I %-8s: %s @%d'%(1 if w=='PROBE' else 2,w,s,t) for w,s,t in out]
-def follow(o): # every line and note with the three lines that come after it, the same for what is sent and received
-  song='';t0=0;was={}
-  for e in o:
-    if e[1].startswith('SONG '):song=e[1][5:].split('|')[0];t0=e[2]
-    if e[1][:4] not in('PUT ','GOT '):continue
-    x=e[1][4:]
-    if x not in was:
-      m=re.search(r'\|≈ (\w+)-(\d+)\|',x)
-      was[x]=x.replace(m[0],m[0][:-1]+''.join(' / '+l for l in coming(m[1],int(m[2])))+'|') if m else x.replace('|♪|','|♪'+''.join(' / '+l for l in coming(song,(e[2]-t0)//2000))+'|')
-    e[1]=e[1][:4]+was[x]
 def number(o): # numbers anew, the same for what is sent and what is received of it
   k=0;was={}
   for e in o:
@@ -102,11 +91,14 @@ def end_lost(o):e=max((e for e in o if e[1].startswith('GOT ')),key=lambda e:e[2
 def state(o,n):return [e for e in o if e[1].startswith('connected=')][n]
 def car(o):e=state(o,1);e[1]=e[1].replace('=0 engine=false','=2 engine=true')
 def off(o):t=state(o,5)[2];o[:]=[e for e in o if not(e[1][:4] in('PUT ','GOT ') and t-150<e[2]<t)]
-def alone(o):change(o,'≈ N7-1 / N7-2 / N7-3 / N7-5|','≈ N7-1|')
-def skipped(o):change(o,'≈ N7-1 / N7-2 / N7-3 / N7-5|','≈ N7-1 / N7-3 / N7-5 / N7-6|')
-def strange(o):change(o,'≈ N7-1 / N7-2 /','≈ N7-1 / N6-2 /')
+def next_too(o):change(o,'≈ N7-1|','≈ N7-1 / N7-2|')
+def as_before(o):change(o,'≈ N7-1|','≈ N7-1 / N7-2 / N7-3 / N7-5|') # until 0.9.3
+def strange(o):change(o,'≈ N7-1|','≈ N7-1 / N6-2|')
 def below(o):both(o,when(o,'N5')+600,'ERA|Ana  •  N5 / N4-3 / N4-5|null')
-def note_alone(o):change(o,'♪ / N7-5 / N7-6 / N7-7|','♪|')
+def note_and_next(o):
+  t=when(o,'N7')
+  for e in o:
+    if '♪' in e[1] and t<e[2]<t+11000:e[1]=e[1].replace('♪|','♪ / N7-5|')
 def main():
   bad,text=judge(log());assert not bad,bad;print('PASS a good log:',text)
   for f in newer,newer_once:bad,text=judge(log(f));assert not bad,(f.__name__,bad);print('PASS right on',f.__name__+': never back')
@@ -114,8 +106,8 @@ def main():
     (other_artist,'N7: sent Budi'),(merged_name,'M2: sent Budi'),(notice_name,'other: sent Ana'),(note_other_artist,'N7: sent Budi'),(note_after,'N5: sent'),(note_for_words,'N7: a note at'),(note_to_note,'N1: the note at line 4 stayed until 18500'),(note_at_the_end,'N1: the note at line 4 stayed until 21000'),(words_for_note,'N7: line 3 stayed'),(too_early,'N7: line 3 at'),(too_late,'N7: line 1 at'),(no_note_received,'N7: no note received'),(late_answer,'L2: sent'),
     (lost,'received'),(twice,'received'),(invented,'not sent like that'),(back,'back to an older'),(older,'back to an older'),(none_received,'N7: no line of its own received'),(one_missing,'N9: no line of its own sent'),(nothing_sent,'sent nothing'),(no_cover,'no cover'),(end_lost,'never received'),(car,'states'),(off,'engine off'),(below,'ordinary text')]:
     bad,_=judge(log(f));hit=[b for b in bad if why in b];assert hit,(f.__name__,why,bad[:5]);print('PASS fails on',f.__name__+':',hit[0][:110])
-  for f in alone,skipped,strange,note_alone:
-    bad,_=judge(log(late=f));assert [b for b in bad if 'N7: other lines to come' in b],(f.__name__,bad[:5]);print('PASS fails on',f.__name__)
+  for f in next_too,as_before,strange,note_and_next:
+    bad,_=judge(log(late=f));assert [b for b in bad if 'N7: more than what is sung' in b],(f.__name__,bad[:5]);print('PASS fails on',f.__name__)
   a='Ana  •  S1|≈ S1-3|ERA|art=true|#9';good=[(1,'PROBE','PUT '+a),(2,'HOST','GOT '+a),(2,'HOST','KILL'),(2,'HOST','DEAD'),(2,'HOST','connected'),(3,'PROBE','prefs'),(2,'HOST','HOLDS nothing')]
   def end(x):return killed(['12-29 10:12:29.061  %d  1 I %-8s: %s @%d'%(p,w,s,i) for i,(p,w,s) in enumerate(x)])[0]
   assert not end(good),end(good);print('PASS a good end')

@@ -112,15 +112,15 @@ final class Lyrics {
    else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
    else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
    else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
-   else if(g.triton!=null&&logged&&!l.rival){from=cue+LOGGED;how=LyricSheet.ABOUT;}
-   else if(known(song,g)&&!l.rival){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
+   else if(g.triton!=null&&logged&&(!l.rival||l.guess)){from=cue+LOGGED;how=LyricSheet.ABOUT;}
+   else if(known(song,g)&&(!l.rival||l.guess)){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
    if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
   }
   put(l);
   if(l!=null){
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
-  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":logged?"by the log":"by title")+" · "+rows+heard);
+  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival&&!l.guess?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":l!=null&&l.guess?"most releases":logged?"by the log":"by title")+" · "+rows+heard);
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }

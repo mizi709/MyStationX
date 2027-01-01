@@ -16,6 +16,8 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 - **More songs:** of 289 titles that the ten stations sent, 262 now have lyrics; it was 226. Names written otherwise are found, such as "WALI BAND" for Wali, and so are songs for which LRCLIB's answer was too long to be read, such as "Good Life" by G-Eazy and Kehlani.
 - **No missing lines:** 128 of those 262 songs had gaps, and 40 began with the second line, such as "The Reason" by Hoobastank. Now 3 have a gap.
 - **Words without times** are shown too. They say so, can be scrolled and do not move.
+- **Songs that LRCLIB has at different times,** such as "It's My Life" by Bon Jovi: of the 289 titles 30 stood still, and on Android Auto nothing was shown. 20 of them now follow by the time that most releases have, marked "≈". That is not always the right one: of 8 such songs measured, 4 were right, one was 4 seconds off, 2 were 9 to 10 seconds off and one drifted away, a shortened version. Tap the line being sung and it is right. The other 10 still wait for a tap; 8 of those are concerts.
+- **Android Auto shows one line, and all of it:** only the line being sung, no longer those to come, which cost long lines their end. A line too long for two rows comes in parts, one after the other.
 - **Concerts** may show the words of another concert or of the studio recording, and do not follow by themselves.
 - **What is sent:** as before, artist and title to lrclib.net. For a song that is hard to find it is asked up to seven times, until now twice.
 - **Still open:** where a station leaves out part of a song, the lyrics are off from there on. Tap the line being sung, or press OK on it, and they follow again. On Fly FM 4 of 18 songs measured were more than three seconds off.
