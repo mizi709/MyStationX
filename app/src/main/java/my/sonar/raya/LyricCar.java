@@ -5,16 +5,17 @@ import android.content.pm.*;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.*;
+import java.util.*;
 /**
- * Up to four lines of the lyrics on Android Auto, below the name of the song: the one being sung first, then those to come.
- * How many of them fit is for Android Auto to say. Four things are kept apart: what the listener chose
+ * The line being sung on Android Auto, below the name of the song, and all of it: one that needs more than the two rows a car
+ * was seen to give comes in parts. Until 0.9.3 up to three lines to come stood below, and a long one was cut. Four things are kept apart: what the listener chose
  * ("car_lyrics", on until turned off), whether a car is connected, whether the radio plays, and the engine that
  * follows from these. The app cannot see whether the car moves or whether its screen is shown, and does not claim to.
  * The media session is one for all: while a car is connected the line is on the phone's own media controls as well.
  */
 final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListener {
  static final String CHOICE="car_lyrics";
- static final int REST=1500,ROWS=4;
+ static final int REST=1500,PART=72;
  static final String PAUSE="♪";           // no line to show just now: the name of the song stays where it is
  /** How Android Auto says that it is connected; what androidx.car.app's CarConnection reads, without that library. */
  static final String AUTO="com.google.android.projection.gearhead",HOST="androidx.car.app.connection",STATE="CarConnectionState",UPDATED="androidx.car.app.connection.action.CAR_CONNECTION_UPDATED";
@@ -37,9 +38,10 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  private Side side;
  private long shown;
  private LyricLines lyrics;private int how=-1,at=NOWHERE;private String said="";
+ private long since;                             // when it said so
  private static final int NOWHERE=-2;               // the engine has not said which line
  private BroadcastReceiver updates;
- private final Runnable put=this::put,settle=this::settle,again=this::again,over=this::stopped,limit=this::giveUp,look=()->{Lyrics f=follow;if(f!=null)f.look();put();};
+ private final Runnable put=this::put,rest=this::put,settle=this::settle,again=this::again,over=this::stopped,limit=this::giveUp,look=()->{Lyrics f=follow;if(f!=null)f.look();put();};
  LyricCar(Audio service){a=service;}
  private static String t(String en,String bm){return Library.ms?bm:en;}
  private SharedPreferences prefs(){return a.getSharedPreferences("sona",0);}
@@ -188,22 +190,31 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   private boolean gone(){return side!=this;}
   public void lyrics(LyricLines l){if(gone())return;lyrics=l;how=-1;at=NOWHERE;blank();put();}
   public void place(int x){if(gone()||how==x)return;how=x;if(x==LyricSheet.FREE)at=NOWHERE;put();}
-  public void line(int i){if(gone()||at==i)return;at=i;put();}
+  public void line(int i){if(gone()||at==i)return;at=i;since=SystemClock.elapsedRealtime();put();}
   public void state(String s){if(gone())return;said=s;put();}
  }
  private String now(){
   if(follow==null||!same())return "";
   if(lyrics==null)return said.equals(Lyrics.message(true,true,Lyrics.ASKING))?"":said; // that it looks for them, or does not know the time yet, helps nobody in a car
   if(how==LyricSheet.FREE||at==NOWHERE)return "";
-  String s=row(at);StringBuilder b=new StringBuilder(s.isEmpty()?PAUSE:how==LyricSheet.EXACT?s:"≈ "+s);
-  for(int i=Math.max(at,-1)+1,n=1;i<lyrics.size()&&n<ROWS;i++){s=row(i);if(!s.isEmpty()){b.append('\n').append(s);n++;}}
-  return b.toString();
+  String s=row(at);if(s.isEmpty())return PAUSE;
+  // Only what is sung, but all of it: a car was seen to give two rows, and a line that needs more comes in parts, one after the other.
+  List<String> p=parts(s);if(p.size()>1){long all=lasts(at);int k=(int)Math.min(p.size()-1,(SystemClock.elapsedRealtime()-since)*p.size()/all);s=p.get(k);if(k<p.size()-1){h.removeCallbacks(rest);h.postDelayed(rest,Math.max(50,since+all*(k+1)/p.size()-SystemClock.elapsedRealtime()));}}
+  return how==LyricSheet.EXACT?s:"≈ "+s;
+ }
+ /** How long the line stays, as far as the lyrics say; no part is gone before it could be read. */
+ private long lasts(int i){return Math.max(REST*parts(row(i)).size(),Math.min(LyricWords.STAY,i+1<lyrics.size()?lyrics.time(i+1)-lyrics.time(i):LyricWords.STAY));}
+ /** A line in parts of about the same length that fit two rows, never in the middle of a word. */
+ static List<String> parts(String s){
+  List<String> out=new ArrayList<>();
+  while(s.length()>PART){int n=(s.length()+PART-1)/PART,cut=s.lastIndexOf(' ',Math.min(PART,s.length()/n+8));if(cut<=0)cut=PART;out.add(s.substring(0,cut).trim());s=s.substring(cut).trim();}
+  if(!s.isEmpty())out.add(s);return out;
  }
  private String row(int i){return i<0||i>=lyrics.size()?"":lyrics.shown(i).replace('\n',' ').trim();}
- private void blank(){h.removeCallbacks(put);if(line.isEmpty())return;line=name="";a.line();}
+ private void blank(){h.removeCallbacks(put);h.removeCallbacks(rest);if(line.isEmpty())return;line=name="";a.line();}
  /** Taking a line away is never put off, nor is the note in its place. A new one waits until the one before could be read, and the same is not sent twice. */
  private void put(){
-  h.removeCallbacks(put);String s=now();if(s.isEmpty()){blank();return;}
+  h.removeCallbacks(put);h.removeCallbacks(rest);String s=now();if(s.isEmpty()){blank();return;}
   if(s.equals(line))return;long time=SystemClock.elapsedRealtime();
   if(!s.startsWith(PAUSE)){long wait=shown+REST-time;if(shown!=0&&wait>0){h.postDelayed(put,wait);return;}shown=time;}
   LyricTitles.Title t=follow.song;line=s;name=t==null?"":t.artist+"  •  "+t.title;a.line();
@@ -232,8 +243,8 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  static void ask(Options o){
   boolean on=on(o.a),button=Build.VERSION.SDK_INT>=28;
   new AlertDialog.Builder(o.a).setTitle(t("Lyrics on Android Auto","Lirik di Android Auto"))
-   .setMessage(t("On from the start. On the ten stations with lyrics, the car's playback screen shows the song with the line being sung and up to three more below, as many as Android Auto has room for, in place of the station's name. The same is seen, while the car is connected, on the phone's lock screen and notification.\n\nThis is for passengers. The driver must not read it: words that change take the eyes off the road, and Google's rules for media apps in cars do not allow text that scrolls by itself. The app cannot tell whether the car is moving."+(button?" The lyrics button on the playback screen hides them at any time.":" Turn them off here.")+"\n\nWhile the radio plays in the car, artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Android Auto decides what it shows. \"≈\" means that the time is estimated and can be off by some lines.",
-    "Aktif dari awal. Pada sepuluh stesen yang ada lirik, skrin playback kereta menunjukkan nama lagu dengan baris yang sedang dinyanyikan dan sehingga tiga baris berikutnya di bawahnya, ikut ruang yang Android Auto beri, menggantikan nama stesen. Paparan yang sama keluar, semasa kereta disambung, pada skrin kunci serta notifikasi telefon.\n\nIni untuk penumpang. Pemandu tidak boleh membacanya: teks yang bertukar mengalihkan mata dari jalan, dan garis panduan Google untuk app media kereta tidak membenarkan teks yang bergerak sendiri. App tidak dapat mengesan sama ada kereta sedang bergerak."+(button?" Butang lirik pada skrin playback boleh menutupnya pada bila-bila masa.":" Matikannya di sini.")+"\n\nSemasa radio dimainkan dalam kereta, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen ke np.tritondigital.com. Android Auto menentukan apa yang dipaparkan. \"≈\" bermaksud masanya anggaran dan boleh lari beberapa baris."))
+   .setMessage(t("On from the start. On the ten stations with lyrics, the car's playback screen shows the song with the line being sung below it, a long one in parts, in place of the station's name. The same is seen, while the car is connected, on the phone's lock screen and notification.\n\nThis is for passengers. The driver must not read it: words that change take the eyes off the road, and Google's rules for media apps in cars do not allow text that scrolls by itself. The app cannot tell whether the car is moving."+(button?" The lyrics button on the playback screen hides them at any time.":" Turn them off here.")+"\n\nWhile the radio plays in the car, artist and title of each song are sent to lrclib.net, and for Suria FM the station's name to np.tritondigital.com. Android Auto decides what it shows. \"≈\" means that the time is estimated and can be off by some lines.",
+    "Aktif dari awal. Pada sepuluh stesen yang ada lirik, skrin playback kereta menunjukkan nama lagu dengan baris yang sedang dinyanyikan di bawahnya, baris panjang dipecahkan, menggantikan nama stesen. Paparan yang sama keluar, semasa kereta disambung, pada skrin kunci serta notifikasi telefon.\n\nIni untuk penumpang. Pemandu tidak boleh membacanya: teks yang bertukar mengalihkan mata dari jalan, dan garis panduan Google untuk app media kereta tidak membenarkan teks yang bergerak sendiri. App tidak dapat mengesan sama ada kereta sedang bergerak."+(button?" Butang lirik pada skrin playback boleh menutupnya pada bila-bila masa.":" Matikannya di sini.")+"\n\nSemasa radio dimainkan dalam kereta, artis dan tajuk setiap lagu dihantar ke lrclib.net, dan bagi Suria FM nama stesen ke np.tritondigital.com. Android Auto menentukan apa yang dipaparkan. \"≈\" bermaksud masanya anggaran dan boleh lari beberapa baris."))
    .setPositiveButton(on?t("Turn off","Matikan"):t("Turn on","Aktifkan"),(d,n)->{o.p.edit().putBoolean(CHOICE,!on).apply();if(o.a.tab==3)o.a.render();})
    .setNegativeButton(on?t("Keep on","Kekal aktif"):t("Cancel","Batal"),null).show();
  }

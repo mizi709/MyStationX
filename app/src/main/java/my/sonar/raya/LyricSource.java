@@ -74,7 +74,7 @@ final class LyricSource {
    for(int i=0;i<ways.length;i++){
     String[] w=ways[i];boolean other=i==ways.length-1;boolean any=i==4||i==5;if(w[1].isEmpty()||w[0].isEmpty()&&i<3||other&&studio(bt).equals(bt)||!asked.add(w[0].toLowerCase(Locale.ROOT).trim()+"\n"+w[1].toLowerCase(Locale.ROOT).trim()))continue;
     if(i>0)c.check();Stats stats=new Stats();
-    out=query(any,w[0],w[1],artist,other?studio(bt):title,c,stats);if(other){for(LyricLines l:out)l.rival=true;}if(i>0)c.detail=(i==1?"Normalized":"Way "+(i+1))+" · "+c.detail;
+    out=query(any,w[0],w[1],artist,other?studio(bt):title,c,stats);if(other){for(LyricLines l:out){l.rival=true;l.guess=false;}}if(i>0)c.detail=(i==1?"Normalized":"Way "+(i+1))+" · "+c.detail;
     if(words==null)words=stats.words;
     if(!out.isEmpty()||stats.eligible>0||!stats.validResponse)break;
    }
@@ -116,7 +116,7 @@ final class LyricSource {
   if(out.isEmpty())for(int how=LyricMatch.EXACT;how<=LyricMatch.TYPO&&stats.words==null;how++)stats.words=words(rows,artist,title,how);
   List<LyricLines> majority=most(out);stats.majority=majority.size();
   List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);if(result.isEmpty())result=one(majority,out);
-  boolean elsewhere=false;for(LyricLines l:out)elsewhere|=l.rival;result=timed(result);if(elsewhere)for(LyricLines l:result)l.rival=true;
+  boolean elsewhere=false;for(LyricLines l:out)elsewhere|=l.rival;result=timed(result,out);if(elsewhere)for(LyricLines l:result){l.rival=true;l.guess=false;}
   result=whole(result,out);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
@@ -259,19 +259,32 @@ final class LyricSource {
  /**
   * Until the singing has chosen, the first row is on screen by the time that the title gives. When rows have the lines at clearly
   * different times, that is one of the kind that more than half of the different timings are of; copies count as one, however their words are written.
-  * A song that starts elsewhere, after a long intro, has other times too. Without
-  * such a kind the title alone must not place any (LyricLines.rival).
+  * A song that starts elsewhere, after a long intro, has other times too. Without such a kind they are rivals (LyricLines.rival), and
+  * the first is of the kind that most releases have, copies and all: stations mostly play that one, not the video with its long intro.
+  * With enough of those it is a guess (LyricLines.guess), good enough to begin with until the singing or the listener says otherwise;
+  * without, the title alone must not place any.
   */
- static List<LyricLines> timed(List<LyricLines> rows){
+ static List<LyricLines> timed(List<LyricLines> rows){return timed(rows,rows);}
+ static List<LyricLines> timed(List<LyricLines> rows,List<LyricLines> releases){
   List<List<LyricLines>> kinds=new ArrayList<>();for(LyricLines l:rows)if(l.places.length==0)return new ArrayList<>(); // times and no words
   for(LyricLines l:rows){List<LyricLines> at=null;for(List<LyricLines> g:kinds)if(same(g.get(0).places,l.places)){at=g;break;}if(at==null)kinds.add(at=new ArrayList<>());at.add(l);}
   Map<List<LyricLines>,Integer> size=new IdentityHashMap<>();int all=0;for(List<LyricLines> g:kinds){int n=different(g);size.put(g,n);all+=n;}
   Collections.sort(kinds,(x,y)->size.get(y)-size.get(x));
+  boolean rival=kinds.size()>1&&size.get(kinds.get(0))*2<=all,guess=false;
+  if(rival){ // now every release has a say, also where it is a copy
+   Map<List<LyricLines>,Integer> have=new IdentityHashMap<>();for(List<LyricLines> g:kinds)have.put(g,0);
+   for(LyricLines l:releases){
+    List<LyricLines> of=null;long least=START+1;LyricWords w=LyricWords.of(l.doubting(new BitSet()));
+    for(List<LyricLines> g:kinds){long late=w.later(LyricWords.of(g.get(0).doubting(new BitSet())));if(late!=Long.MIN_VALUE&&Math.abs(late)<least){least=Math.abs(late);of=g;}}
+    if(of!=null)have.put(of,have.get(of)+1);
+   }
+   Collections.sort(kinds,(x,y)->have.get(y)-have.get(x));int most=have.get(kinds.get(0));guess=most>=RELEASES&&most>have.get(kinds.get(1));
+  }
   List<LyricLines> out=new ArrayList<>();for(List<LyricLines> g:kinds){List<LyricLines> one=new ArrayList<>(),copies=new ArrayList<>();next:for(LyricLines l:g){for(LyricLines x:one)if(Arrays.equals(x.places,l.places)){copies.add(l);continue next;}one.add(l);}central(one);out.addAll(one);out.addAll(copies);}
-  if(kinds.size()>1&&size.get(kinds.get(0))*2<=all)for(LyricLines l:out)l.rival=true;
+  if(rival)for(LyricLines l:out){l.rival=true;l.guess=guess;}
   return out;
  }
- private static final long START=5000;
+ private static final long START=5000;private static final int RELEASES=3;
  private static boolean same(long[] x,long[] y){long[] d=new long[x.length];for(int i=0;i<d.length;i++)d[i]=x[i]-y[i];Arrays.sort(d);return Math.abs(d[d.length/2])<=START&&LyricWords.near(x,y);}
  private static int different(List<LyricLines> rows){int n=0;next:for(int i=0;i<rows.size();i++){for(int k=0;k<i;k++)if(Arrays.equals(rows.get(i).places,rows.get(k).places))continue next;n++;}return n;}
  /** The one whose times are nearest the middle of all comes first, not a long intro that only one has. */

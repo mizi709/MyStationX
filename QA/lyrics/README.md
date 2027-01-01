@@ -93,9 +93,15 @@ Step 3 above hid a line in every row when one row spelled it otherwise or had it
 
 ## Songs that go astray halfway
 
-26 songs on MIX, HITZ, LITE and ERA, 1 January 2027, each line of the row on screen against speech recognition. Of 20 songs that the title places, 18 stayed within 3 s from the first line to the last. "Resah Kerinduan" was 15 s ahead throughout: the station leaves out the beginning. Of 6 whose rows have different times, which the title does not place, 5 were 4 to 35 s off; "Praise You" went from 28 to 35 s as if a part had been cut.
+26 songs on MIX, HITZ, LITE and SINAR, 1 January 2027, each line of the row on screen against speech recognition. Of 20 songs that the title places, 18 stayed within 3 s from the first line to the last. "Resah Kerinduan" was 15 s ahead throughout: the station leaves out the beginning. Of 6 whose rows have different times, which the title does not place, 5 were 4 to 35 s off; "Praise You" went from 28 to 35 s as if a part had been cut.
 
 Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 recorded songs, with 60 cuts made on purpose. With no false alarm it found 9 of them, after 50 s. That is too little, so it was left out. A tap on the right line corrects the rest of the song.
+
+## Songs with different times
+
+Until this was added, rows with other times (`LyricLines.rival`) were never placed without the singing: the text stood still and the car showed nothing. The owner saw it with "It's My Life" (Bon Jovi) on MIX: ten rows begin at 8 s, five follow a video that begins at 34 s. Of the 289 titles 30 were such. Which timings count as settled has not changed, and a copy is still no second witness there. But when nothing is settled, the kind that most releases have, copies included, is a guess (`LyricLines.guess`) and is placed as approximate. It needs three releases and more than any other kind. 20 of the 30 get one; of the other 10, 8 are concerts, where another performance is no guess. None of the other 259 changed.
+
+Eight of them were recorded, each line against speech recognition. Right throughout: "You'll Think Of Me", "Fixing A Broken Heart", "Andainya Aku Pergi Dulu", "Rindu Serindu Rindunya". Off: "The Game Of Love" 4 s late on screen, "One Night in Bangkok" 9 s late, "Pyramid" 10 s early. "Praise You" begins right and is 22 s off at the end, a shortened version. "It's My Life" itself was not recorded. Letting the singing choose the kind at half the usual certainty was tried on the same eight: it mended none, so it was left out.
 
 ## Songs heard before
 
