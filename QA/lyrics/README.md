@@ -10,15 +10,16 @@ Lyrics are up as soon as they are found, not only once their time is certain. Fo
 
 1. a line the listener tapped, or picked with OK on a remote, until the next song;
 2. the singing, once steps 4 to 6 below hold; then the line itself stands out;
-3. the title, when it came while we listened and the station sends titles at a steady time: ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM. This is marked as approximate;
-4. nothing: tuned in halfway, or on Fly FM, Kool 101 and Suria FM. Then all lines are shown, to scroll and to tap.
+3. on Suria FM, Triton's log of what was played, also when tuned in halfway. This is marked as approximate, see below;
+4. the title, when it came while we listened. This is marked as approximate too;
+5. nothing: tuned in halfway on another station than Suria FM, or the rows have clearly different times. Then all lines are shown, to scroll and to tap. Words that nobody has timed can only be scrolled.
 
-Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
+Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title as it was until 0.9.3, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
 
 ## When the singing confirms the time
 
 1. The station is one of the ten, and names an artist and a title.
-2. LRCLIB has rows for that artist, title and kind of version, and more than half of the votes (step 3) are for texts that share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer that names a row twice or has more than 40 rows, more than 20 different timings or 100,000 letters means no lyrics. That is counted before the text is worked on.
+2. LRCLIB has rows for that artist, title and kind of version, and more than half of the votes (step 3) are for texts that share at least 80% of their words, each with each. No row is left out for want of room, and their order makes no difference: an answer that names a row twice or has more than 40 rows, more than 20 different timings or 200,000 letters means no lyrics. That is counted before the text is worked on.
 3. Rhythm never chooses between texts (`LyricWords.settle`). Only lines that all these rows have, with the same words, in the same order and within 2 s of the same place in the song, may be shown. The others are hidden in every row. If more than a quarter of the lines of any row would be hidden, there are no lyrics. Rows of which the lines are also within 0.7 s of each other are taken together; those with other times stay rivals, and only between those does the singing decide. A hidden line still counts as singing, and while it is sung no line is bright.
 
    **When that leaves nothing** (since 0.9.3), the texts vote (`LyricSource.vote`). Rows with the same words have one vote for each different album they name, and one when they name none, whatever their number, IDs or times: anyone can send in a text twice, but nineteen albums that agree are not outvoted by one odd row, as they were for a day. Whoever makes up album names gets more votes; that is accepted. The text of which most lines are borne out is taken, and of it only those lines are shown whose words have, one after the other, more than half of the votes, wherever these break their lines. When there are two texts, a line must be the same to its end to count for both. More than a quarter hidden still means no lyrics. Rows with this text but other times, as of a live recording, stay rivals between which only the singing decides (`LyricSource.timed`, for every song). Until then the title places the kind that more than half of the different timings are of, and none when there is no such kind: 17 of the 192 songs with lyrics. This cannot tell two different made-up texts that agree with each other from two honest ones.
@@ -32,6 +33,69 @@ The lyrics go away when the title changes, when the downloaded HLS playlist says
 A look-up that is called off, for example by switching lyrics off, writes nothing more once `LyricCall.cancel()` has returned: it closes the socket itself. If that happens while the connection is still being made, the server may see a connection open and close, without a request. A request that had already left cannot be taken back. `QA/LyricCallTest.java` checks this over real TLS on a PC; it has not been checked on Android.
 
 The sound alone cannot tell apart two texts with the same rhythm. So if LRCLIB has both, the lines on which they differ are not shown, or none at all when they differ in more than a quarter. Rows outside the majority of step 2 have no say in this. If it has only the wrong one, it will be shown.
+
+## Suria FM's log
+
+Measured on the live stream on 1 January 2027, from midnight on, with speech recognition against LRCLIB's rows; the start of a song and its speed were fitted together. A place in the sound was turned into a time as the app does it: what is at the end of the buffer is the present.
+
+| Song | Heard after the log's time | Log knew it after |
+|---|---|---|
+| Permaisuri | 0.4 s | 9 s |
+| Bukan Mengungkit Tapi Membangkit | 3.3 s | 8 s |
+| Hanya Kau Yang Mampu | 0.4 s | 22 s |
+| Menamakanmu Cinta | 1.2 s | 22 s |
+| Terakhir | 2.3 s | 10 s |
+| Sudah Ku Tahu | 1.1 s | 15 s |
+| Dulu Sayang Kini Benci | 1.7 s | 9 s |
+
+Hence `Lyrics.LOGGED` is 1.5 s, and the log is asked again every 8 s, six times at most, when it does not know the song yet (it was looked at every 5 s here). With 30 s or more in the buffer the player may have stopped loading, so the log is then not used to show a line.
+
+With that, the line sung would have been among the four bright ones 99% of the time over these seven songs. That is a calculation from the recordings, and the 1.5 s was chosen on the same songs.
+
+What it does not show: one night, seven songs, no device. Songs whose words were not recognised well enough are left out. Permaisuri was broadcast about 4% faster than LRCLIB's timings, so its lyrics run about 8 s late towards the end; the listener or the singing has to correct that. Fly FM and Kool 101 have no such log that we know of.
+
+## When titles come on Kool 101, Fly FM and Suria FM
+
+Until 0.9.3 these three were held to send titles at no fixed time, from 7 s before to 24 s after the start of a song. Recorded on the morning of 1 January 2027 they are steady, only not where the app looked. Measured as above, in the plain stream; songs with fewer than 7 recognised lines are left out.
+
+| | Title after the start of the song | Songs | Middle used now | Sung line among the four bright ones, by the old middle and by the new |
+|---|---|---|---|---|
+| Kool 101 | -6.0 to -1.2 s: it comes before the song | 7 | -4 s | 19% and 99%; on the 3 songs recorded after it was chosen 39% and 100% |
+| Fly FM | 3.8 to 9.0 s, and 10 to 18 s for 4 of 18 | 18 | 6.5 s | 90% and 90%; on the 5 later songs 95% and 100% |
+| Suria FM | 1.3 to 5.9 s | 12 | 3.5 s, when the log has nothing | 62% and 99% |
+
+The old middle was not used to show a line on these stations, so for the listener the lyrics stood still there. On Fly FM two songs in nine were more than three seconds off. Over HLS, where titles come up to 4.5 s later, nothing was measured here. The 6.5 s of Fly FM was chosen on all 18 songs.
+
+## Songs that LRCLIB has and the app did not find
+
+Every title that ten stations sent between 31 December 2026 and the morning of 1 January 2027, and Suria FM's log: 289 songs, each looked up by the code of 0.9.3 and by the present code over the network.
+
+| | Songs | Lyrics before | Lyrics now |
+|---|---|---|---|
+| Used to make the rules | 103 | 72 | 91 |
+| Titles that came later, in three lots | 186 | 154 | 168 |
+
+After the second and the third lot a few rules were added, for what these had shown (one of them for `S.O.T (Semua Orang Tahu)` and "Tan Sri"), so only the first look at each lot was blind: 31 of 34, 104 of 115 and 33 of 37. Of the 262 songs, 8 have words without times and 30 have rows with different times, which wait for the singing or a tap. The reasons were:
+
+- Names written otherwise: `WALI BAND` and Wali, `DATO' SRI SITI NURHALIZA`, `KU RELAKAN` and Kurelakan, `EXTRAVAGANZA` and Ekstravaganza, `BUAT` and Untuk, `ADIK` and Adek. The names as they are go first; then those of `LyricMatch.bareArtist` and `tight`; then one wrong letter in a name of ten or more, never a figure (`LyricMatch.typo`).
+- Remarks in the title: `(From "Dia Bukan Syurga")`, `(OST ...)`, `(Radio Edit)`, see `LyricSource.bare`.
+- The search itself, which finds only words written the same. So up to seven questions are asked instead of two, and only until one is answered (`LyricSource.find`).
+- Answers that were too long. LRCLIB now sends the time of every word as well, about 39 kB a row, and above 900 kB the app read nothing. So "Good Life" (G-Eazy, Kehlani), "SICKO MODE" and "Rap God" had no lyrics, found after the counts above were made and not in them. Now up to 4 MB and 200,000 letters are read.
+- Two texts with the same words but other line breaks, as of "Jodoh Pasti Bertemu": now the text that most releases have is shown as it is (`LyricSource.one`). **This gives up a rule:** in this case the words shown are those of one text and not of a majority of rows, though more than half of the votes are for texts that share four fifths with it.
+- Words without times were thrown away. Now they are shown, and say so.
+- Concerts: the words of the same song from another concert or from the studio are shown, without a time. What was sung that evening may differ.
+
+Of the 27 still without lyrics, the ones searched for by hand, by artist and by parts of the title, were not in LRCLIB under any name found.
+
+## Lines that were missing
+
+Step 3 above hid a line in every row when one row spelled it otherwise or had it more than two seconds elsewhere. Of the 262 songs with lyrics this took lines from 128, and the first line from 40, such as "The Reason" (Hoobastank), which all twenty rows have. It looked as if the lyrics began late or jumped. `LyricSource.whole` now shows such a line, in the words of the row on screen, when more than half of the votes have something sung there. Before the first certain line, where credits stand, they must have that line or one with half its words. Three of the 262 songs still miss a line or two. **This gives up a rule:** a line may be shown whose words are not those of most rows. What the singing is compared with has not changed.
+
+## Songs that go astray halfway
+
+26 songs on MIX, HITZ, LITE and ERA, 1 January 2027, each line of the row on screen against speech recognition. Of 20 songs that the title places, 18 stayed within 3 s from the first line to the last. "Resah Kerinduan" was 15 s ahead throughout: the station leaves out the beginning. Of 6 whose rows have different times, which the title does not place, 5 were 4 to 35 s off; "Praise You" went from 28 to 35 s as if a part had been cut.
+
+Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 recorded songs, with 60 cuts made on purpose. With no false alarm it found 9 of them, after 50 s. That is too little, so it was left out. A tap on the right line corrects the rest of the song.
 
 ## Songs heard before
 

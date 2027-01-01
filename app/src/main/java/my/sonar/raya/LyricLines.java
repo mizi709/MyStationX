@@ -24,10 +24,26 @@ final class LyricLines {
         this.times = times; this.lines = lines; this.doubt = doubt;
     }
     LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
+    /** The same row with other lines hidden, and everything that is known about it. */
+    LyricLines hiding(BitSet cues) {LyricLines l = doubting(cues); l.places = places; l.showing = showing; l.rival = rival; l.untimed = untimed; l.album = album; return l;}
+    boolean hidden(int i) {return doubt.get(i);}
     /** For rows settled together: when each line comes that all of them have, and whether this row may show it. */
     long[] places; BitSet showing;
     /** Others with the same words are timed clearly otherwise, and nobody knows which is right. */
     boolean rival;
+    /** Nobody has timed these words: they can be read and scrolled, and never follow the song. */
+    boolean untimed;
+    static LyricLines untimed(String text, long length) {
+        if (text == null || text.length() > MAX_CHARS) return null;
+        List<String> out = new ArrayList<>();
+        for (String row : text.split("\\r\\n|\\n|\\r")) {
+            String s = row.replaceAll("\\p{Cntrl}", " ").replaceAll("^\\s*\\[[^\\]]*\\]\\s*", "").trim(); // [Chorus]
+            if (WORD.matcher(s).find() && s.length() <= 4096) out.add(s);
+        }
+        int n = out.size(); if (n == 0 || n > MAX_CUES) return null;
+        long[] t = new long[n]; for (int i = 0; i < n; i++) t[i] = Math.max(1, length) * (i + 1) / n;
+        LyricLines l = new LyricLines(t, out.toArray(new String[0]), new BitSet()); l.untimed = true; return l;
+    }
     /** The release that this row was taken from, as the catalogue names it. */
     String album = "";
     /** What may be on screen for this cue. */

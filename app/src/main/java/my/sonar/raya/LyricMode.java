@@ -45,7 +45,7 @@ final class LyricMode {
   final LyricSheet lyrics;final TextView test;private String said="";private int how=-1;Lyrics follow;
   Page(Ambient a,LinearLayout content,LinearLayout info,boolean landscape,boolean low){
    this.a=a;this.content=content;this.info=info;this.landscape=landscape;this.low=low;cover=a.art.getLayoutParams().width;
-   lyrics=new LyricSheet(a.a,landscape?(low?17:30):22,a.a.dp(low?6:10),a.automatic?null:(l,i)->{Lyrics f=follow;if(f!=null)f.pick(l,i);if(!a.toggle.isInTouchMode())a.toggle.requestFocus();});lyrics.setVisibility(View.GONE);
+   lyrics=new LyricSheet(a.a,landscape?(low?17:30):22,a.a.dp(low?6:10),a.automatic?null:(l,i)->{if(l.untimed)return;Lyrics f=follow;if(f!=null)f.pick(l,i);if(!a.toggle.isInTouchMode())a.toggle.requestFocus();});lyrics.setVisibility(View.GONE);
    test=a.a.txt("",landscape&&!low?18:14,a.a.muted,false);test.setGravity(Gravity.CENTER);test.setSingleLine(false);test.setMaxLines(2);test.setPadding(0,a.a.dp(low?2:10),0,0);test.setVisibility(View.GONE);
    info.addView(test,-1,-2);info.addView(lyrics,new LinearLayout.LayoutParams(-1,0,1));
   }
@@ -74,7 +74,7 @@ final class LyricMode {
   }
   /** One line above the lyrics says how sure their time is, and what to do about it. */
   private void label(){
-   String s=lyrics.lines==null?said:how==LyricSheet.ABOUT?(a.automatic?t("Lyrics • approximate time","Lirik • masa anggaran"):a.a.tv?t("Approximate • ▲ and OK on the right line","Anggaran • ▲ dan OK pada baris yang betul"):t("Approximate • tap the right line to correct","Anggaran • tekan baris yang betul jika lari"))
+   String s=lyrics.lines==null?said:lyrics.lines.untimed?(a.automatic?t("Lyrics • no timing for this song","Lirik • tiada masa untuk lagu ini"):a.a.tv?t("No timing for this song • ▲ to scroll","Tiada masa untuk lagu ini • ▲ untuk skrol"):t("No timing for this song • swipe to scroll","Tiada masa untuk lagu ini • leret untuk skrol")):how==LyricSheet.ABOUT?(a.automatic?t("Lyrics • approximate time","Lirik • masa anggaran"):a.a.tv?t("Approximate • ▲ and OK on the right line","Anggaran • ▲ dan OK pada baris yang betul"):t("Approximate • tap the right line to correct","Anggaran • tekan baris yang betul jika lari"))
     :how==LyricSheet.FREE?(a.automatic?t("Full lyrics","Lirik penuh"):a.a.tv?t("▲ and OK on the line being sung","▲ dan OK pada baris yang sedang dinyanyikan"):t("Tap the line being sung","Tekan baris yang sedang dinyanyikan")):"";
    if(s.contentEquals(test.getText()))return;test.setText(s);test.setVisibility(s.isEmpty()?View.GONE:View.VISIBLE);
   }

@@ -37,7 +37,7 @@ final class LyricTitles implements Player.Listener {
  static Timing timing(String url){
   Matcher m=STATION.matcher(url==null?"":url);
   if(!m.matches())return null;
-  if(m.group(1)==null)return new Timing(0,24000,2000,"SURIA_FM");
+  if(m.group(1)==null)return new Timing(3000,4000,2000,"SURIA_FM");
   long early,late;double spread=1000;
   switch(m.group(1)){
    case "gs7xxfmbv4uvv": // ERA
@@ -47,8 +47,8 @@ final class LyricTitles implements Player.Listener {
    case "488kt4sbv4uvv": // HITZ
    case "bn4ex8sbv4uvv":early=0;late=0;break; // LITE
    case "drakdf8mtd3vv":early=late=17000;break; // Hot FM
-   case "3930238mtd3vv": // Kool 101
-   case "q17aka9mtd3vv":early=-7000;late=23000;spread=1500;break; // Fly FM
+   case "3930238mtd3vv":early=-4500;late=-3500;spread=1500;break; // Kool 101: the title comes before the song
+   case "q17aka9mtd3vv":early=6000;late=7000;spread=2000;break; // Fly FM
    default:return null;
   }
   // HLS names a song only at the start of a ten-second segment: 2.5 s before to 6.5 s after the title changes in the plain stream.

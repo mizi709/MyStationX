@@ -36,6 +36,21 @@ final class LyricWords {
   int i=Arrays.binarySearch(time,now);if(i<0)i=-i-2;
   return i<0||now>=end[i]?-1:cue[i];
  }
+ /** Whether anything is sung about then, three seconds either way. */
+ boolean sings(long t){return at(t)>=0||at(t+3000)>=0||at(t-3000)>=0;}
+ /** Whether a line within five seconds of then has at least half of these words: the same line, spelled otherwise. */
+ boolean about(String line,long t){
+  List<String> w=Arrays.asList(line.split(" "));
+  for(int i=0;i<lines.length;i++)if(Math.abs(time[i]-t)<=5000){List<String> o=new ArrayList<>(Arrays.asList(lines[i].split(" ")));int both=0;for(String x:w)if(o.remove(x))both++;if(both>0&&both*2>=w.size())return true;}
+  return false;
+ }
+ int cue(int line){return cue[line];}
+ /** How much later than in the other row this one's lines come, by the middle of those that both have; or MIN_VALUE when they have none. */
+ long later(LyricWords other){
+  java.util.Map<String,java.util.ArrayDeque<Long>> at=new HashMap<>();for(int i=0;i<other.lines.length;i++){java.util.ArrayDeque<Long> q=at.get(other.lines[i]);if(q==null)at.put(other.lines[i],q=new java.util.ArrayDeque<>());q.add(other.time[i]);}
+  long[] d=new long[lines.length];int n=0;for(int i=0;i<lines.length;i++){java.util.ArrayDeque<Long> q=at.get(lines[i]);if(q!=null&&!q.isEmpty())d[n++]=time[i]-q.poll();}
+  if(n==0)return Long.MIN_VALUE;d=Arrays.copyOf(d,n);Arrays.sort(d);return d[n/2];
+ }
  /** When the last line begins; before everything when there is none. */
  long last(){return time.length==0?Long.MIN_VALUE/2:time[time.length-1];}
  /**

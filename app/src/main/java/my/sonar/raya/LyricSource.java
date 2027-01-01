@@ -9,7 +9,8 @@ import org.json.*;
  * Synced lyrics from LRCLIB. Its API is open to all apps, but it states no licence for the lyrics themselves.
  */
 final class LyricSource {
- static final int MAX=900000;
+ /** Twenty rows with the time of every word, which is not used here, came to 939 kB for "Good Life" (G-Eazy, Kehlani). Above this an answer is not read at all. */
+ static final int MAX=4000000;
  static String base="https://lrclib.net";
  static volatile long blocked;                    // on SystemClock.elapsedRealtime
  private static final long NONE=600000;          // ask again for a song without lyrics after ten minutes
@@ -20,39 +21,70 @@ final class LyricSource {
  };
  /** Stations write "A / B" or "A, B"; the first name finds the song. */
  static String first(String artist){return artist.split(SPLIT,2)[0].trim();}
- /** Stations cut long names short, so one of two words or more may be the beginning of the other. False when both name someone beside the first artist and nobody is in both: another recording. Stations often leave guests out. */
- static boolean partners(String a,String b){
-  List<String> x=guests(a),y=guests(b);if(x.isEmpty()||y.isEmpty())return true;
-  for(String p:x)for(String q:y)if(p.equals(q)||p.contains(" ")&&q.startsWith(p)||q.contains(" ")&&p.startsWith(q))return true;return false;
+ /**
+  * Who of the row is the station's artist: the first name of one must be among the names of the other, in whatever order they
+  * stand. Null when both also name someone else and nobody of those is in both: another recording. Stations often leave guests
+  * out, and cut long names short, so a guest of two words or more may be the beginning of the other.
+  */
+ static String partner(String station,String row,int how){
+  List<String> x=names(station),y=names(row);if(x.isEmpty()||y.isEmpty())return null;
+  int i=-1,k=-1;
+  for(int n=0;n<y.size()&&k<0;n++)if(one(x.get(0),y.get(n),how)){i=0;k=n;}
+  for(int n=1;n<x.size()&&k<0;n++)if(one(x.get(n),y.get(0),how)){i=n;k=0;}
+  if(k<0)return null;
+  if(x.size()>1&&y.size()>1){boolean both=false;for(int p=0;p<x.size();p++)for(int q=0;q<y.size();q++)if(p!=i&&q!=k){String a=LyricMatch.bareArtist(x.get(p)),b=LyricMatch.bareArtist(y.get(q));both|=a.equals(b)||a.contains(" ")&&b.startsWith(a)||b.contains(" ")&&a.startsWith(b);}if(!both)return null;}
+  return y.get(k);
  }
- private static List<String> guests(String artist){
-  List<String> out=new ArrayList<>();String[] all=artist.split(SPLIT);
-  for(int i=1;i<all.length;i++){String s=LyricMatch.normalize(all[i]);if(!s.isEmpty())out.add(s);}return out;
+ private static boolean one(String a,String b,int how){if(how==LyricMatch.EXACT)return LyricMatch.artistKey(a).equals(LyricMatch.artistKey(b));String x=LyricMatch.tight(LyricMatch.bareArtist(a)),y=LyricMatch.tight(LyricMatch.bareArtist(b));return x.equals(y)||how==LyricMatch.TYPO&&LyricMatch.typo(x,y);}
+ private static List<String> names(String artist){
+  List<String> out=new ArrayList<>();for(String s:artist.replaceAll("(?i) - topic$","").split(SPLIT))if(!LyricMatch.normalize(s).isEmpty())out.add(s.trim());return out;
  }
- private static final String SPLIT="\\s*(?:/|,|;|&|\\(| [Ff](?:ea)?[Tt]\\.? | [Xx] )\\s*";
+ private static final String SPLIT="\\s*(?:/|,|;|&|\\(|(?i: f(?:ea)?t\\.? | featuring | x | and | dan | with | bersama ))\\s*";
  /** Without "(feat. X)" and the like, but a version such as "(Live)" stays. */
  static String plain(String title){return title.replaceAll("(?i)\\s*[\\(\\[（](?:feat|ft)\\b[^\\)\\]）]*[\\)\\]）]","").replaceAll("\\s*[（(][^）)]*[《》][^）)]*[）)]","").trim();}
+ private static final java.util.regex.Pattern ASIDE=java.util.regex.Pattern.compile("(?i)\\s*(?:[\\(\\[]([^\\)\\]]*)[\\)\\]]|\\s[-–—|]\\s+(.*)$)"),
+  NOTE=java.util.regex.Pattern.compile("(?i)\\b(?:from|ost|o\\.s\\.t|soundtrack|official|remaster(?:ed)?|lyrics?|lirik|music video|audio|visuali[sz]er|video|mv|m/v|radio edit|(?:radio|album|single|original) version|theme|tema|explicit|clean)\\b"),
+  LIVE=java.util.regex.Pattern.compile("(?i)\\s*[\\(\\[]\\s*live\\s+(?:at|in|from|di|on)\\b[^\\)\\]]*[\\)\\]]");
+ /** Also without remarks that name no other song: the film it is from, "Official Video", "2011 Remaster". What says "live", "remix" and so on stays, but not where the concert was. */
+ static String bare(String title){
+  String t=LIVE.matcher(plain(title)).replaceAll(" (Live)");java.util.regex.Matcher m=ASIDE.matcher(t);StringBuffer b=new StringBuffer();
+  while(m.find()){String s=m.group(1)!=null?m.group(1):m.group(2);boolean off=NOTE.matcher(s).find()&&!LyricMatch.version(s);m.appendReplacement(b,off?"":java.util.regex.Matcher.quoteReplacement(m.group()));}
+  t=m.appendTail(b).toString().trim();return LyricMatch.normalize(t).isEmpty()?plain(title):t;
+ }
 
+ /** "Lagu (Live)" as "Lagu"; anything else as it is. */
+ static String studio(String bare){String t=bare.replaceAll("(?i)\\s*[\\(\\[]\\s*(?:live|unplugged|acoustic|akustik)\\s*[\\)\\]]\\s*$","").trim();return t.isEmpty()?bare:t;}
+ /** The artist and the longest word of the title, or the next longest. Of a title of one word there is only the artist. */
+ private static String word(String artist,String title,int n){
+  List<String> w=new ArrayList<>(new LinkedHashSet<>(Arrays.asList(LyricMatch.titleKey(title).split(" "))));if(w.size()<2)return n==0?LyricMatch.bareArtist(artist):"";
+  Collections.sort(w,(x,y)->y.length()-x.length());return LyricMatch.bareArtist(artist)+" "+w.get(n);
+ }
  /** Not on the main thread. A few timings of the text most rows agree on. Empty when there are none; an exception when it is worth asking again. */
  static List<LyricLines> find(String artist,String title,LyricCall c)throws Exception{
   String a=first(artist),t=plain(title),key=artist+"|"+title;
   synchronized(ONE){
    Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE)){c.detail="Cache · "+k.detail;return k.rows;}
    if(SystemClock.elapsedRealtime()<blocked){c.detail="Rate limited";throw new IOException("asked to wait");}
-   Stats stats=new Stats();
-   List<LyricLines> out=query(a,t,artist,t,c,stats);
-   // Punctuation/typography in broadcast metadata can cause a zero-result search.
-   // Only retry the query, never relax exact artist/title or consensus validation.
-   String na=LyricMatch.artistKey(a),nt=LyricMatch.titleKey(t);
-   if(out.isEmpty()&&stats.eligible==0&&stats.validResponse&&(!na.equals(a.toLowerCase(Locale.ROOT).trim())||!nt.equals(t.toLowerCase(Locale.ROOT).trim()))&&!na.isEmpty()&&!nt.isEmpty()){
-    c.check();stats=new Stats();out=query(na,nt,artist,t,c,stats);c.detail="Normalized · "+c.detail;
+   List<LyricLines> out=Collections.emptyList();LyricLines words=null;Set<String> asked=new HashSet<>();
+   // How a station writes a name can leave the search without an answer. So it is asked in other ways, then without the
+   // artist, and at last for the artist with one word of the title, in case another is spelled otherwise. What is accepted does not depend on how it was asked, see read().
+   String bt=bare(title);String[][] ways={{a,t},{LyricMatch.artistKey(a),LyricMatch.titleKey(t)},{LyricMatch.bareArtist(a),LyricMatch.titleKey(bt)},{"",LyricMatch.titleKey(bt)},{"",word(a,bt,0)},{"",word(a,bt,1)},
+    // A concert that nobody wrote down has the words of the studio recording, though not its times.
+    {LyricMatch.bareArtist(a),LyricMatch.titleKey(studio(bt))}};
+   for(int i=0;i<ways.length;i++){
+    String[] w=ways[i];boolean other=i==ways.length-1;boolean any=i==4||i==5;if(w[1].isEmpty()||w[0].isEmpty()&&i<3||other&&studio(bt).equals(bt)||!asked.add(w[0].toLowerCase(Locale.ROOT).trim()+"\n"+w[1].toLowerCase(Locale.ROOT).trim()))continue;
+    if(i>0)c.check();Stats stats=new Stats();
+    out=query(any,w[0],w[1],artist,other?studio(bt):title,c,stats);if(other){for(LyricLines l:out)l.rival=true;}if(i>0)c.detail=(i==1?"Normalized":"Way "+(i+1))+" · "+c.detail;
+    if(words==null)words=stats.words;
+    if(!out.isEmpty()||stats.eligible>0||!stats.validResponse)break;
    }
+   if(out.isEmpty()&&words!=null){out=Collections.singletonList(words);c.detail="No times · "+c.detail;}
    cache.put(key,new Kept(out,SystemClock.elapsedRealtime(),c.detail));return out;
   }
  }
- private static List<LyricLines> query(String a,String t,String artist,String title,LyricCall c,Stats stats)throws Exception{
+ private static List<LyricLines> query(boolean any,String a,String t,String artist,String title,LyricCall c,Stats stats)throws Exception{
   try{
-   int code=c.get(base+"/api/search?track_name="+URLEncoder.encode(t,"UTF-8")+"&artist_name="+URLEncoder.encode(a,"UTF-8"),15000);HttpURLConnection h=c.h;
+   int code=c.get(base+"/api/search?"+(any?"q=":"track_name=")+URLEncoder.encode(t,"UTF-8")+(a.isEmpty()?"":"&artist_name="+URLEncoder.encode(a,"UTF-8")),15000);HttpURLConnection h=c.h;
    c.detail="HTTP "+code;
    if(code==429||code==503)blocked=SystemClock.elapsedRealtime()+pause(h.getHeaderField("Retry-After"),h.getHeaderFieldDate("Retry-After",0),h.getHeaderFieldDate("Date",System.currentTimeMillis()));
    String type=h.getContentType();
@@ -62,7 +94,7 @@ final class LyricSource {
    return out;
   }finally{c.done();}
  }
- static final class Stats {int raw,eligible,majority;boolean validResponse;String reason="";}
+ static final class Stats {int raw,eligible,majority;boolean validResponse;String reason="";/** Lyrics that came without times, if any. */LyricLines words;}
  /** Milliseconds to stay away: never less than asked, and up to 30% more so that devices do not all come back at once. */
  static long pause(String after,long until,long now){
   long ms=60000;
@@ -71,28 +103,97 @@ final class LyricSource {
  }
  static List<LyricLines> read(String json,String artist,String title)throws JSONException{return read(json,artist,title,new Stats());}
  static List<LyricLines> read(String json,String artist,String title,Stats stats)throws JSONException{
-  List<LyricLines> out=new ArrayList<>();Set<Long> ids=new HashSet<>();JSONArray rows=new JSONArray(json);
-  int left=LETTERS;
+  Set<Long> ids=new HashSet<>();JSONArray rows=new JSONArray(json);
   stats.raw=rows.length();
-  if(rows.length()>ROWS){stats.reason="row limit";return out;}               // LRCLIB gives 20. Never a part of an answer
+  if(rows.length()>ROWS){stats.reason="row limit";return new ArrayList<>();}               // LRCLIB gives 20. Never a part of an answer
   for(int i=0;i<rows.length();i++){               // an answer that names a row twice contradicts itself, or may
-   JSONObject x=rows.optJSONObject(i);long id=x==null?0:x.optLong("id");if(id>0&&!ids.add(id)){stats.reason="duplicate ID";return out;}
+   JSONObject x=rows.optJSONObject(i);long id=x==null?0:x.optLong("id");if(id>0&&!ids.add(id)){stats.reason="duplicate ID";return new ArrayList<>();}
   }
-  for(int i=0;i<rows.length();i++){
-   JSONObject x=rows.optJSONObject(i);if(x==null||x.optBoolean("instrumental")||x.isNull("syncedLyrics"))continue;
-   // Names this long are not of this song, and must not be worked on.
-   if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)continue;
-   LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),first(x.optString("artistName")),plain(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
-   if(!LyricMatch.same(first(artist),title,s)||!partners(artist,x.optString("artistName")))continue;
-   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return new ArrayList<>();}l.album=x.optString("albumName");out.add(l);}}catch(IllegalArgumentException unusable){}
-  }
+  // The names as they are; only when nothing has them, those written otherwise: "Now Here" is not "Nowhere" where there are both.
+  List<LyricLines> out=new ArrayList<>();
+  for(int how=LyricMatch.EXACT;how<=LyricMatch.TYPO&&out.isEmpty();how++){out=rows(rows,artist,title,how,stats);if(out==null)return new ArrayList<>();}
   stats.validResponse=true;stats.eligible=out.size();
+  if(out.isEmpty())for(int how=LyricMatch.EXACT;how<=LyricMatch.TYPO&&stats.words==null;how++)stats.words=words(rows,artist,title,how);
   List<LyricLines> majority=most(out);stats.majority=majority.size();
-  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);result=timed(result);
+  List<LyricLines> result=LyricWords.settle(majority);if(result.isEmpty())result=vote(out);if(result.isEmpty())result=one(majority,out);
+  boolean elsewhere=false;for(LyricLines l:out)elsewhere|=l.rival;result=timed(result);if(elsewhere)for(LyricLines l:result)l.rival=true;
+  result=whole(result,out);
   if(out.isEmpty())stats.reason="no eligible rows";
   else if(majority.isEmpty())stats.reason="majority rejected";
   else if(result.isEmpty())stats.reason="text disagreement";
   return result;
+ }
+ /** Whether a row is of this song, whatever lyrics it has. */
+ private static LyricMatch.Summary match(JSONObject x,String artist,String title,int how){
+  if(x==null||x.optBoolean("instrumental"))return null;
+  if(x.optString("artistName").length()>NAME||x.optString("trackName").length()>NAME||x.optString("albumName").length()>NAME)return null; // names this long are not of this song, and must not be worked on
+  String who=partner(artist,x.optString("artistName"),how);if(who==null)return null;String of=null;
+  for(String s:names(artist))if(one(s,who,how)){of=s;break;}
+  LyricMatch.Summary s=new LyricMatch.Summary(x.optLong("id"),who,how==LyricMatch.EXACT?plain(x.optString("trackName")):bare(x.optString("trackName")),x.optString("albumName"),Math.round(x.optDouble("duration",0)*1000),true,false);
+  return of!=null&&LyricMatch.same(of,how==LyricMatch.EXACT?plain(title):bare(title),s,how)?s:null;
+ }
+ /**
+  * The words of a song that nobody has timed yet: the text that most releases have. The lines get even times that only say
+  * when the song must be over; untimed says that they mean nothing else.
+  */
+ private static LyricLines words(JSONArray rows,String artist,String title,int how){
+  Map<String,Set<String>> votes=new LinkedHashMap<>();Map<String,LyricLines> texts=new HashMap<>();int left=LETTERS;
+  for(int i=0;i<rows.length();i++){
+   JSONObject x=rows.optJSONObject(i);LyricMatch.Summary s=match(x,artist,title,how);if(s==null||x.isNull("plainLyrics"))continue;
+   String text=x.optString("plainLyrics");if((left-=text.length())<0)return null;
+   LyricLines l=LyricLines.untimed(text,s.durationMs);if(l==null||l.size()<6||l.size()>400)continue;
+   String key=LyricMatch.normalize(text);Set<String> v=votes.get(key);if(v==null){votes.put(key,v=new HashSet<>());texts.put(key,l);}v.add(LyricMatch.normalize(x.optString("albumName")));
+  }
+  String best=null;for(String k:votes.keySet())if(best==null||votes.get(k).size()>votes.get(best).size()||votes.get(k).size()==votes.get(best).size()&&(k.length()>best.length()||k.length()==best.length()&&k.compareTo(best)<0))best=k;
+  return best==null?null:texts.get(best);
+ }
+ /**
+  * Most rows have the same words but break or spell too many lines in their own way: then one of these texts is shown as it is,
+  * the one that most releases have, and of two the fuller. Before, there were no lyrics for such a song. The words shown are
+  * then those of one text, not of a majority, but more than half of all votes are for texts that share four fifths with it.
+  */
+ private static List<LyricLines> one(List<LyricLines> majority,List<LyricLines> rows){
+  List<LyricLines> all=new ArrayList<>();for(LyricLines l:rows)for(LyricLines m:majority)if(compare(l,m)==0){all.add(l);break;}
+  Collections.sort(all,LyricSource::compare);List<LyricLines> best=null;
+  for(List<LyricLines> g:texts(all))if(best==null||weight(g)>weight(best)||weight(g)==weight(best)&&letters(g.get(0))>letters(best.get(0)))best=g;
+  if(best==null)return new ArrayList<>();
+  List<LyricLines> out=new ArrayList<>();for(LyricLines l:best)if(out.isEmpty()||compare(out.get(out.size()-1),l)!=0)out.add(l);
+  List<LyricLines> r=LyricWords.settle(out);if(!r.isEmpty())return r;
+  for(LyricLines l:out)r.addAll(LyricWords.settle(Collections.singletonList(l)));
+  return r;
+ }
+ /**
+  * Nearly every second song had gaps: one row in twenty that spelled a line in its own way, or had it three seconds earlier,
+  * hid that line in all of them. It is sung all the same, so it is shown, in the words of the row that is on screen, when more
+  * than half of the votes have something sung there. Before the first line that is certain they must have that line, or one with half of its words:
+  * that is where rows put their credits.
+  */
+ static List<LyricLines> whole(List<LyricLines> rows,List<LyricLines> all){
+  List<LyricLines> sorted=new ArrayList<>(all),out=new ArrayList<>();Collections.sort(sorted,LyricSource::compare);List<List<LyricLines>> texts=texts(sorted);int total=0;for(List<LyricLines> g:texts)total+=weight(g);
+  for(LyricLines l:rows){
+   LyricWords w=LyricWords.of(l.doubting(new BitSet()));int n=w.lines.length,sure=0;while(sure<n&&l.hidden(w.cue(sure)))sure++;
+   int[] votes=new int[n];
+   for(List<LyricLines> g:texts){
+    LyricWords o=LyricWords.of(g.get(0));long late=w.later(o);if(late==Long.MIN_VALUE)continue;int h=weight(g);Set<String> has=new HashSet<>(Arrays.asList(o.lines));
+    for(int i=0;i<n;i++)if(l.hidden(w.cue(i))&&(i<sure?has.contains(w.lines[i])||o.about(w.lines[i],w.time[i]-late):has.contains(w.lines[i])||o.sings(w.time[i]-late)))votes[i]+=h;
+   }
+   BitSet hide=new BitSet();for(int i=0;i<n;i++)if(l.hidden(w.cue(i))&&(votes[i]*2<=total||JUNK.matcher(l.text(w.cue(i))).find()))hide.set(w.cue(i));
+   out.add(l.hiding(hide));
+  }
+  return out;
+ }
+ /** An address, or a time that ended up in the words. */
+ private static final java.util.regex.Pattern JUNK=java.util.regex.Pattern.compile("(?i)https?:|www\\.|\\.com\\b|\\p{Nd}{4,}[ .]?\\p{Nd}*\\s");
+ private static List<LyricLines> rows(JSONArray rows,String artist,String title,int how,Stats stats)throws JSONException{
+  List<LyricLines> out=new ArrayList<>();int left=LETTERS;
+  // Two concerts have the same words but not the same times.
+  String place=LIVE.matcher(title).find()?LyricMatch.titleKey(plain(title)):null;
+  for(int i=0;i<rows.length();i++){
+   JSONObject x=rows.optJSONObject(i);if(x==null||x.isNull("syncedLyrics"))continue;
+   LyricMatch.Summary s=match(x,artist,title,how);if(s==null)continue;
+   try{LyricLines l=LyricLines.parse(x.getString("syncedLyrics"));if(l.size()>=6&&l.size()<=400&&l.time(l.size()-1)<=s.durationMs+10000){if((left-=letters(l))<0){stats.reason="text limit";return null;}l.album=x.optString("albumName");l.rival=place!=null&&!place.equals(LyricMatch.titleKey(plain(x.optString("trackName"))));out.add(l);}}catch(IllegalArgumentException unusable){}
+  }
+  return out;
  }
  /**
   * Anyone can add rows, and some hold the words of another song. Rows of one song share nearly all their words (544 of
@@ -190,6 +291,6 @@ final class LyricSource {
   return 0;
  }
  private static int letters(LyricLines l){int n=0;for(int i=0;i<l.size();i++)n+=l.text(i).length();return n;}
- /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows and real songs at most 4,200 letters. */
- static final int ROWS=40,TIMINGS=20,LETTERS=100000,NAME=300;
+ /** What bounds the work on a slow device, counted before any of it is done. Real answers had 20 rows, and "Rap God" has close to 8,000 letters in each. */
+ static final int ROWS=40,TIMINGS=20,LETTERS=200000,NAME=300;
 }

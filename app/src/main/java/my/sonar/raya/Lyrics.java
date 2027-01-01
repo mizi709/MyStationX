@@ -29,6 +29,7 @@ final class Lyrics {
  LyricTitles.Title song;private List<LyricLines> found=Collections.emptyList();private List<float[]> sung=Collections.emptyList();
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
+ private boolean logged;                         // and near enough to go by until the singing or the listener knows better
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
@@ -59,7 +60,7 @@ final class Lyrics {
  private void doubt(){shown=null;gate.down();}
  /** The listener says that this line has just begun. That goes before everything else until the next song. */
  void pick(LyricLines l,int i){
-  long at=a.lyricMode.ear.heard();if(!open||l!=up||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
+  long at=a.lyricMode.ear.heard();if(!open||l!=up||l.untimed||at==Long.MIN_VALUE)return;picked=true;placed=l;best=at-l.time(i)-LATER;tick();
  }
 
  /** On the player's thread: only puts the block in a queue of fixed length. When this device cannot keep up, the oldest go. */
@@ -96,7 +97,7 @@ final class Lyrics {
   if(t!=song){
    if(call!=null)call.cancel();call=null;
    long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
-   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
+   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;logged=false;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;picked=false;doubt();gate=new LyricGate();
    if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
@@ -105,12 +106,13 @@ final class Lyrics {
   LyricLines l=null;int how=LyricSheet.FREE;long from=0;
   if(at==Long.MIN_VALUE||g==null||over||ear.broken)doubt();
   if(g!=null&&!over&&song!=null&&!found.isEmpty()){
-   if(at!=Long.MIN_VALUE&&!ear.broken&&!busy&&SystemClock.elapsedRealtime()>=next&&at!=fittedAt){fittedAt=at;fit(g);} // nothing new is heard while paused
+   if(!found.get(0).untimed&&at!=Long.MIN_VALUE&&!ear.broken&&!busy&&SystemClock.elapsedRealtime()>=next&&at!=fittedAt){fittedAt=at;fit(g);} // nothing new is heard while paused
    l=found.get(0);
-   if(at==Long.MIN_VALUE);
+   if(at==Long.MIN_VALUE||l.untimed);
    else if(picked){l=placed;from=best;how=LyricSheet.EXACT;}
    else if(shown!=null){l=shown;from=start;how=LyricSheet.EXACT;}
    else if(placed!=null){l=placed;from=best;how=LyricSheet.ABOUT;}
+   else if(g.triton!=null&&logged&&!l.rival){from=cue+LOGGED;how=LyricSheet.ABOUT;}
    else if(known(song,g)&&!l.rival){from=song.at-(g.early+g.late)/2;how=LyricSheet.ABOUT;}
    if(how!=LyricSheet.FREE&&at-from>LyricWords.of(l).last()+END)l=null;
   }
@@ -118,7 +120,7 @@ final class Lyrics {
   if(l!=null){
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
-  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.rival?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":"by title")+" · "+rows+heard);
+  if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":logged?"by the log":"by title")+" · "+rows+heard);
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
@@ -130,7 +132,7 @@ final class Lyrics {
   long last=0;for(LyricLines l:found)last=Math.max(last,LyricWords.of(l).last());
   return SystemClock.elapsedRealtime()-t.seen>(found.isEmpty()?LONGEST:Math.min(LONGEST,last+END+30000));
  }
- /** Whether the title came with the start of the song, give or take five seconds. Not so on Fly FM, Kool 101 and Suria FM. */
+ /** Whether the title came with the start of the song, give or take five seconds. So on all ten since 1 January 2027, see QA/lyrics. */
  static boolean known(LyricTitles.Title t,LyricTitles.Timing g){return t.began&&g.late-g.early<=10000;}
  /** True from shortly before the song until eight seconds into its last line. */
  static boolean during(LyricLines l,long now){
@@ -179,17 +181,34 @@ final class Lyrics {
   net.execute(()->{
    List<LyricLines> l=Collections.emptyList();boolean error=false;long began=0;
    try{l=LyricSource.find(t.artist,t.title,c);}catch(Exception e){error=true;c.detail=c.detail+" · "+e.getClass().getSimpleName();}
-   if(!l.isEmpty()&&mount!=null)try{began=LyricCue.began(mount,t.artist,t.title,c);}catch(Exception none){}
+   if(!l.isEmpty()&&!l.get(0).untimed&&mount!=null)try{began=LyricCue.began(mount,t.artist,t.title,c);}catch(Exception none){}
    List<float[]> m=new ArrayList<>();for(LyricLines x:l)m.add(LyricTracker.sung(x,1200));
    List<LyricLines> got=l;boolean failed=error;long since=began;
    h.post(()->{
     if(!open||call!=c)return;
     if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
-    cue=cue(since,a.lyricMode.ear.heard(),a.p.getCurrentLiveOffset(),a.p.getTotalBufferedDuration(),SystemClock.elapsedRealtime());
+    cue(since);if(mount!=null&&!got.isEmpty()&&!got.get(0).untimed&&cue==Long.MIN_VALUE)again(t,mount,c,1);
     rows=c.detail;answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
    });
   });
  }
+ /** The log can be 22 seconds behind the song, later than its title is heard. So it is asked again, while this song is on. */
+ private void again(LyricTitles.Title t,String mount,LyricCall c,int attempt){
+  if(attempt>ASKS)return;
+  h.postDelayed(()->{
+   if(!open||call!=c)return;
+   net.execute(()->{
+    long began=0;try{began=LyricCue.began(mount,t.artist,t.title,c);}catch(Exception none){}
+    final long since=began;h.post(()->{if(!open||call!=c)return;cue(since);if(cue==Long.MIN_VALUE)again(t,mount,c,attempt+1);else tick();});
+   });
+  },WAIT);
+ }
+ private void cue(long since){
+  long buffered=a.p.getTotalBufferedDuration();cue=cue(since,a.lyricMode.ear.heard(),a.p.getCurrentLiveOffset(),buffered,SystemClock.elapsedRealtime());
+  logged=near(cue,buffered);
+ }
+ /** With this much in the buffer the player may have stopped loading, and then its end is no longer the present. */
+ static boolean near(long cue,long buffered){return cue!=Long.MIN_VALUE&&buffered<30000;}
  /**
   * The log's time as a place in the sound. HLS says how far behind the present we are. A plain stream, such as Suria FM's,
   * is sent as it happens, so there the end of the buffer is about the present. The range around it is wide, and the singing must confirm it.
@@ -215,5 +234,7 @@ final class Lyrics {
  }
  /** Milliseconds: a message stays up; a finger comes after the ear; lyrics stay after their last line. */
  static final int SAY=20000,LATER=800,END=15000,LONGEST=600000;
+ /** On Suria FM a song is heard this long after the log says it began, see QA/lyrics; and how often and how far apart the log is asked again. */
+ static final int LOGGED=1500,ASKS=6,WAIT=8000;
  private String said="",saidOf="";private long saidAt;
 }
