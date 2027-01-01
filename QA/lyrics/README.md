@@ -10,11 +10,11 @@ Lyrics are up as soon as they are found, not only once their time is certain. Fo
 
 1. a line the listener tapped, or picked with OK on a remote, until the next song;
 2. the singing, once steps 4 to 6 below hold; then the line itself stands out;
-3. the title, when it came while we listened and the station sends titles at a steady time: ERA, SINAR, GEGAR, MIX, HITZ, LITE and Hot FM. This is marked as approximate;
-4. on Suria FM, Triton's log of what was played, also when tuned in halfway. This is marked as approximate too, see below;
-5. nothing: tuned in halfway on another station, or on Fly FM and Kool 101. Then all lines are shown, to scroll and to tap.
+3. on Suria FM, Triton's log of what was played, also when tuned in halfway. This is marked as approximate, see below;
+4. the title, when it came while we listened. This is marked as approximate too;
+5. nothing: tuned in halfway on another station than Suria FM, or the rows have clearly different times. Then all lines are shown, to scroll and to tap. Words that nobody has timed can only be scrolled.
 
-Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
+Which words may be shown is decided by steps 1 to 3 below in every case. With the time from the title as it was until 0.9.3, counted over 43 recorded songs, the line sung was among the four 88% to 99% of the time on those seven stations (29 songs), 55% on Fly FM and under 20% on Kool 101 and Suria FM (7 songs). That is a calculation from recordings, not a test on a device.
 
 ## When the singing confirms the time
 
@@ -53,6 +53,38 @@ Hence `Lyrics.LOGGED` is 1.5 s, and the log is asked again every 8 s, six times 
 With that, the line sung would have been among the four bright ones 99% of the time over these seven songs. That is a calculation from the recordings, and the 1.5 s was chosen on the same songs.
 
 What it does not show: one night, seven songs, no device. Songs whose words were not recognised well enough are left out. Permaisuri was broadcast about 4% faster than LRCLIB's timings, so its lyrics run about 8 s late towards the end; the listener or the singing has to correct that. Fly FM and Kool 101 have no such log that we know of.
+
+## When titles come on Kool 101, Fly FM and Suria FM
+
+Until 0.9.3 these three were held to send titles at no fixed time, from 7 s before to 24 s after the start of a song. Recorded on the morning of 1 January 2027 they are steady, only not where the app looked. Measured as above, in the plain stream; songs with fewer than 7 recognised lines are left out.
+
+| | Title after the start of the song | Songs | Middle used now | Sung line among the four bright ones, by the old middle and by the new |
+|---|---|---|---|---|
+| Kool 101 | -6.0 to -1.2 s: it comes before the song | 7 | -4 s | 19% and 99%; on the 3 songs recorded after it was chosen 39% and 100% |
+| Fly FM | 3.8 to 9.0 s, and 10 to 18 s for 5 of 18 | 18 | 6.5 s | 90% and 90%; on the 5 later songs 95% and 100% |
+| Suria FM | 1.3 to 5.9 s | 12 | 3.5 s, when the log has nothing | 62% and 99% |
+
+The old middle was not used to show a line on these stations, so for the listener the lyrics stood still there. On Fly FM one song in six or so will be more than four seconds off. Over HLS, where titles come up to 4.5 s later, nothing was measured here. The 6.5 s of Fly FM was chosen on all 18 songs.
+
+## Songs that LRCLIB has and the app did not find
+
+Every title that ten stations sent between 31 December 2026 and the morning of 1 January 2027, and Suria FM's log: 289 songs, each looked up by the code of 0.9.3 and by the present code over the network.
+
+| | Songs | Lyrics before | Lyrics now |
+|---|---|---|---|
+| Used to make the rules | 103 | 72 | 91 |
+| Titles that came later, in three lots | 186 | 154 | 168 |
+
+After the second and the third lot a few rules were added, for what these had shown (one of them for `S.O.T (Semua Orang Tahu)` and "Tan Sri"), so only the first look at each lot was blind: 31 of 34, 104 of 115 and 33 of 37. Of the 262 songs, 8 have words without times and 30 have rows with different times, which wait for the singing or a tap. The reasons were:
+
+- Names written otherwise: `WALI BAND` and Wali, `DATO' SRI SITI NURHALIZA`, `KU RELAKAN` and Kurelakan, `EXTRAVAGANZA` and Ekstravaganza, `BUAT` and Untuk, `ADIK` and Adek. The names as they are go first; then those of `LyricMatch.bareArtist` and `tight`; then one wrong letter in a name of ten or more, never a figure (`LyricMatch.typo`).
+- Remarks in the title: `(From "Dia Bukan Syurga")`, `(OST ...)`, `(Radio Edit)`, see `LyricSource.bare`.
+- The search itself, which finds only words written the same. So up to seven questions are asked instead of two, and only until one is answered (`LyricSource.find`).
+- Two texts with the same words but other line breaks, as of "Jodoh Pasti Bertemu": now the text that most releases have is shown as it is (`LyricSource.one`). **This gives up a rule:** in this case the words shown are those of one text and not of a majority of rows, though more than half of the votes are for texts that share four fifths with it.
+- Words without times were thrown away. Now they are shown, and say so.
+- Concerts: the words of the same song from another concert or from the studio are shown, without a time. What was sung that evening may differ.
+
+Of the 27 still without lyrics, the ones searched for by hand, by artist and by parts of the title, were not in LRCLIB under any name found.
 
 ## Songs heard before
 

@@ -262,7 +262,8 @@ public class LyricsTest{
    LyricLines base=song(seed,40);StringBuilder p=new StringBuilder(),q=new StringBuilder();for(int i=0;i<40;i++){p.append(stamp(base.time(i))).append(base.text(i)).append('\n');q.append(stamp(base.time(i))).append(base.text(i).trim()).append(i%3!=0?" additional":"").append('\n');}
    String x=row(1,"Ana","Lagu","",p.toString()).replace(":200",":900"),y=row(2,"Ana","Lagu","",q.toString()).replace(":200",":900");
    assertEquals(1,LyricSource.read("["+x+"]","Ana","Lagu").size());assertEquals(1,LyricSource.read("["+y+"]","Ana","Lagu").size());
-   assertEquals(0,LyricSource.read("["+x+","+y+"]","Ana","Lagu").size());assertEquals(0,LyricSource.read("["+y+","+x+"]","Ana","Lagu").size());
+   // Since 2027 one of them is shown, always the same one and never a mixture: most of their words are the same.
+   for(String both:new String[]{x+","+y,y+","+x}){List<LyricLines> r=LyricSource.read("["+both+"]","Ana","Lagu");assertEquals(1,r.size());for(int i=0;i<40;i++)assertEquals(seed+" "+i,(base.text(i).trim()+(i%3!=0?" additional":"")).trim(),r.get(0).shown(i));}
   }
  }
  /** Whatever the rows, a line that may be shown is in every one of them, word for word and at that place in the song. */
@@ -605,7 +606,8 @@ public class LyricsTest{
  @Test public void asksOnceForTheSameSongAndAgainLaterWhenThereWasNone()throws Exception{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json","[]".getBytes())){
    List<Thread> all=new ArrayList<>();for(int i=0;i<4;i++){Thread t=new Thread(()->{try{LyricSource.find("Ana","Lagu Q",yes());}catch(Exception e){}});all.add(t);t.start();}for(Thread t:all)t.join();
-   assertEquals(1,w.asked.get());org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(11));LyricSource.find("Ana","Lagu Q",yes());assertEquals(2,w.asked.get());
+   // Once as it is, once without the artist, and twice with one word of the title: all four, whoever asks, and no more for ten minutes.
+   assertEquals(4,w.asked.get());org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(11));LyricSource.find("Ana","Lagu Q",yes());assertEquals(8,w.asked.get());
   }
  }
  @Test public void aCallThatIsOffAsksNothingAndOneUnderWayIsCut()throws Exception{
@@ -898,7 +900,7 @@ public class LyricsTest{
    }
   }
  }
- /** What the owner saw: a song that is on already. All lyrics at once, and after a tap they follow. A song that begins later follows by itself, except where titles come at no fixed time. */
+ /** What the owner saw: a song that is on already. All lyrics at once, and after a tap they follow. A song that begins later follows by itself, on every one of the ten (on Kool 101 the title comes four seconds before the song). */
  @Test @Config(sdk={21,35}) public void lyricsAreUpAtOnceAndFollowATap()throws Exception{
   Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();LyricLines l=song(9,30);StringBuilder b=new StringBuilder();for(int i=0;i<l.size();i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.%02d]%s\n",l.time(i)/60000,l.time(i)/1000%60,l.time(i)%1000/10,l.text(i)));
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Tekan","",b.toString())+"]").getBytes(StandardCharsets.UTF_8))){
@@ -913,8 +915,8 @@ public class LyricsTest{
     f.pick(up[0],12);assertEquals("corrected",12,line[0]);
     a.lyricMode.titles.put("Y","");shadowOf(600);assertNull(up[0]);
     a.lyricMode.ear.cursor=zero+600_000_000L;a.lyricMode.titles.put("Ana","Lagu Tekan");for(int i=0;i<40&&up[0]==null;i++){shadowOf(600);Thread.sleep(25);}
-    assertNotNull(up[0]);assertEquals(era?LyricSheet.ABOUT:LyricSheet.FREE,how[0]);
-    if(era){a.lyricMode.ear.cursor+=(l.time(5)+100)*1000;shadowOf(600);assertEquals(5,line[0]);a.lyricMode.ear.cursor=zero+600_000_000L+(l.time(l.size()-1)+Lyrics.END+2000)*1000;shadowOf(600);assertNull("the song is over",up[0]);}
+    assertNotNull(up[0]);assertEquals(LyricSheet.ABOUT,how[0]);long late=era?0:-4000;
+    {a.lyricMode.ear.cursor+=(l.time(5)+100-late)*1000;shadowOf(600);assertEquals(5,line[0]);a.lyricMode.ear.cursor=zero+600_000_000L+(l.time(l.size()-1)+Lyrics.END+2000-late)*1000;shadowOf(600);assertNull("the song is over",up[0]);}
     f.close();a.onDestroy();
    }
   }
@@ -1452,7 +1454,7 @@ public class LyricsTest{
   String good=sheet(w,0,5);String[] odd=w.clone();for(int i=0;i<8;i++)odd[i*2]="baris no "+(char)('a'+i*2)+" lagu ini";
   for(int[] n:new int[][]{{1,1,0},{2,1,0},{3,2,0},{14,2,0},{2,14,0}}){ // good, odd, usable
    List<String> r=new ArrayList<>();for(int i=0;i<n[0]+n[1];i++)r.add(row(i+1,"Ana","Lagu","",i<n[0]?good:sheet(odd,0,5)));
-   for(int seed=0;seed<5;seed++){Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertEquals(Arrays.toString(n),n[2]>0,!l.isEmpty());if(n[2]>0)assertEquals(w[0],l.get(0).shown(0));}
+   for(int seed=0;seed<5;seed++){Collections.shuffle(r,new Random(seed));List<LyricLines> l=LyricSource.read("["+String.join(",",r)+"]","Ana","Lagu");assertFalse(Arrays.toString(n),l.isEmpty());Set<String> one=new HashSet<>();for(int i=0;i<20;i++)if(!l.get(0).shown(i).isEmpty()&&!w[i].equals(odd[i]))one.add(l.get(0).shown(i).equals(w[i])?"good":"odd");assertEquals("never a mixture",1,one.size());if(n[0]>n[1]||n[1]>n[0]&&n[2]>0)assertEquals(n[0]>n[1]?"good":"odd",one.iterator().next());}
   }
   // Two more who write each another line their own way: the text that the others bear out, but for nothing.
   String[] p=w.clone(),q=w.clone(),z=w.clone();p[3]="lain satu";q[7]="lain dua";for(int i=0;i<8;i++)z[i*2]=odd[i*2];
@@ -1541,8 +1543,8 @@ public class LyricsTest{
   for(String s:new String[]{"HOT-FM","Hot FM","Kool FM","KOOL 101","Kool 101 FM","FLY-FM","ERA FM","THR GEGAR","Suria FM","hitz.fm","LITE FM","ERA","Sinar","MIX","HITZ","Lite","GEGAR"})assertFalse(s,new LyricTitles.Title(s,"Masih Nombor 1",0,true).song());
   for(String s:new String[]{"Hot Chip","Kool & The Gang","Mix Master Mike","FM Static","Flyleaf","Hot FM All Stars","Little Mix","Suria","Kool","Thr"})assertTrue(s,new LyricTitles.Title(s,"Lagu",0,true).song());
   try(Web w=songs()){
-   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;a.lyricMode.ear.cursor=1_000_000_000_000L;a.lyricMode.titles.put("X","Sebelum Iklan "+android.os.Build.VERSION.SDK_INT);shadowOf(600);singing(a,1);until(()->w.asked.get()==1);name(a,"HOT-FM","Masih Nombor 1"); // the one before was asked for
-   for(int i=0;i<50;i++){shadowOf(100);assertEquals("",c.line);}assertEquals("nobody is asked",1,w.asked.get());assertEquals("HOT-FM  •  Masih Nombor 1",artist(a));
+   Audio a=inCar("https://stream.rcs.revma.com/drakdf8mtd3vv/hls.m3u8");LyricCar c=a.lyricCar;a.lyricMode.ear.cursor=1_000_000_000_000L;a.lyricMode.titles.put("X","Sebelum Iklan "+android.os.Build.VERSION.SDK_INT);shadowOf(600);singing(a,1);until(()->w.asked.get()>=1);for(int i=0;i<30;i++){shadowOf(50);Thread.sleep(20);}int before=w.asked.get();name(a,"HOT-FM","Masih Nombor 1"); // the one before was asked for
+   for(int i=0;i<50;i++){shadowOf(100);assertEquals("",c.line);}assertEquals("nobody is asked",before,w.asked.get());assertEquals("HOT-FM  •  Masih Nombor 1",artist(a));
    name(a,"Ana","Lagu Satu");assertTrue(a.lyricMode.titles.now.began);until(()->!c.follow.found().isEmpty());int n=w.asked.get();
    name(a,"HOT-FM","Masih Nombor 1");shadowOf(600);assertEquals("",c.line);assertTrue(c.follow.found().isEmpty());assertEquals(n,w.asked.get());a.onDestroy();
   }
@@ -1717,6 +1719,35 @@ public class LyricsTest{
  static void shadowOf(long ms){Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms));}
  static boolean blank(android.graphics.Bitmap b){int[] x=new int[b.getWidth()*b.getHeight()];b.getPixels(x,0,b.getWidth(),0,0,b.getWidth(),b.getHeight());for(int v:x)if(v!=0)return false;return true;}
 
+ private static String plain(int id,String artist,String title,String album,String words){try{return new org.json.JSONObject(row(id,artist,title,album,null)).put("plainLyrics",words).toString();}catch(org.json.JSONException e){throw new AssertionError(e);}}
+ private static int rows(String artist,String title,String a,String t)throws Exception{return LyricSource.read("["+row(1,a,t,"",lrc(1))+"]",artist,title).size();}
+ /** Names as ten stations wrote them on 1 January 2027, and as LRCLIB has the song. Each of these had lyrics there and none in the app. */
+ @Test @Config(sdk={21,35}) public void aNameWrittenOtherwiseIsFound()throws Exception{
+  for(String[] x:new String[][]{{"WALI BAND","BAIK BAIK SAYANG","Wali","Baik-Baik Sayang"},{"HAZAMA","AKU BUKAN NARSISIS","Hazama","Aku Bukan Narsisis (From \"Dia Bukan Syurga\")"},{"DEN MANJO & EDA EZRIN","ADIK SAYE ABE SORE","Eda Ezrin, Den Manjo","Adek Saye Abe Sore"},
+   {"OKAY","KU RELAKAN DIKAU PERGI","Okay","Kurelakan Dikau Pergi"},{"WAYS","WARKAH BUAT KEKASIH","Way's","Warkah Untuk Kekasih"},{"DATO' SRI SITI NURHALIZA","KISAH","Siti Nurhaliza","Kisah"},{"X RAY","MEKAR","X-Ray","Mekar"},{"XRAY","MEKAR","X-Ray","Mekar"},
+   {"Siti Nordiana","Hatiku","Siti Nordianna","Hatiku"},{"BUNKFACE","EXTRAVAGANZA","Bunkface","Ekstravaganza"},{"Tan Sri S.M. Salim","Kalau Ku Tahu","SM Salim","Kalau Ku Tahu"},{"Rem","Semua Orang Tahu","Rem","S.O.T (Semua Orang Tahu)"},{"Ana","Can't Stop","Ana","Cant Stop (2011 Remaster)"},{"Ana","Rock & Roll","Ana","Rock and Roll - Official Video"},{"ANDRA & THE BACKBONE","Musnah","Andra And The Backbone","Musnah"}})
+   assertEquals(Arrays.toString(x),1,rows(x[0],x[1],x[2],x[3]));
+  for(String[] x:new String[][]{{"Eda Ezrin","Hati Luko","Eda Ezrin","Hati Luko 2"},{"Ana","Lagu Kita","Ana","Lagu Kata"},{"Ana","Lagu","Ana","Lagu (Official Live Video)"},{"Ana","Lagu (Remix)","Ana","Lagu"},{"CASEY","JANGAN ADA BENCI","Echa Harahap","Jangan Ada Benci"},
+   {"Ana","Lagu (Karaoke)","Ana","Lagu"},{"Ana","Lagu","Ana","Lagu (Part 2)"},{"Ana","Live","Ana","Lagu (Live)"},{"Dato","Lagu","Sri","Lagu"},{"Penyanyi Satu","Lagu Panjang Kita","Penyanyi Satv","Lagu Panjang Kata"},{"The Band","Lagu","Ana","Lagu"},{"Ana","(From X)","Ana","(From Y)"}})
+   assertEquals(Arrays.toString(x),0,rows(x[0],x[1],x[2],x[3]));
+  LyricLines l=LyricSource.read("["+row(1,"Ana","Nowhere","",lrc(1))+","+row(2,"Ana","Now Here","",lrc(2))+"]","Ana","Now Here").get(0);assertEquals(LyricLines.parse(lrc(2)).text(3),l.text(3));
+  // Another concert: the words, but not the times.
+  l=LyricSource.read("["+row(1,"Ana","Lagu (Live)","",lrc(1))+"]","Ana","LAGU (LIVE AT DEWAN FILHARMONIK)").get(0);assertTrue(l.rival);assertFalse(LyricSource.read("["+row(1,"Ana","Lagu (Live)","",lrc(1))+"]","Ana","LAGU (LIVE)").get(0).rival);
+ }
+ /** Words that nobody has timed are shown to read, and never move. With times there are also words, and then those with times are taken. */
+ @Test @Config(sdk={21,35}) public void wordsWithoutTimesAreShownAndStandStill()throws Exception{
+  String words="[Verse]\nsatu kata\ndua kata\n\ntiga kata\nempat kata\nlima kata\nenam kata\n[Chorus] tujuh kata";
+  LyricSource.Stats s=new LyricSource.Stats();assertEquals(0,LyricSource.read("["+plain(1,"Ana","Lagu","",words)+"]","Ana","Lagu",s).size());assertEquals(7,s.words.size());assertTrue(s.words.untimed);assertEquals("tujuh kata",s.words.text(6));
+  s=new LyricSource.Stats();assertEquals(1,LyricSource.read("["+plain(1,"Ana","Lagu","",words)+","+row(2,"Ana","Lagu","",lrc(1))+"]","Ana","Lagu",s).size());assertNull(s.words);
+  s=new LyricSource.Stats();LyricSource.read("["+plain(1,"Budi","Lagu","",words)+"]","Ana","Lagu",s);assertNull("somebody else's",s.words);
+  Context c=RuntimeEnvironment.getApplication();c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+plain(1,"Ana","Lagu Tanpa Masa","",words)+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=radio("ERA",ERA);LyricLines[] up={null};int[] line={-9},how={-9};Lyrics x=new Lyrics(a,new Lyrics.Screen(){public void lyrics(LyricLines y){up[0]=y;}public void line(int i){line[0]=i;}public void state(String t){}public void place(int h){how[0]=h;}});
+   a.lyricMode.ear.cursor=1_000_000_000_000L;x.open();a.lyricMode.titles.put("X","before");shadowOf(600);a.lyricMode.titles.put("Ana","Lagu Tanpa Masa");until(()->up[0]!=null);assertTrue(up[0].untimed);
+   x.pick(up[0],3);for(int i=0;i<20;i++){a.lyricMode.ear.cursor+=1_000_000L;shadowOf(1000);}assertEquals(LyricSheet.FREE,how[0]);assertEquals(-9,line[0]);assertNotNull(up[0]);
+   a.lyricMode.titles.put("Y","");shadowOf(600);assertNull(up[0]);x.close();a.onDestroy();
+  }
+ }
  @Test public void verifiedArtistAliasDoesNotRelaxVersionOrOtherNames(){
   LyricMatch.Summary s=new LyricMatch.Summary(1,"Ukays","Test title","",180000,true,false);
   for(String a:Arrays.asList("UK'S","U.K's","UKS","Ukays"))assertTrue(LyricMatch.same(a,"Test title",s));
