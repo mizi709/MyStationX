@@ -14,6 +14,10 @@ final class LyricTitles implements Player.Listener {
   long at;
   /** False for the first title after tuning in: that song was already on. */
   final boolean began;
+  /** The place is that where the plain stream gave the title, not the start of the piece that named it. */
+  boolean exact;
+  /** Tuned in halfway, and this is the latest that the song may have begun. */
+  long before=Long.MAX_VALUE;
   /** When this title was first seen, by the device's own clock. */
   final long seen;
   Title(String a,String t,long at,boolean b){this(a,t,at,b,android.os.SystemClock.elapsedRealtime());}
@@ -30,6 +34,7 @@ final class LyricTitles implements Player.Listener {
  /** How long after a song began its title arrives, in milliseconds, measured by QA/lyrics. */
  static final class Timing {
   final long early,late;final double spread;final String triton;
+  Timing plain=this;                             // for a title of which the exact place is known
   Timing(long e,long l,double s,String t){early=e;late=l;spread=s;triton=t;}
  }
  private static final Pattern STATION=Pattern.compile("https://(?:stream\\.rcs\\.revma\\.com/([a-z0-9]+)(/hls\\.m3u8)?|playerservices\\.streamtheworld\\.com/api/livestream-redirect/SURIA_FM(?:AAC)?\\.\\w+)");
@@ -52,7 +57,8 @@ final class LyricTitles implements Player.Listener {
    default:return null;
   }
   // HLS names a song only at the start of a ten-second segment: 2.5 s before to 6.5 s after the title changes in the plain stream.
-  return m.group(2)==null?new Timing(early-2500,late+2500,spread,null):new Timing(early-2500,late+6500,spread,null);
+  Timing plain=new Timing(early-2500,late+2500,spread,null);if(m.group(2)==null)return plain;
+  Timing hls=new Timing(early-2500,late+6500,spread,null);hls.plain=plain;return hls;
  }
  interface Clock {long heard();}
  final Clock clock;Title now;
@@ -118,6 +124,8 @@ final class LyricTitles implements Player.Listener {
  private static boolean one(String a,String b,boolean artist){
   return a.equals(b)||!a.isEmpty()&&!b.isEmpty()&&(artist?LyricMatch.artistKey(a).equals(LyricMatch.artistKey(b)):same(a,b));
  }
+ /** The song that was on already when we tuned in began then. */
+ Title began(Title t,long at){if(t!=now)return null;Title n=new Title(t.artist,t.title,at,true,t.seen);set(n,whole);return n;}
  /** What is on, once it can be placed in the audio. */
  Title current(){
   if(now!=null&&now.at==Long.MIN_VALUE)now.at=clock.heard();
