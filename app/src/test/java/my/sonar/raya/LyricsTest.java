@@ -572,6 +572,7 @@ public class LyricsTest{
    @Override public void connectFailed(URI u,SocketAddress a,IOException e){}
   });
  }
+ @org.junit.After public void together(){ProxySelector.setDefault(usual);} // the other classes run in the same process
  static final class Web implements Closeable {
   final ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));final AtomicInteger asked=new AtomicInteger();final AtomicReference<String> seen=new AtomicReference<>("");volatile java.util.concurrent.CountDownLatch hold;
   Web(String head,byte[] body)throws IOException{
