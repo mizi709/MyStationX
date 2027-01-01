@@ -1276,8 +1276,8 @@ public class LyricsTest{
   for(String s:new String[]{long_,long_+" "+long_+" "+long_,"a".repeat(200),"pendek "+"b".repeat(90)+" akhir"}){List<String> p=LyricCar.parts(s);assertTrue(p.size()>1);for(String x:p)assertTrue(x,!x.isEmpty()&&x.length()<=LyricCar.PART);assertEquals("nothing is lost",s.replace(" ",""),String.join("",p).replace(" ",""));}
   for(String x:LyricCar.parts(long_))assertTrue("no word is broken",(" "+long_+" ").contains(" "+x+" "));
   List<String> p=LyricCar.parts(long_);assertEquals(2,p.size());String lrc="[00:04]"+two+"\n[00:12]"+long_+"\n[00:20]akhir\n"+sheet(new String[]{"selepas itu","masih ada","beberapa baris","yang pendek","sebelum lagu","ini habis"},40,5);
-  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Satu","",lrc)+"]").getBytes(StandardCharsets.UTF_8))){
-   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Satu");until(()->c.line.equals(LyricCar.PAUSE));
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Baris Panjang","",lrc)+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Baris Panjang");until(()->c.line.equals(LyricCar.PAUSE));
    LyricTitles.Timing g=LyricTitles.timing(ERA);long begin=1_000_000_000_000L-(g.early+g.late)*500L;a.lyricMode.ear.cursor=begin+5_000_000;shadowOf(LyricCar.REST+600);assertEquals("≈ "+two,c.line);shadowOf(LyricCar.REST);
    a.lyricMode.ear.cursor=begin+12_200_000;shadowOf(600);assertEquals("≈ "+p.get(0),c.line);assertEquals(c.line,artist(a));shadowOf(2800);assertEquals("not half of its 8 s","≈ "+p.get(0),c.line);shadowOf(1200);assertEquals("≈ "+p.get(1),c.line);assertEquals(c.line,artist(a));
    shadowOf(3000);assertEquals("and stays","≈ "+p.get(1),c.line);a.lyricMode.ear.cursor=begin+20_200_000;shadowOf(600);assertEquals("≈ akhir",c.line);shadowOf(5000);assertEquals("the line before does not come back","≈ akhir",c.line);a.onDestroy();
@@ -1580,15 +1580,15 @@ public class LyricsTest{
  /** What the owner saw with "It's My Life": ten releases at one time, five of the video with its long intro, and the car stayed empty. */
  @Test @Config(sdk={28,35}) public void whatMostReleasesHaveIsGoodEnoughToBeginWith()throws Exception{
   String[] w=new String[8];for(int i=0;i<8;i++)w[i]="baris nombor "+(char)('a'+i)+" lagu yang betul ini";String album=sheet(w,8,5),video=sheet(w,34,5),live=sheet(w,0,8);
-  String most=row(1,"Ana","Lagu","",video)+","+row(2,"Ana","Lagu","",album)+","+row(3,"Ana","Lagu","",live)+","+row(4,"Ana","Lagu","",album)+","+row(5,"Ana","Lagu","",video)+","+row(6,"Ana","Lagu","",album);
-  List<LyricLines> l=LyricSource.read("["+most+"]","Ana","Lagu");assertEquals(8000,l.get(0).time(0));assertEquals("the others are still there for the singing",3,l.stream().map(x->x.time(0)).distinct().count());for(LyricLines x:l)assertTrue(x.rival&&x.guess);
+  String most=row(1,"Ana","Banyak Masa","",video)+","+row(2,"Ana","Banyak Masa","",album)+","+row(3,"Ana","Banyak Masa","",live)+","+row(4,"Ana","Banyak Masa","",album)+","+row(5,"Ana","Banyak Masa","",video)+","+row(6,"Ana","Banyak Masa","",album);
+  List<LyricLines> l=LyricSource.read("["+most+"]","Ana","Banyak Masa");assertEquals(8000,l.get(0).time(0));assertEquals("the others are still there for the singing",3,l.stream().map(x->x.time(0)).distinct().count());for(LyricLines x:l)assertTrue(x.rival&&x.guess);
   // As many of each, or only two: nobody knows.
-  l=LyricSource.read("["+most+","+row(7,"Ana","Lagu","",video)+"]","Ana","Lagu");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
-  l=LyricSource.read("["+row(1,"Ana","Lagu","",video)+","+row(2,"Ana","Lagu","",album)+","+row(3,"Ana","Lagu","",album)+"]","Ana","Lagu");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  l=LyricSource.read("["+most+","+row(7,"Ana","Banyak Masa","",video)+"]","Ana","Banyak Masa");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  l=LyricSource.read("["+row(1,"Ana","Banyak Masa","",video)+","+row(2,"Ana","Banyak Masa","",album)+","+row(3,"Ana","Banyak Masa","",album)+"]","Ana","Banyak Masa");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
   // Another concert is another performance, however many have it.
-  l=LyricSource.read("["+most.replace("\"Lagu\"","\"Lagu (Live)\"")+"]","Ana","LAGU (LIVE AT DEWAN FILHARMONIK)");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
+  l=LyricSource.read("["+most.replace("\"Banyak Masa\"","\"Banyak Masa (Live)\"")+"]","Ana","BANYAK MASA (LIVE AT DEWAN FILHARMONIK)");for(LyricLines x:l)assertTrue(x.rival&&!x.guess);
   try(Web web=new Web("200 OK\r\nContent-Type: application/json",("["+most+"]").getBytes(StandardCharsets.UTF_8))){
-   Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu");until(()->a.lyricCar.line.equals(LyricCar.PAUSE));a.lyricMode.ear.cursor+=20_000_000;until(()->a.lyricCar.line.contains("nombor"));assertTrue("and says that it is not sure",a.lyricCar.line.startsWith("≈ "));a.onDestroy();
+   Audio a=inCar(ERA);singing(a,0);name(a,"Ana","Banyak Masa");until(()->a.lyricCar.line.equals(LyricCar.PAUSE));a.lyricMode.ear.cursor+=20_000_000;until(()->a.lyricCar.line.contains("nombor"));assertTrue("and says that it is not sure",a.lyricCar.line.startsWith("≈ "));a.onDestroy();
   }
  }
  /** Dot's cases: a copy with the words in capitals is no second witness to its times, and a long intro is another time. */
