@@ -23,7 +23,7 @@ final class LyricLines {
     private LyricLines(long[] times, String[] lines, BitSet doubt) {
         this.times = times; this.lines = lines; this.doubt = doubt;
     }
-    LyricLines doubting(BitSet cues) {return new LyricLines(times, lines, cues);}
+    LyricLines doubting(BitSet cues) {LyricLines l = new LyricLines(times, lines, cues); l.length = length; return l;}
     /** The same row with other lines hidden, and everything that is known about it. */
     LyricLines hiding(BitSet cues) {LyricLines l = doubting(cues); l.places = places; l.showing = showing; l.rival = rival; l.guess = guess; l.untimed = untimed; l.album = album; return l;}
     boolean hidden(int i) {return doubt.get(i);}
@@ -48,6 +48,8 @@ final class LyricLines {
     }
     /** The release that this row was taken from, as the catalogue names it. */
     String album = "";
+    /** How long that recording is, ms; 0 when not known. */
+    long length;
     /** What may be on screen for this cue. */
     String shown(int i) {return doubt.get(i) ? "" : lines[i];}
     public static LyricLines parse(String lrc) {

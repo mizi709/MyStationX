@@ -100,7 +100,7 @@ final class LyricMode {
  }
  static java.io.File folder(Context c){return new java.io.File(c.getNoBackupFilesDir(),"songs");}
  static void toggle(Options o){
-  boolean on=!on(o.a);o.p.edit().putBoolean("lyrics",on).apply();if(!on)LyricMemory.erase(folder(o.a));if(o.a.tab==3)o.a.render();
+  boolean on=!on(o.a);o.p.edit().putBoolean("lyrics",on).apply();if(!on){LyricMemory.erase(folder(o.a));LyricPlaces.erase(o.a);}if(o.a.tab==3)o.a.render();
  }
  /** Says what it does and what is sent, whether it is on or off. */
  static void ask(Options o){

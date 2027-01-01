@@ -97,6 +97,22 @@ Step 3 above hid a line in every row when one row spelled it otherwise or had it
 
 Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 recorded songs, with 60 cuts made on purpose. With no false alarm it found 9 of them, after 50 s. That is too little, so it was left out. A tap on the right line corrects the rest of the song.
 
+## Songs that a station cuts
+
+67 songs on MIX, HITZ, LITE, ERA, SINAR, GEGAR, Hot FM and Kool 101, 1 January 2027, afternoon, each against speech recognition. By the title 49 were within 3 s. Most of the other 18 were off by the same time from the first line to the last. Where the title stays on for just the song, the song is then shorter than the record by about as much ("Manifestasi" on Hot FM: 196 s on record, 149 s on air, 34 s off): the station leaves out the intro. So the titles are steady and the songs are not.
+
+| Of the time on air, lyrics within 3 s | |
+| --- | --- |
+| by the title only | 72.5% |
+| with `LyricGate`, as in 0.9.3 | 74.6% |
+| with `LyricLean` and the single too | 77.6% |
+
+- `LyricLean`: three fits in a row at the same place, each at least .5 sure, move lyrics that are approximate anyway. With two in a row more songs that were right went wrong. Right at the end: 54 songs instead of 53.
+- The single: when the first timing is of a recording of more than five minutes and two releases of another are at least 20 s shorter, that one comes first (`LyricSource.timed`). "No Regrets" was then right and "Money For Nothing" 12 s off instead of 128. Of the 289 titles it changes two more, which were not heard. On "No Regrets" the singing later preferred the other version for two minutes.
+- `LyricPlaces`: what the listener taps, and what the singing says with .8 after 90 s, is kept for that station and song. By the singing that would have been 6 songs of the 67, all nearer than their title: five within 1 s, "60'S TV" 5 s off instead of 9. Nobody has yet heard a second play with it.
+
+These rules were chosen on the same 67 songs. Of four Hot FM songs recorded and measured afterwards three were cut; the singing mended one, and none got worse.
+
 ## Songs with different times
 
 Until this was added, rows with other times (`LyricLines.rival`) were never placed without the singing: the text stood still and the car showed nothing. The owner saw it with "It's My Life" (Bon Jovi) on MIX: ten rows begin at 8 s, five follow a video that begins at 34 s. Of the 289 titles 30 were such. Which timings count as settled has not changed, and a copy is still no second witness there. But when nothing is settled, the kind that most releases have, copies included, is a guess (`LyricLines.guess`) and is placed as approximate. It needs three releases and more than any other kind. 20 of the 30 get one; of the other 10, 8 are concerts, where another performance is no guess. None of the other 259 changed.
