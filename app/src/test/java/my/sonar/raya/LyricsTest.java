@@ -558,9 +558,19 @@ public class LyricsTest{
   assertEquals("AMAN RA",LyricSource.first("AMAN RA / AMIR MASDI"));assertEquals("Ana",LyricSource.first("Ana ft. Ani"));assertEquals("Lagu (Live)",LyricSource.plain("Lagu (feat. Ani) (Live)"));
  }
 /** A small web server for one answer; it counts what it is asked. */
- /** No test may ask the real services: an answer from there came into the test after it. */
- static final String NOBODY="http://127.0.0.1:1";
- @org.junit.Before public void alone(){LyricSource.base=LyricCue.base=NOBODY;LyricSource.blocked=0;}
+ /**
+  * No test may reach the real services or stations. On GitHub the player did connect: what ERA was playing at that moment took
+  * the place of the song in the test. Now every other machine is a proxy that never answers, so the player goes on waiting.
+  */
+ static final String NOBODY="http://127.0.0.1:1";private static ServerSocket silent;
+ @org.junit.Before public void alone()throws IOException{
+  LyricSource.base=LyricCue.base=NOBODY;LyricSource.blocked=0;if(silent==null)silent=new ServerSocket(0,4000,InetAddress.getByName("127.0.0.1"));
+  final Proxy away=new Proxy(Proxy.Type.HTTP,new InetSocketAddress("127.0.0.1",silent.getLocalPort()));
+  ProxySelector.setDefault(new ProxySelector(){
+   @Override public List<Proxy> select(URI u){return Collections.singletonList("127.0.0.1".equals(u.getHost())?Proxy.NO_PROXY:away);}
+   @Override public void connectFailed(URI u,SocketAddress a,IOException e){}
+  });
+ }
  static final class Web implements Closeable {
   final ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));final AtomicInteger asked=new AtomicInteger();final AtomicReference<String> seen=new AtomicReference<>("");volatile java.util.concurrent.CountDownLatch hold;
   Web(String head,byte[] body)throws IOException{
@@ -999,15 +1009,7 @@ public class LyricsTest{
   a.select(new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url)));assertEquals(url,a.stream);
  }
  private static String lines(String word){StringBuilder b=new StringBuilder();for(int i=0;i<48;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s %d\n",i*4/60,i*4%60,word,i));return b.toString();}
- private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}for(int i=0;i<200&&!done.call();i++){shadowOf(150);Thread.sleep(50);}assertTrue(state(),done.call());}
- private static String state(){StringBuilder b=new StringBuilder("STATE ");try{
-  Audio a=Audio.live;b.append("audio ").append(a!=null).append(" blocked ").append(LyricSource.blocked-android.os.SystemClock.elapsedRealtime()).append(" base ").append(LyricSource.base);
-  if(a!=null){LyricTitles.Title n=a.lyricMode.titles.now;b.append(" now ").append(n==null?"-":n.artist+"/"+n.title+"/"+n.at+"/"+n.began).append(" cursor ").append(a.lyricMode.ear.cursor).append(" stream ").append(a.stream).append(" line [").append(a.lyricCar.line).append("]");
-   Lyrics f=a.lyricCar.follow;b.append(" follow ").append(f!=null);if(f!=null){b.append(" song ").append(f.song==null?"-":f.song.title).append(" found ").append(f.found().size());for(String x:new String[]{"call","answer","over","stale","busy","shown","placed","open","cue","logged"}){java.lang.reflect.Field q=Lyrics.class.getDeclaredField(x);q.setAccessible(true);Object o=q.get(f);b.append(' ').append(x).append('=').append(o instanceof LyricCall?((LyricCall)o).detail:o);}if(!f.found().isEmpty()){LyricLines l=f.found().get(0);b.append(" first ").append(l.time(0)).append(l.shown(0)).append(" rival ").append(l.rival).append(" last ").append(LyricWords.of(l).last());}}}
-  java.lang.reflect.Field kk=LyricSource.class.getDeclaredField("cache");kk.setAccessible(true);for(Map.Entry<?,?> e:((Map<?,?>)kk.get(null)).entrySet()){java.lang.reflect.Field r=e.getValue().getClass().getDeclaredField("rows"),t=e.getValue().getClass().getDeclaredField("at"),q=e.getValue().getClass().getDeclaredField("detail");r.setAccessible(true);t.setAccessible(true);q.setAccessible(true);b.append("\n kept ").append(e.getKey()).append(" ").append(((List<?>)r.get(e.getValue())).size()).append(" at ").append(t.get(e.getValue())).append(" ").append(q.get(e.getValue()));}b.append("\n clock ").append(android.os.SystemClock.elapsedRealtime());for(Map.Entry<Thread,StackTraceElement[]> t:Thread.getAllStackTraces().entrySet())if(t.getKey().getName().startsWith("lyrics")){b.append("\n").append(t.getKey().getName()).append(t.getKey().getState());for(int i=0;i<Math.min(9,t.getValue().length);i++)b.append("\n  ").append(t.getValue()[i]);}
-  for(StackTraceElement e:new Throwable().getStackTrace())if(e.getClassName().contains("LyricsTest"))b.append("\n at ").append(e.getLineNumber());
- }catch(Exception e){b.append(e);}return b.toString();}
- // the rest for a slow machine, and for a look-up that failed: it is tried again after twenty seconds
+ private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}for(int i=0;i<200&&!done.call();i++){shadowOf(150);Thread.sleep(50);}assertTrue(done.call());} // the rest for a slow machine, and for a look-up that failed: it is tried again after twenty seconds
  private static Web songs()throws IOException{return new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Satu","",lines("satu"))+","+row(2,"Ana","Lagu Dua","",lines("dua"))+"]").getBytes(StandardCharsets.UTF_8));}
  private static void singing(Audio a,int from)throws Exception{ // the line of that second is on
   final long zero=1_000_000_000_000L+from*1_000_000_000L;a.lyricMode.ear.cursor=zero;if(a.lyricMode.titles.now==null){a.lyricMode.titles.put("X","before");shadowOf(600);}
