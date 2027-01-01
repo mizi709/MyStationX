@@ -97,6 +97,16 @@ Step 3 above hid a line in every row when one row spelled it otherwise or had it
 
 Finding such a cut from the last 30 to 60 seconds of singing was tried on 30 recorded songs, with 60 cuts made on purpose. With no false alarm it found 9 of them, after 50 s. That is too little, so it was left out. A tap on the right line corrects the rest of the song.
 
+## When the pieces of HLS name a song
+
+Everything above and below was measured on the plain streams. The app plays HLS. There the sound is byte for byte the same, in numbered pieces of 9.984 s with the same numbers on every server, and each piece has the title that was on at its start. Nine stations were recorded both ways on 1 January 2027, 21:33 to 22:05, and every title was found again in the pieces by its coded frames. Of the first 47 titles the piece named them 0.6 s before to 11.5 s after the plain stream did, 4.0 s on average, spread evenly. With the middle that the app used, 64% were within 3 s. So the shares in the other tables are too good for 0.9.4 as it was: they had to be multiplied by about that.
+
+`LyricSide` takes the title and the two seconds of sound after it from the plain stream, and `LyricHls.place` finds them in the pieces. Only frames that occur once count, and eight must agree, because silent frames are all alike: with the first four frames alone songs were put 5 s wrong. Run against the live stations for eight minutes, nine songs could be compared with the recordings. All were within 2.6 s, which is how often the plain stream can name a title, and six within 1 s. Three connections at once put the same title within 2 s of each other.
+
+How far back pieces can be fetched: 8 or 9 on ERA, SINAR, GEGAR, MIX, HITZ and LITE, 3 or 4 on Hot FM, Kool 101 and Fly FM, tried on up to six servers each. No log with start times was found for these stations: Triton has none of 15 names tried, and the Astro websites' own service gives the title without a time.
+
+Not measured: how well lyrics as a whole keep time in the app with this.
+
 ## Songs that a station cuts
 
 67 songs on MIX, HITZ, LITE, ERA, SINAR, GEGAR, Hot FM and Kool 101, 1 January 2027, afternoon, each against speech recognition. By the title 49 were within 3 s. Most of the other 18 were off by the same time from the first line to the last. Where the title stays on for just the song, the song is then shorter than the record by about as much ("Manifestasi" on Hot FM: 196 s on record, 149 s on air, 34 s off): the station leaves out the intro. So the titles are steady and the songs are not.

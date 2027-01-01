@@ -64,6 +64,12 @@ final class LyricSource {
   String a=first(artist),t=plain(title),key=artist+"|"+title;
   synchronized(ONE){
    Kept k=cache.get(key);if(k!=null&&(!k.rows.isEmpty()||SystemClock.elapsedRealtime()-k.at<NONE)){c.detail="Cache · "+k.detail;return k.rows;}
+   List<LyricLines> shelf=LyricShelf.take(key,false);if(shelf!=null){cache.put(key,new Kept(shelf,SystemClock.elapsedRealtime(),"Kept"));c.detail="Kept";return shelf;}
+   try{out(key,artist,title,a,t,c);return cache.get(key).rows;}
+   catch(Exception e){shelf=LyricShelf.take(key,true);if(shelf==null)throw e;c.detail="Kept, old";return shelf;}
+  }
+ }
+ private static void out(String key,String artist,String title,String a,String t,LyricCall c)throws Exception{
    if(SystemClock.elapsedRealtime()<blocked){c.detail="Rate limited";throw new IOException("asked to wait");}
    List<LyricLines> out=Collections.emptyList();LyricLines words=null;Set<String> asked=new HashSet<>();
    // How a station writes a name can leave the search without an answer. So it is asked in other ways, then without the
@@ -79,8 +85,7 @@ final class LyricSource {
     if(!out.isEmpty()||stats.eligible>0||!stats.validResponse)break;
    }
    if(out.isEmpty()&&words!=null){out=Collections.singletonList(words);c.detail="No times · "+c.detail;}
-   cache.put(key,new Kept(out,SystemClock.elapsedRealtime(),c.detail));return out;
-  }
+   cache.put(key,new Kept(out,SystemClock.elapsedRealtime(),c.detail));LyricShelf.keep(key,out);
  }
  private static List<LyricLines> query(boolean any,String a,String t,String artist,String title,LyricCall c,Stats stats)throws Exception{
   try{

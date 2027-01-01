@@ -1,5 +1,6 @@
 package my.sonar.raya;
 import android.os.*;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
 /**
@@ -30,6 +31,7 @@ final class Lyrics {
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
  private boolean logged;                         // and near enough to go by until the singing or the listener knows better
+ private LyricSide side;private LyricTitles.Title looked;private long unknown,asked;private boolean metered; // see LyricSide
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
@@ -55,7 +57,7 @@ final class Lyrics {
  void look(){if(open)tick();}
  void close(){
   if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
-  if(call!=null)call.cancel();net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
+  if(call!=null)call.cancel();if(side!=null)side.close();side=null;net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
  }
  private void put(LyricLines l){if(up!=l){up=l;screen.lyrics(l);}}
  /** Two new fits must agree before the singing has a say again. */
@@ -118,8 +120,10 @@ final class Lyrics {
    if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
   long wait=500,at=ear.heard();
+  final long late=g==null?0:g.late; // of what the pieces say, which goes for the next song as well
+  if(g!=null)beside(g,at);if(song!=null&&song.exact&&g!=null)g=g.plain;
   stale=song!=null&&stale(song,found);
-  over=g!=null&&edge.over(LyricTitles.change(a.p.getCurrentManifest(),a.p.getCurrentPosition(),song),g.late,SystemClock.elapsedRealtime())||stale;
+  over=g!=null&&edge.over(LyricTitles.change(a.p.getCurrentManifest(),a.p.getCurrentPosition(),song),late,SystemClock.elapsedRealtime())||stale;
   LyricLines l=null;int how=LyricSheet.FREE;long from=0;
   if(at==Long.MIN_VALUE||g==null||over||ear.broken)doubt();
   if(g!=null&&!over&&song!=null&&!found.isEmpty()){
@@ -141,6 +145,40 @@ final class Lyrics {
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
+ /** Keeps LyricSide going, and takes from it what it found out. */
+ private void beside(LyricTitles.Timing g,long at){
+  String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
+  if(side==null)side=new LyricSide();
+  long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());if(n!=null)side.newest=n.newest;
+  boolean is=song!=null&&song.song();
+  if(is&&n!=null&&n.url!=null&&at!=Long.MIN_VALUE&&looked!=song){
+   looked=song;long number=LyricHls.number(n.url);
+   if(song.began){long first=LyricHls.first(a.p.getCurrentManifest(),song);LyricSide.began(a.stream,song.artist,song.title,first>=0?first:number);}
+   else{long ago=LyricSide.ago(a.stream,song,number),piece=at-n.into;if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,n.url,piece);}
+  }
+  if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}
+  if(clock-asked>=10000||asked==0){asked=clock;metered=Guide.metered(a);}
+  if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
+  long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
+  side.want(a.p.isPlaying()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
+  if(a.p.isPlaying())side.others(a.stream,clock);
+ }
+ /** It was on already, but is now known to have begun here. */
+ private void from(LyricTitles.Title t,long began){
+  LyricTitles.Title n=a.lyricMode.titles.began(t,began);if(n==null||song!=t)return;
+  song=looked=n;keep=LyricPlaces.key(a.stream,n.artist,n.title);kept=LyricPlaces.find(a,keep);
+ }
+ private void back(LyricTitles.Title t,String url,long piece){
+  final int generation=a.lyricMode.ear.breaks;final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
+  net.execute(()->{
+   long by;try{by=LyricHls.back(url,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
+   h.post(()->{
+    if(!open||song!=t||generation!=a.lyricMode.ear.breaks)return;
+    if(ago>=0){from(t,piece-ago);tick();}
+    else{LyricTitles.Timing g=LyricTitles.timing(a.stream);if(g!=null)t.before=piece+ago+Math.max(0,-g.early)+3000;}
+   });
+  });
+ }
  /**
   * A title that stays on after the song must have ended: the station stopped sending titles, so nobody knows what is on. The
   * time runs from when the title came, also through pauses, breaks and closing Ambient.
@@ -158,7 +196,7 @@ final class Lyrics {
  /** Where the song may have begun, in presentation milliseconds. */
  static LyricTracker.Range range(LyricTitles.Title t,LyricTitles.Timing g,long cue,long length){
   if(cue!=Long.MIN_VALUE)return new LyricTracker.Range(cue-45000,cue+30000,cue-17000,cue+3000,2000);
-  if(!t.began)return LyricTracker.Range.flat(t.at-length,t.at+10000);
+  if(!t.began)return LyricTracker.Range.flat(t.at-length,Math.max(t.at-length+10000,Math.min(t.at+10000,t.before)));
   return new LyricTracker.Range(t.at-g.late-25000,t.at-g.early+25000,t.at-g.late,t.at-g.early,g.spread);
  }
  private void fit(LyricTitles.Timing g){

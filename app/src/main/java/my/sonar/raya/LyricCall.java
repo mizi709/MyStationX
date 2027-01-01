@@ -16,10 +16,14 @@ final class LyricCall {
  volatile String detail="Connecting";
  LyricCall(Allowed a){allowed=a;}
  /** Asks, and gives the status code. The rest of the answer is in h. */
- int get(String url,int read)throws IOException{
+ int get(String url,int read)throws IOException{return get(url,read,false);}
+ /** The same for a radio stream that also gives the names of its songs. */
+ int icy(String url,int read)throws IOException{return get(url,read,true);}
+ private int get(String url,int read,boolean names)throws IOException{
   check();HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();h=c;
   c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(read);c.setRequestProperty("Connection","close");
   c.setRequestProperty("User-Agent","MyStationX (https://github.com/mizi709/MyStationX)");
+  if(names)c.setRequestProperty("Icy-MetaData","1");
   if(c instanceof HttpsURLConnection)((HttpsURLConnection)c).setSSLSocketFactory(new Sockets(((HttpsURLConnection)c).getSSLSocketFactory()));
   try{c.connect();check();return c.getResponseCode();}
   catch(RuntimeException e){throw new IOException(e);} // HttpURLConnection stumbles when it is cut in the middle

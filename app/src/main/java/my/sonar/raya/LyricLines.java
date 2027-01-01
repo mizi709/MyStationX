@@ -50,6 +50,25 @@ final class LyricLines {
     String album = "";
     /** How long that recording is, ms; 0 when not known. */
     long length;
+    /** As it is, for LyricShelf. Strings are written with their length, as writeUTF takes no long ones. */
+    void write(java.io.DataOutput o) throws java.io.IOException {
+        o.writeInt(times.length);
+        for (int i = 0; i < times.length; i++) {o.writeLong(times[i]); byte[] b = lines[i].getBytes(java.nio.charset.StandardCharsets.UTF_8); o.writeInt(b.length); o.write(b); o.writeBoolean(doubt.get(i));}
+        o.writeInt(places == null ? -1 : places.length);
+        if (places != null) for (int i = 0; i < places.length; i++) {o.writeLong(places[i]); o.writeBoolean(showing != null && showing.get(i));}
+        o.writeBoolean(showing != null); o.writeBoolean(rival); o.writeBoolean(guess); o.writeBoolean(untimed); o.writeLong(length); o.writeUTF(album.length() > 500 ? album.substring(0, 500) : album);
+    }
+    static LyricLines read(java.io.DataInput in) throws java.io.IOException {
+        int n = in.readInt(); if (n < 1 || n > MAX_CUES) throw new java.io.IOException("size");
+        long[] t = new long[n]; String[] s = new String[n]; BitSet d = new BitSet(); int all = 0;
+        for (int i = 0; i < n; i++) {
+            t[i] = in.readLong(); int z = in.readInt(); if (z < 0 || (all += z) > 1048576 || z > 65536 || i > 0 && t[i] < t[i-1]) throw new java.io.IOException("line");
+            byte[] b = new byte[z]; in.readFully(b); s[i] = new String(b, java.nio.charset.StandardCharsets.UTF_8); if (in.readBoolean()) d.set(i);
+        }
+        LyricLines l = new LyricLines(t, s, d); int p = in.readInt(); if (p < -1 || p > MAX_CUES) throw new java.io.IOException("places");
+        BitSet show = new BitSet(); if (p >= 0) {l.places = new long[p]; for (int i = 0; i < p; i++) {l.places[i] = in.readLong(); if (in.readBoolean()) show.set(i);}}
+        if (in.readBoolean()) l.showing = show; l.rival = in.readBoolean(); l.guess = in.readBoolean(); l.untimed = in.readBoolean(); l.length = in.readLong(); l.album = in.readUTF(); return l;
+    }
     /** What may be on screen for this cue. */
     String shown(int i) {return doubt.get(i) ? "" : lines[i];}
     public static LyricLines parse(String lrc) {
