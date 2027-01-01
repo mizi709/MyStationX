@@ -560,14 +560,15 @@ public class LyricsTest{
 /** A small web server for one answer; it counts what it is asked. */
  /**
   * No test may reach the real services or stations. On GitHub the player did connect: what ERA was playing at that moment took
-  * the place of the song in the test. Now every other machine is a proxy that never answers, so the player goes on waiting.
+  * the place of the song in the test. Now they are behind a proxy that never answers, so the player goes on waiting. Only what Robolectric
+  * downloads for itself goes its usual way.
   */
- static final String NOBODY="http://127.0.0.1:1";private static ServerSocket silent;
+ static final String NOBODY="http://127.0.0.1:1";private static ServerSocket silent;private static ProxySelector usual;
  @org.junit.Before public void alone()throws IOException{
-  LyricSource.base=LyricCue.base=NOBODY;LyricSource.blocked=0;if(silent==null)silent=new ServerSocket(0,4000,InetAddress.getByName("127.0.0.1"));
+  LyricSource.base=LyricCue.base=NOBODY;LyricSource.blocked=0;if(usual==null)usual=ProxySelector.getDefault();if(silent==null)silent=new ServerSocket(0,4000,InetAddress.getByName("127.0.0.1"));
   final Proxy away=new Proxy(Proxy.Type.HTTP,new InetSocketAddress("127.0.0.1",silent.getLocalPort()));
   ProxySelector.setDefault(new ProxySelector(){
-   @Override public List<Proxy> select(URI u){return Collections.singletonList("127.0.0.1".equals(u.getHost())?Proxy.NO_PROXY:away);}
+   @Override public List<Proxy> select(URI u){String h=String.valueOf(u.getHost());return h.endsWith(".googleapis.com")||h.endsWith(".maven.org")||h.endsWith(".apache.org")?usual.select(u):Collections.singletonList(h.equals("127.0.0.1")?Proxy.NO_PROXY:away);}
    @Override public void connectFailed(URI u,SocketAddress a,IOException e){}
   });
  }
