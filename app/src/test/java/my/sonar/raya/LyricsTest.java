@@ -558,6 +558,9 @@ public class LyricsTest{
   assertEquals("AMAN RA",LyricSource.first("AMAN RA / AMIR MASDI"));assertEquals("Ana",LyricSource.first("Ana ft. Ani"));assertEquals("Lagu (Live)",LyricSource.plain("Lagu (feat. Ani) (Live)"));
  }
 /** A small web server for one answer; it counts what it is asked. */
+ /** No test may ask the real services: an answer from there came into the test after it. */
+ static final String NOBODY="http://127.0.0.1:1";
+ @org.junit.Before public void alone(){LyricSource.base=LyricCue.base=NOBODY;LyricSource.blocked=0;}
  static final class Web implements Closeable {
   final ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"));final AtomicInteger asked=new AtomicInteger();final AtomicReference<String> seen=new AtomicReference<>("");volatile java.util.concurrent.CountDownLatch hold;
   Web(String head,byte[] body)throws IOException{
@@ -566,7 +569,7 @@ public class LyricsTest{
     OutputStream o=c.getOutputStream();o.write(("HTTP/1.1 "+head+"\r\nContent-Length: "+body.length+"\r\nConnection: close\r\n\r\n").getBytes());o.write(body);
    }catch(Exception gone){}}).start();}}catch(IOException end){}});t.setDaemon(true);t.start();LyricSource.base="http://127.0.0.1:"+s.getLocalPort();LyricSource.blocked=0;
   }
-  public void close()throws IOException{s.close();LyricSource.base="https://lrclib.net";LyricSource.blocked=0;}
+  public void close()throws IOException{s.close();LyricSource.base=NOBODY;LyricSource.blocked=0;}
  }
  static LyricCall yes(){return new LyricCall(()->true);}
  @Test public void waitsWhenTheSourceAsksTo()throws Exception{
@@ -973,7 +976,7 @@ public class LyricsTest{
    // A log that never knows is not asked for ever.
    LyricCue.base=before;int n=late.asked.get();Audio a=radio("X",SURIA);Lyrics x=new Lyrics(a,blind());a.lyricMode.ear.cursor=1_000_000_000_000L;x.open();a.lyricMode.titles.put("Ana","Lagu Log");
    for(int i=0;i<200;i++){shadowOf(1000);Thread.sleep(5);}assertEquals(1+Lyrics.ASKS,late.asked.get()-n);x.close();a.onDestroy();
-  }finally{LyricCue.base="https://np.tritondigital.com";}
+  }finally{LyricCue.base=NOBODY;}
  }
  /** A buffer so full that loading may have stopped does not end in the present. */
  @Test public void aFullBufferSaysNothingAboutThePresent(){
@@ -996,14 +999,7 @@ public class LyricsTest{
   a.select(new Library.Item(new org.json.JSONObject().put("k",0).put("t",name).put("u",url)));assertEquals(url,a.stream);
  }
  private static String lines(String word){StringBuilder b=new StringBuilder();for(int i=0;i<48;i++)b.append(String.format(Locale.ROOT,"[%02d:%02d.00]%s %d\n",i*4/60,i*4%60,word,i));return b.toString();}
- private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}for(int i=0;i<200&&!done.call();i++){shadowOf(5);Thread.sleep(50);}assertTrue(state(),done.call());}
- private static String state(){StringBuilder b=new StringBuilder("STATE ");try{
-  Audio a=Audio.live;b.append("audio ").append(a!=null).append(" blocked ").append(LyricSource.blocked-android.os.SystemClock.elapsedRealtime()).append(" base ").append(LyricSource.base);
-  if(a!=null){LyricTitles.Title n=a.lyricMode.titles.now;b.append(" now ").append(n==null?"-":n.artist+"/"+n.title+"/"+n.at+"/"+n.began).append(" cursor ").append(a.lyricMode.ear.cursor).append(" stream ").append(a.stream).append(" line [").append(a.lyricCar.line).append("]");
-   Lyrics f=a.lyricCar.follow;b.append(" follow ").append(f!=null);if(f!=null){b.append(" song ").append(f.song==null?"-":f.song.title).append(" found ").append(f.found().size());for(String x:new String[]{"call","answer","over","stale","busy","shown","placed","open","cue","logged"}){java.lang.reflect.Field q=Lyrics.class.getDeclaredField(x);q.setAccessible(true);Object o=q.get(f);b.append(' ').append(x).append('=').append(o instanceof LyricCall?((LyricCall)o).detail:o);}if(!f.found().isEmpty()){LyricLines l=f.found().get(0);b.append(" first ").append(l.time(0)).append(l.shown(0)).append(" rival ").append(l.rival).append(" last ").append(LyricWords.of(l).last());}}}
-  for(Map.Entry<Thread,StackTraceElement[]> t:Thread.getAllStackTraces().entrySet())if(t.getKey().getName().startsWith("lyrics")){b.append("\n").append(t.getKey().getName()).append(t.getKey().getState());for(int i=0;i<Math.min(9,t.getValue().length);i++)b.append("\n  ").append(t.getValue()[i]);}
-  for(StackTraceElement e:new Throwable().getStackTrace())if(e.getClassName().contains("LyricsTest"))b.append("\n at ").append(e.getLineNumber());
- }catch(Exception e){b.append(e);}return b.toString();} // the rest for a slow machine: hardly any time passes in the app
+ private static void until(java.util.concurrent.Callable<Boolean> done)throws Exception{for(int i=0;i<80&&!done.call();i++){shadowOf(100);Thread.sleep(20);}for(int i=0;i<200&&!done.call();i++){shadowOf(150);Thread.sleep(50);}assertTrue(done.call());} // the rest for a slow machine, and for a look-up that failed: it is tried again after twenty seconds
  private static Web songs()throws IOException{return new Web("200 OK\r\nContent-Type: application/json",("["+row(1,"Ana","Lagu Satu","",lines("satu"))+","+row(2,"Ana","Lagu Dua","",lines("dua"))+"]").getBytes(StandardCharsets.UTF_8));}
  private static void singing(Audio a,int from)throws Exception{ // the line of that second is on
   final long zero=1_000_000_000_000L+from*1_000_000_000L;a.lyricMode.ear.cursor=zero;if(a.lyricMode.titles.now==null){a.lyricMode.titles.put("X","before");shadowOf(600);}
@@ -1513,7 +1509,7 @@ public class LyricsTest{
   try(ServerSocket s=new ServerSocket(0,50,InetAddress.getByName("127.0.0.1"))){
    List<String> asked=Collections.synchronizedList(new ArrayList<>());Thread t=new Thread(()->{try{while(true)try(Socket c=s.accept()){byte[] b=new byte[4096];int k=c.getInputStream().read(b);String q=new String(b,0,Math.max(0,k),"UTF-8").split("\r")[0];asked.add(q);byte[] o=q.contains("track_name=last+friday+night+tgif&")?some:none;OutputStream out=c.getOutputStream();out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "+o.length+"\r\nConnection: close\r\n\r\n").getBytes());out.write(o);}}catch(IOException end){}});t.setDaemon(true);t.start();
    LyricSource.base="http://127.0.0.1:"+s.getLocalPort();LyricSource.blocked=0;
-   try{assertEquals(asked.toString(),1,LyricSource.find("Katy Perry","Last Friday Nite (TGIF)",yes()).size());assertEquals(2,asked.size());}finally{LyricSource.base="https://lrclib.net";}
+   try{assertEquals(asked.toString(),1,LyricSource.find("Katy Perry","Last Friday Nite (TGIF)",yes()).size());assertEquals(2,asked.size());}finally{LyricSource.base=NOBODY;}
   }
  }
  /** Dot's case: a wrong version sent in twice, under two IDs, against one right row. Copies have one say, also a little shifted. */
@@ -1741,7 +1737,7 @@ public class LyricsTest{
    LyricSource.base="http://127.0.0.1:"+server.getLocalPort();LyricSource.blocked=0;
    LyricCall c=yes();assertEquals(1,LyricSource.find(name,title,c).size());
    assertEquals(2,count.get());assertTrue(c.detail,c.detail.contains("Normalized"));assertTrue(c.detail,c.detail.contains("usable 1"));
-  }finally{LyricSource.base="https://lrclib.net";LyricSource.blocked=0;}
+  }finally{LyricSource.base=NOBODY;LyricSource.blocked=0;}
  }
  static final class SystemClockStep{
   static void settle(Ambient v)throws Exception{for(int i=0;i<12;i++){shadowOf(600);Thread.sleep(25);}}
