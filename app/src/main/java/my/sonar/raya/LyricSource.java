@@ -39,7 +39,7 @@ final class LyricSource {
  private static List<String> names(String artist){
   List<String> out=new ArrayList<>();for(String s:artist.replaceAll("(?i) - topic$","").split(SPLIT))if(!LyricMatch.normalize(s).isEmpty())out.add(s.trim());return out;
  }
- private static final String SPLIT="\\s*(?:/|,|;|&|\\(|(?i: f(?:ea)?t\\.? | featuring | x | and | dan | with | bersama ))\\s*";
+ private static final String SPLIT="\\s*(?:/|,|;|&|\\[\\+\\]|\\+|\\(|(?i: f(?:ea)?t\\.? | featuring | x | and | dan | with | bersama ))\\s*";
  /** Without "(feat. X)" and the like, but a version such as "(Live)" stays. */
  static String plain(String title){return title.replaceAll("(?i)\\s*[\\(\\[（](?:feat|ft)\\b[^\\)\\]）]*[\\)\\]）]","").replaceAll("\\s*[（(][^）)]*[《》][^）)]*[）)]","").trim();}
  private static final java.util.regex.Pattern ASIDE=java.util.regex.Pattern.compile("(?i)\\s*(?:[\\(\\[]([^\\)\\]]*)[\\)\\]]|\\s[-–—|]\\s+(.*)$)"),
@@ -68,6 +68,16 @@ final class LyricSource {
    try{out(key,artist,title,a,t,c);return cache.get(key).rows;}
    catch(Exception e){shelf=LyricShelf.take(key,true);if(shelf==null)throw e;c.detail="Kept, old";return shelf;}
   }
+ }
+ /** How many rows there were when none could be used, and why, as far as it is known. */
+ static String none(String detail){java.util.regex.Matcher m=java.util.regex.Pattern.compile("API (\\d+).*? usable \\d+(?: · (.*))?$").matcher(detail);return m.find()?m.group(1)+(Library.ms?" rekod":" rows")+(m.group(2)==null?"":", "+m.group(2)):"";}
+ /** In a word why a look-up failed. What the server answered is one thing, that there was no answer another. */
+ static String why(String detail,Exception e){
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("HTTP (\\d+)").matcher(detail+" "+e.getMessage());if(detail.contains("Rate limited"))return Library.ms?"server minta tunggu":"server asked to wait";
+  if(m.find()&&!m.group(1).equals("200"))return "HTTP "+m.group(1);
+  if(e instanceof SocketTimeoutException)return "timeout";
+  if(e instanceof UnknownHostException||e instanceof ConnectException||e instanceof NoRouteToHostException)return Library.ms?"tiada sambungan":"no connection";
+  return e.getClass().getSimpleName();
  }
  private static void out(String key,String artist,String title,String a,String t,LyricCall c)throws Exception{
    if(SystemClock.elapsedRealtime()<blocked){c.detail="Rate limited";throw new IOException("asked to wait");}

@@ -105,6 +105,8 @@ Everything above and below was measured on the plain streams. The app plays HLS.
 
 How far back pieces can be fetched: 8 or 9 on ERA, SINAR, GEGAR, MIX, HITZ and LITE, 3 or 4 on Hot FM, Kool 101 and Fly FM, tried on up to six servers each. No log with start times was found for these stations: Triton has none of 15 names tried, and the Astro websites' own service gives the title without a time.
 
+On mobile data, since 0.9.6 only with Data Saver on, `LyricSide.worth` decides when to listen. 0.9.5 was tried live only as on Wi-Fi, and that hid a fault: on 2 January 2027 the nine stations were followed for eight minutes as on mobile data, and none of 15 songs got its place. With 0.9.6 14 of 18 did, in the same time. It listened for 124 to 232 s of 490 s on each station.
+
 Not measured: how well lyrics as a whole keep time in the app with this.
 
 ## Songs that a station cuts
@@ -199,3 +201,13 @@ Cross-validation on 48 songs from earlier recordings, with models trained on few
 The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. A song placed on a repeat of the wrong part remains the likeliest mistake.
 
 What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs.
+
+## The whole app on ten stations, 2 January 2027
+
+A test that is not in this repository ran the real player service in Robolectric on the live stations, with the stations' sound decoded and a car connected, and noted every line that went to the car.
+
+Undisturbed, 0.9.6 before the last four fixes, about 28 minutes on the nine stations with pieces: all 46 songs that began meanwhile and have times at LRCLIB had their lines, 42 of them with an exact start. So the empty screens of the owner's drive do not come from finding songs. The connection was then cut on purpose every 75 s, as the app itself does after a failure. Before the fixes, the app went to the plain stream and had no start for the song; with them, on MIX, ERA and Kool 101, the start stayed within 0.35 s over up to three cuts of the same song. That this is what happened on the road is likely, not proven.
+
+What the stations' lists do: one that was not asked for 80 s came back with `#EXTINF:10,` and no names, 25 s later the names were there again (ERA, Fly FM, Kool 101). Their lists hold three pieces at Fly FM and Kool 101.
+
+The servers of each station are of two groups, `us1` and `us2`. Within a group the pieces are the same; between them the same sound has another number and is cut elsewhere. us2 less us1, by matching frames, on that evening: ERA -7.4 s, SINAR 1.1, GEGAR -40.6, MIX -10.9, HITZ 10.6, LITE 6.1, Hot FM 3.1, Fly FM -2.8, Kool 101 -3.2. A new connection gets either. With the place kept for each group and a cut every 100 s for 26 minutes on ten stations, the start of a song was within 1 s of where it was before in 43 of 43 cases where the same group came again, and apart by the station's own offset, give or take 0.2 s, where the other one came; at GEGAR the other group was not found yet, which is changed since.

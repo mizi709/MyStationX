@@ -197,7 +197,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         lyricCar.drop();history.last="";history.previous=null;
         tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
-        version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
+        version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),Daily.best(this,x)));
         stream=links.get(0);discover(x,false);
         since=SystemClock.elapsedRealtime();dry=reconnects=buffering=0;health.reset();desired=true;recovering=false;item=x;idx=queue.indexOf(x);track=program="";error="";
         artwork=null;startForeground(9,note());metadata();prepare();tools.prayer.plan();
@@ -287,8 +287,10 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void resume(){if(item==null||desired)return;tools.prayer.cancel();tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();tools.prayer.plan();}
     void toggle(){if(requested())pause();else resume();}
+    private boolean sounded;                     // since it was last prepared
     void prepare(){
         if(!desired||item==null||live!=this)return;
+        sounded=false;
         recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if(stream.contains(".m3u8")){
@@ -383,7 +385,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                         if(!offline.equals(error)){error=offline;changed();}
                         h.postDelayed(this,4000);return;
                     }
-                    reconnects++;stream=links.get((links.indexOf(stream)+1)%links.size());prepare();
+                    reconnects++;stream=Routes.next(links,stream,sounded&&LyricMode.on(Audio.this),health.attempts());prepare();
                 }
             },delay);
         }else{
@@ -399,7 +401,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
-        if(b)history.record(this);
+        if(b){sounded=true;history.record(this);}
         Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);

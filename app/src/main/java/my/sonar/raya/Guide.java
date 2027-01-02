@@ -53,6 +53,27 @@ final class Guide {
   if(exists&&age>=0&&age<FRESH)return false;
   return sinceTry<0||sinceTry>=RETRY;
  }
+ /** What carries the internet now, and apart from that whether Android counts it as metered: a phone's hotspot is Wi-Fi and metered. */
+ static String network(android.content.Context c){
+  boolean ms=Library.ms;String by=ms?"tiada rangkaian":"no network";
+  try{
+   android.net.ConnectivityManager m=(android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);boolean cell=false,wifi=false,wire=false,any=false,metered=true;
+   if(android.os.Build.VERSION.SDK_INT>=23){
+    android.net.NetworkCapabilities n=m.getNetworkCapabilities(m.getActiveNetwork());
+    if(n!=null){any=true;metered=!n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);cell=n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR);wifi=n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);wire=n.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET);}
+   }else{
+    android.net.NetworkInfo n=m.getActiveNetworkInfo();if(n!=null){any=true;metered=m.isActiveNetworkMetered();int t=n.getType();cell=t==android.net.ConnectivityManager.TYPE_MOBILE;wifi=t==android.net.ConnectivityManager.TYPE_WIFI;wire=t==android.net.ConnectivityManager.TYPE_ETHERNET;}
+   }
+   if(!any)return by;
+   by=cell&&wifi?"Wi-Fi + "+(ms?"data mobile":"mobile data"):cell?ms?"data mobile":"mobile data":wifi?"Wi-Fi":wire?"Ethernet":ms?"rangkaian lain":"another network";
+   return by+(metered?ms?" (bermeter)":" (metered)":ms?" (tak bermeter)":" (not metered)");
+  }catch(RuntimeException none){return ms?"rangkaian tak diketahui":"network not known";}
+ }
+ /** Android's Data Saver is on and this is mobile data. Without it nothing is spared: the owner wants lyrics on time in the car. */
+ static boolean saving(android.content.Context c){
+  try{return android.os.Build.VERSION.SDK_INT>=24&&metered(c)&&((android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED;}
+  catch(RuntimeException none){return false;}
+ }
  static boolean metered(android.content.Context c){
   try{return ((android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered();}
   catch(RuntimeException e){return true;}

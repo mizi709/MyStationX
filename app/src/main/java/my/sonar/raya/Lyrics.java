@@ -31,7 +31,7 @@ final class Lyrics {
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
  private boolean logged;                         // and near enough to go by until the singing or the listener knows better
- private LyricSide side;private LyricTitles.Title looked;private long unknown,asked;private boolean metered; // see LyricSide
+ private LyricSide side;private LyricTitles.Title looked;private long unknown,asked;private boolean saving;private String way=""; // see LyricSide
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
@@ -56,7 +56,7 @@ final class Lyrics {
  /** Looks now, not at the next tick. */
  void look(){if(open)tick();}
  void close(){
-  if(!open)return;open=false;if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
+  if(!open)return;open=false;LyricLog.flush(a);if(a.lyricMode.ear.out==tap)a.lyricMode.ear.out=null;h.removeCallbacksAndMessages(null);
   if(call!=null)call.cancel();if(side!=null)side.close();side=null;net.shutdownNow();synchronized(queue){queue.clear();}worker.shutdown();shown=null;put(null);screen.state("");
  }
  private void put(LyricLines l){if(up!=l){up=l;screen.lyrics(l);}}
@@ -108,7 +108,7 @@ final class Lyrics {
   LyricTitles.Timing g=a.item==null||a.item.k!=0?null:LyricTitles.timing(a.stream);
   LyricEar.Out want=g==null||ear.broken?null:tap;if(ear.out!=want)ear.out=want;
   // After a break in the sound nothing known about times holds any more.
-  boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;titles.restart();}
+  boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;skew=null;titles.restart();}
   // Raw ICY/ID3 is not always delivered as a complete pair. Reuse the same merged
   // player metadata that drives the track and album cover on the ordinary UI.
   if(g!=null&&titles.now==null){titles.onMediaMetadataChanged(a.p.getMediaMetadata());titles.settle();}
@@ -116,10 +116,10 @@ final class Lyrics {
   if(t!=song){
    if(call!=null)call.cancel();call=null;
    long end=broke||stale||song==null||t==null||g==null?Long.MIN_VALUE:t.at-g.late;worker.execute(()->store(end));
-   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();cue=Long.MIN_VALUE;logged=false;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;lean.clear();picked=false;keep=t!=null&&t.song()&&t.began?LyricPlaces.key(a.stream,t.artist,t.title):"";kept=keep.isEmpty()?null:LyricPlaces.find(a,keep);doubt();gate=new LyricGate();
+   song=t;rows=heard="";found=Collections.emptyList();sung=Collections.emptyList();failures=0;why="";cue=Long.MIN_VALUE;logged=false;edge=new LyricTitles.Edge();next=0;answer=ASKING;placed=null;lean.clear();picked=false;keep=t!=null&&t.song()&&t.began?LyricPlaces.key(a.stream,t.artist,t.title):"";kept=keep.isEmpty()?null:LyricPlaces.find(a,keep);doubt();gate=new LyricGate();
    if(t!=null&&t.song()&&!stale(t,found))ask(t,g.triton,0);
   }
-  long wait=500,at=ear.heard();
+  long wait=500,at=ear.heard(),clock=SystemClock.elapsedRealtime();if(clock-asked>=10000||asked==0){asked=clock;way=Guide.network(a);saving=Guide.saving(a);}
   final long late=g==null?0:g.late; // of what the pieces say, which goes for the next song as well
   if(g!=null)beside(g,at);if(song!=null&&song.exact&&g!=null)g=g.plain;
   stale=song!=null&&stale(song,found);
@@ -142,25 +142,40 @@ final class Lyrics {
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
   if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival&&!l.guess?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":kept!=null&&LyricPlaces.row(kept,found)!=null?"as last time":l!=null&&l.guess?"most releases":logged?"by the log":"by title")+" · "+rows+heard);
+  if(g!=null&&song!=null&&song.song()&&!over&&(l!=null||found.isEmpty()))note(how);else LyricLog.flush(a); // not after the last line, when nothing is placed any more
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
+ private LyricTitles.Title titled;
+ private Long skew;                              // the station's clock less that of the sound, until the sound breaks off
  /** Keeps LyricSide going, and takes from it what it found out. */
  private void beside(LyricTitles.Timing g,long at){
   String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
-  if(side==null)side=new LyricSide();
-  long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());if(n!=null)side.newest=n.newest;
-  boolean is=song!=null&&song.song();
+  if(side==null)side=new LyricSide();side.at(plain);
+  long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());
+  if(n!=null){if(side.newest!=null&&!n.newest.equals(side.newest)&&LyricSide.clock(a.stream,n.newest)){looked=null;skew=null;}if(song!=null&&song==looked&&song.began&&!n.newest.equals(side.newest))LyricSide.still(a.stream,song,n.newest);side.newest=n.newest;} // it has just come
+  boolean is=song!=null&&song.song();if(song!=null&&song!=titled){titled=song;LyricSide.on(a.stream,song);}
   if(is&&n!=null&&n.url!=null&&at!=Long.MIN_VALUE&&looked!=song){
-   looked=song;long number=LyricHls.number(n.url);
-   if(song.began){long first=LyricHls.first(a.p.getCurrentManifest(),song);LyricSide.began(a.stream,song.artist,song.title,first>=0?first:number);}
-   else{long ago=LyricSide.ago(a.stream,song,number),piece=at-n.into;if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,n.url,piece);}
+   looked=song;long here=LyricHls.number(n.url)*LyricHls.PIECE+n.into-at; // from the clock of the sound to the station's own, ms
+   if(song.began){
+    // The player counts 10 s for what lasts 9.984, so after hours it is some pieces off. The last name that came says it better: it came with the start of a piece.
+    long number=Math.round((song.at+(skew==null?here:skew))/(double)LyricHls.PIECE),first=LyricHls.first(a.p.getCurrentManifest(),song);if(first>=0)number=first;
+    skew=number*LyricHls.PIECE-song.at;LyricSide.began(a.stream,song.artist,song.title,number,n.newest);
+   }else{
+    if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.since(a.stream,n.url,song,now);
+    Long since=LyricSide.exact(a.stream,n.url,song,now);
+    if(since!=null){LyricSide.found(a.stream,song,n.newest);from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
+    else if(ago>=0)from(song,at-ago);
+    else{
+     final LyricTitles.Title was=song;side.compare(plain,n.url,()->h.post(()->{if(open&&song==was&&!was.began)looked=null;})); // and then once more
+     back(song,LyricHls.other(n.url,number),piece);
+    }
+   }
   }
-  if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}
-  if(clock-asked>=10000||asked==0){asked=clock;metered=Guide.metered(a);}
+  if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE&&skew!=null){Long late=side.late(song,song.at+skew);if(late!=null){song.at-=late;song.exact=true;}}
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
   long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
-  side.want(a.p.isPlaying()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
+  side.want(a.p.getPlayWhenReady()&&LyricSide.worth(saving,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
   if(a.p.isPlaying())side.others(a.stream,clock);
  }
  /** It was on already, but is now known to have begun here. */
@@ -169,12 +184,12 @@ final class Lyrics {
   song=looked=n;keep=LyricPlaces.key(a.stream,n.artist,n.title);kept=LyricPlaces.find(a,keep);
  }
  private void back(LyricTitles.Title t,String url,long piece){
-  final int generation=a.lyricMode.ear.breaks;final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
+  final int generation=a.lyricMode.ear.breaks,era=LyricSide.epoch();final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
   net.execute(()->{
-   long by;try{by=LyricHls.back(url,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
+   long by;try{by=LyricHls.back(url,t,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
    h.post(()->{
-    if(!open||song!=t||generation!=a.lyricMode.ear.breaks)return;
-    if(ago>=0){from(t,piece-ago);tick();}
+    if(!open||song!=t||generation!=a.lyricMode.ear.breaks||era!=LyricSide.epoch())return;
+    if(ago>=0){from(t,piece-ago);if(song.began&&skew!=null)LyricSide.began(a.stream,song.artist,song.title,Math.round((piece-ago+skew)/(double)LyricHls.PIECE),url);tick();}
     else{LyricTitles.Timing g=LyricTitles.timing(a.stream);if(g!=null)t.before=piece+ago+Math.max(0,-g.early)+3000;}
    });
   });
@@ -236,14 +251,17 @@ final class Lyrics {
  private void ask(LyricTitles.Title t,String mount,int attempt){
   LyricCall c=call=new LyricCall(()->open&&LyricMode.on(a));
   net.execute(()->{
-   List<LyricLines> l=Collections.emptyList();boolean error=false;long began=0;
-   try{l=LyricSource.find(t.artist,t.title,c);}catch(Exception e){error=true;c.detail=c.detail+" · "+e.getClass().getSimpleName();}
+   List<LyricLines> l=Collections.emptyList();boolean error=false;String bad="";long began=0;
+   try{l=LyricSource.find(t.artist,t.title,c);}catch(Exception e){error=true;bad=LyricSource.why(c.detail,e)+", "+Guide.network(a);c.detail=c.detail+" · "+e.getClass().getSimpleName();}
    if(!l.isEmpty()&&!l.get(0).untimed&&mount!=null)try{began=LyricCue.began(mount,t.artist,t.title,c);}catch(Exception none){}
    List<float[]> m=new ArrayList<>();for(LyricLines x:l)m.add(LyricTracker.sung(x,1200));
-   List<LyricLines> got=l;boolean failed=error;long since=began;
+   List<LyricLines> got=l;boolean failed=error;long since=began;String reason=bad;
    h.post(()->{
     if(!open||call!=c)return;
-    if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
+    if(failed){failures++;why=reason;}
+    if(failed&&attempt<TRIES){ // on the road the connection may be back later in the song
+     h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);if(attempt>=2){rows=c.detail;answer=FAILED;tick();}return;
+    }
     cue(since);if(mount!=null&&!got.isEmpty()&&!got.get(0).untimed&&cue==Long.MIN_VALUE)again(t,mount,c,1);
     rows=c.detail;answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
    });
@@ -274,6 +292,20 @@ final class Lyrics {
   if(behind==androidx.media3.common.C.TIME_UNSET)behind=buffered;long ago=now-since;
   return since==0||speaker==Long.MIN_VALUE||behind<0||behind>900000||ago<-30000||ago>1200000?Long.MIN_VALUE:speaker+behind-ago;
  }
+ /** The history's ID of the song that the engine is at; empty while the two are not at the same one. */
+ private String id(){return song==null||!song.song()?"":a.history.play(a,song.artist,song.title);}
+ private LyricLog.Play play;private int had;private int failures;private String why="";
+ /** What is noted of this play; null when the history has no row for it yet. */
+ private LyricLog.Play play(){String i=id();if(i.isEmpty())return null;if(play==null||!play.id.equals(i)){play=LyricLog.play(a,i);had=a.reconnects;}return play;}
+ /** A screen says that it got this line. */
+ void sent(boolean car,int line){LyricLog.Play p=play();if(p!=null)p.sent(car,line);}
+ private void note(int how){
+  LyricLog.Play p=play();if(p==null)return;
+  if(answer!=ASKING)p.state=answer==FAILED?"failed":answer==NONE||found.isEmpty()?"none":found.get(0).untimed?"untimed":how==LyricSheet.FREE?found.get(0).rival&&!found.get(0).guess?"differ":"start"
+   :picked?"tapped":shown!=null?"sung":song.exact?"exact":"title";
+  if(a.reconnects>had)p.drops+=a.reconnects-had;had=a.reconnects;p.failures+=failures;failures=0;if(!why.isEmpty())p.why=why;p.rows=answer==NONE?LyricSource.none(rows):"";
+  p.link=LyricLog.Play.then(p.link,LyricSide.plain(a.stream)!=null?"HLS":"ICY");p.net=LyricLog.Play.then(p.net,way+(saving?" · Data Saver":""));p.car(a.lyricCar.connected!=0&&a.lyricCar.follow==this);LyricLog.note(a,p);
+ }
  /** What to tell the listener while there are no lyrics; empty when there is nothing to tell. */
  static String message(boolean station,boolean song,int answer){
   boolean ms=Library.ms;
@@ -290,6 +322,7 @@ final class Lyrics {
   screen.state(now-saidAt<SAY?s:"");
  }
  /** Milliseconds: a message stays up; a finger comes after the ear; lyrics stay after their last line. */
+ static final int TRIES=14;                       // of a look-up that fails, 20 s apart
  static final int SAY=20000,LATER=800,END=15000,LONGEST=600000;
  /** On Suria FM a song is heard this long after the log says it began, see QA/lyrics; and how often and how far apart the log is asked again. */
  static final int LOGGED=1500,ASKS=6,WAIT=8000;

@@ -37,8 +37,17 @@ final class SongLog {
    }catch(Exception ignored){}
   });
  }
+ /** The row of what is on now is gone: nothing more is noted of this play. */
+ void cleared(){id="";}
  void record(Audio a){
-  if(a.item==null||a.item.k!=0||!a.p.isPlaying()||a.song.label.isEmpty())return;
+  if(a.p.isPlaying())heard(a);
+ }
+ /** The ID of the row of what is on now, if it is this song; otherwise empty. */
+ String play(Audio a,String artist,String title){
+  return a.item!=null&&!id.isEmpty()&&last.equals(a.item.t+"\n"+a.song.label)&&LyricMatch.normalize(a.song.label.replace('•',' ')).equals(LyricMatch.normalize(artist+" "+title))?id:"";
+ }
+ void heard(Audio a){
+  if(a.item==null||a.item.k!=0||a.song.label.isEmpty())return;
   String name=a.item.t,track=a.song.label,key=name+"\n"+track;
   Bitmap art=a.song.cover;
   boolean add=!key.equals(last);
@@ -90,13 +99,15 @@ final class SongLog {
      ImageView image=new ImageView(a);row.addView(image,a.dp(48),a.dp(48));a.space(row,12);
      LinearLayout lines=a.line(true);
      TextView song=a.txt("",14,a.white,true);song.setSingleLine(false);song.setMaxLines(2);
-     lines.addView(song);lines.addView(a.txt("",12,a.muted,false));row.addView(lines,a.weight(-2));
+     TextView more=a.txt("",12,a.muted,false);more.setSingleLine(false);more.setMaxLines(8);more.setEllipsize(null); // what became of the lyrics must not be cut
+     lines.addView(song);lines.addView(more);row.addView(lines,a.weight(-2));
     }
     JSONObject r=getItem(i);String key=r.optString("id");
     ImageView image=(ImageView)row.getChildAt(0);
     LinearLayout lines=(LinearLayout)row.getChildAt(2);
+    String lyric=LyricLog.of(a,key,r.optString("station"),r.optLong("time"));
     ((TextView)lines.getChildAt(0)).setText(r.optString("track"));
-    ((TextView)lines.getChildAt(1)).setText(r.optString("station")+"  ·  "+date.format(new Date(r.optLong("time"))));
+    ((TextView)lines.getChildAt(1)).setText(r.optString("station")+"  ·  "+date.format(new Date(r.optLong("time")))+(lyric.isEmpty()?"":"\n"+lyric));
     image.setTag(key);image.setImageDrawable(null);image.setBackground(a.shape(a.card,10));image.setClipToOutline(true);
     File thumb=file(a,key);
     worker.execute(()->{
@@ -110,7 +121,7 @@ final class SongLog {
    .setTitle((ms?"Sejarah lagu":"Song history")+"  ·  "+history.rows.length())
    .setAdapter(history.adapter,(dialog,i)->{
      JSONObject r=history.rows.optJSONObject(i);
-     new AlertDialog.Builder(a).setTitle(r.optString("station")).setMessage(r.optString("track"))
+     new AlertDialog.Builder(a).setTitle(r.optString("station")).setMessage(r.optString("track")+"\n\n"+LyricLog.of(a,r.optString("id"),r.optString("station"),r.optLong("time")))
       .setPositiveButton(ms?"Salin":"Copy",(d,n)->{
        android.content.ClipboardManager c=(android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE);
        c.setPrimaryClip(android.content.ClipData.newPlainText("MyStationX",r.optString("track")));
@@ -119,7 +130,7 @@ final class SongLog {
    .setNeutralButton(ms?"Padam semua":"Clear all",(d,n)->new AlertDialog.Builder(a)
      .setMessage(ms?"Padam sejarah lagu pada peranti ini?":"Clear song history on this device?")
      .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(q,k)->{
-      SharedPreferences p=a.prefs;Context app=a.getApplicationContext();
+      SharedPreferences p=a.prefs;Context app=a.getApplicationContext();LyricLog.erase(app);Audio on=Audio.live;if(on!=null)on.history.cleared(); // here, for the record is of this thread
       worker.execute(()->{
        JSONArray all=entries(p);p.edit().remove(KEY).apply();
        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);if(r!=null)file(app,r.optString("id")).delete();}

@@ -25,7 +25,11 @@ final class LyricHls {
    last=androidx.media3.common.util.UriUtil.resolve(p.baseUri,s.url);long in=position-s.relativeStartTimeUs/1000;
    if(in>=0&&in<s.durationUs/1000){url=last;into=in;}
   }
-  return last==null||number(last)<0?null:new Now(url,last,into);
+  if(last==null||number(last)<0)return null;
+  if(url==null&&position<0&&position>-600000){ // heard so late that the list has dropped it: Hot FM, Fly FM and Kool 101 list half a minute
+   String first=androidx.media3.common.util.UriUtil.resolve(p.baseUri,p.segments.get(0).url);long n=(PIECE-1-position)/PIECE;url=other(first,number(first)-n);into=position+n*PIECE;
+  }
+  return new Now(url,last,into);
  }
  /**
   * The first piece that the playlist gives to this song, after one of something else; -1 when it does not show that. Better than asking where the
@@ -34,17 +38,18 @@ final class LyricHls {
  static long first(Object manifest,LyricTitles.Title t){
   if(!(manifest instanceof HlsManifest))return -1;
   boolean other=false;for(HlsMediaPlaylist.Segment s:((HlsManifest)manifest).mediaPlaylist.segments){
-   Matcher m=NAMED.matcher(s.title),b=BY.matcher(s.title);String title=m.find()?m.group(1):"",artist=b.find()?b.group(1):"";
+   Matcher m=NAMED.matcher(s.title),b=BY.matcher(s.title);String title=m.find()?m.group(1):null,artist=b.find()?b.group(1):"";if(title==null){other=false;continue;}
    String[] pair=Smart.song(artist,title);if(pair!=null){artist=pair[0];title=pair[1];}
    boolean is=LyricMatch.normalize(title).equals(LyricMatch.normalize(t.title))&&LyricMatch.artistKey(artist).equals(LyricMatch.artistKey(t.artist));
    if(is)return other?number(s.url):-1;other=true;
   }
   return -1;
  }
- static final class Item {final String artist,title,url;final long number;Item(String a,String t,String u){artist=a;title=t;url=u;number=number(u);}}
+ /** named: the list says what is on, be it nothing. One that was not asked for a minute or so has no names at first, whatever is on. */
+ static final class Item {final String artist,title,url;final boolean named;final long number;Item(String a,String t,String u,boolean n){artist=a;title=t;url=u;named=n;number=number(u);}}
  static List<Item> items(String playlist,String base){
   List<Item> out=new ArrayList<>();Matcher m=ITEM.matcher(playlist);
-  while(m.find()){Matcher t=NAMED.matcher(m.group(1)),b=BY.matcher(m.group(1));String u=androidx.media3.common.util.UriUtil.resolve(base,m.group(2).trim());if(number(u)>=0)out.add(new Item(b.find()?b.group(1).trim():"",t.find()?t.group(1).trim():"",u));}
+  while(m.find()){Matcher t=NAMED.matcher(m.group(1)),b=BY.matcher(m.group(1));String u=androidx.media3.common.util.UriUtil.resolve(base,m.group(2).trim());boolean named=t.find();if(number(u)>=0)out.add(new Item(b.find()?b.group(1).trim():"",named?t.group(1).trim():"",u,named));}
   return out;
  }
  /** Artist, title and clock (90 kHz, or -1) as the piece itself has them, from its first bytes; null when they are not there. */
@@ -70,8 +75,12 @@ final class LyricHls {
   String s=new String(b,i+1,n-1,c);int z=s.indexOf('\0');return (z<0?s:s.substring(0,z)).trim();
  }
  /** How long before the piece at url its song was first named, ms; or, when that is further back than can be fetched, how long it was at least, as a negative number (never 0). */
- static long back(String url,LyricCall c)throws IOException{
-  long n=number(url);Head first=fetch(url,c);if(first==null||first.title.isEmpty())throw new IOException("no name");long by=0;
+ static long back(String url,LyricCall c)throws IOException{return back(url,null,c);}
+ /** of: the song that it must be, or the place was wrong and nothing is known. */
+ static long back(String url,LyricTitles.Title of,LyricCall c)throws IOException{
+  long n=number(url);Head first=fetch(url,c);if(first==null||first.title.isEmpty())throw new IOException("no name");
+  if(of!=null){String[] p=Smart.song(first.artist,first.title);if(p==null)p=new String[]{first.artist,first.title};if(!LyricMatch.artistKey(p[0]).equals(LyricMatch.artistKey(of.artist))||!LyricMatch.normalize(p[1]).equals(LyricMatch.normalize(of.title)))throw new IOException("another song");}
+  long by=0;
   for(int k=1;k<=BACK;k++){
    Head h=fetch(other(url,n-k),c);if(h==null)break;if(!h.same(first))return by;
    long ticks=first.clock-h.clock;by=first.clock>=0&&h.clock>=0&&ticks>0&&Math.abs(ticks/90-k*(long)PIECE)<2000?ticks/90:k*(long)PIECE;

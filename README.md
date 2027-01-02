@@ -2,13 +2,27 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.5 updates 0.9.4 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.6 updates 0.9.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
 **On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.9.6 • Lyrics on time on mobile data too
+
+- **Mobile data is treated like Wi-Fi:** the second stream is listened to all the time while lyrics are looked at, some 29 MB an hour more. Only with Android's Data Saver on does the app listen less, as 0.9.5 was meant to on all mobile data. Where the connection drops, it no longer gives up after four tries.
+- **Fixed: a lost connection took the lyrics away until the next song.** The sound starts anew then, and the app no longer knew when the song had begun. It now remembers that, for this play of the song, and goes on at the right line. The stations' servers are of two groups that cut and number the same sound differently, from one second apart to forty; the app keeps the place for both, also when changing stations.
+- **Fixed: one lost connection moved a station to its plain stream for good.** That stream was kept as the first choice also for the next time, and there the app knows nothing of the pieces that 0.9.5 works with. ERA, SINAR, GEGAR, MIX, HITZ, LITE, Hot FM, Fly FM and Kool 101 now begin with the pieces. A link that has just played is tried again after a failure, at most twice; when that try stays silent, the next one is the plain stream. With lyrics off all this is as in 0.9.5.
+- **Fixed: lyrics minutes off after changing stations.** A station's list that nobody asked for about a minute comes without names. The app took the return of the name for the beginning of the song.
+- **Fixed: after an hour or more** the app could take a song to have begun in the wrong piece, because the player counts ten seconds for what lasts 9.984.
+- **Fixed: on mobile data 0.9.5 never found out exactly when a song began.** It stopped listening to the second stream the moment a new name came, before the sound that it needed, and a station's jingle made it stop for a minute. So in the car nothing was better than in 0.9.4. Run on the nine live stations in that sparing way: 0 of 15 songs before, 14 of 18 now. The others began too soon after tuning in, after a long break, or earlier than expected. On Kool 101 the same afternoon the titles of 13 songs came 2.1 to 9.9 s late in the pieces; the app reckoned with 2.
+- **Duets on Kool 101,** written "NAJWA LATIF [+] SLEEQ", are found.
+- **Lyrics without times:** the car now says so for 20 seconds in place of an empty screen. LRCLIB has only the words of some songs, more often of older Malay ones.
+- **Song history says what became of the lyrics** each time that a song was played, kept by the ID of that play. Apart from each other: LRCLIB could not be asked, and why; no match; no times; start not known, estimated or exact; how many lines went to the car and to Ambient; Wi-Fi or mobile data; metered or not. A line that was sent is not proof that the car showed it. On the device only. The first version matched by name within 20 minutes and could tell of another station's play, found by another AI (Dot) in review.
+- **A look-up that fails is tried again** every 20 seconds for about five minutes, not three times only.
+- **Still open:** those songs, and what 0.9.5 and 0.9.4 list. Not tested on a device. Dot audited the whole at commit 80e83f8 and found five faults, all fixed since: clearing the history could end the app, the second stream could stay silent for good after a pause, a song played twice within minutes could get the first one's place, a station's list was ignored when other servers sent it, and the record of a song was lost when Ambient was opened again. A second audit, of 446acaf, closed three and found two cases still open, fixed since: coming back to a station where the same song is played again, and an answer that arrives after what it is about was thrown away. What came after 446acaf has not been audited.
 
 ## 0.9.5 • Lyrics on time
 
