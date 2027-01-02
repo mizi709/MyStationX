@@ -2,13 +2,19 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.6 updates 0.9.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.7 updates 0.9.6 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
 **On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.9.7 • The widget on time
+
+- **Fixed: the widget counted below zero** after a prayer time came. The launcher counts by itself, and Android called the app late to go on to the next time: since Android 14 a new app is not allowed exact alarms until the user says so, and without them a call may come up to an hour late. On Android 13 and later the app now has them from the start (`USE_EXACT_ALARM`, a new permission that Google Play gives only to clocks and calendars). On Android 12 it stays as it was. The same alarm is used for all six times and for the prayer alerts.
+- **Widget diagnostics** say whether exact alarms are allowed and how late Android was with the last change. A phone that holds apps back to save power can still be late.
+- Not tested on a device.
 
 ## 0.9.6 • Lyrics on time on mobile data too
 

@@ -25,8 +25,10 @@ public class Reminders extends BroadcastReceiver {
   Context app=c.getApplicationContext();
   io.execute(()->{schedule(app);try{refresh(app,false);}catch(RuntimeException ignored){}});
  }
- static PendingIntent token(Context c,String zone,long at){
-  Intent intent=new Intent(c,Reminders.class).setAction(FIRE).putExtra("zone",zone).putExtra("at",at);
+ static PendingIntent token(Context c,String zone,long at){return token(c,zone,at,0);}
+ /** due: when Android was asked to call, to see how late it is. */
+ static PendingIntent token(Context c,String zone,long at,long due){
+  Intent intent=new Intent(c,Reminders.class).setAction(FIRE).putExtra("zone",zone).putExtra("at",at).putExtra("due",due);
   return PendingIntent.getBroadcast(c,731,intent,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
  }
  /**
@@ -55,7 +57,7 @@ public class Reminders extends BroadcastReceiver {
     try{turn=WidgetPlan.of(month,zone,now).turn;}catch(Exception missing){}
     if(turn<at){at=turn;mark=mark==0?0:-1;exact=true;}
    }
-   PendingIntent alarm=token(c,zone,mark);
+   PendingIntent alarm=token(c,zone,mark,at);
    if(exact&&precise(c))try{
     if(Build.VERSION.SDK_INT>=23)m.setExactAndAllowWhileIdle(0,at,alarm);else m.setExact(0,at,alarm);return;
    }catch(SecurityException ignored){}
@@ -75,9 +77,10 @@ public class Reminders extends BroadcastReceiver {
  public void onReceive(Context c,Intent i){
   // On the main thread: two clock readings and a queue, no storage.
   if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))started.compareAndSet(null,new long[]{clock.now(),uptime.now()});
-  PendingResult pending=goAsync();
+  PendingResult pending=goAsync();final long came=clock.now(),due=FIRE.equals(i.getAction())?i.getLongExtra("due",0):0;
   try{worker.execute(()->{
    try{
+    if(due>0)prefs(c).edit().putLong("alarmDue",due).putLong("alarmLate",came-due).apply(); // for the widget's diagnostics
     schedule(c);refresh(c,FIRE.equals(i.getAction())&&i.getLongExtra("at",0)==0);PrayerWidget.draw(c.getApplicationContext());
    }catch(Exception e){android.util.Log.w("Prayer","Cannot update",e);}finally{pending.finish();}
   });}catch(RuntimeException refused){android.util.Log.w("Prayer","Cannot start",refused);pending.finish();}

@@ -268,6 +268,26 @@ public class PrayerWidgetTest{
   try{alertDay(1,16,40);assertEquals(at(16,41),doze());clock(16,49,0);Reminders.schedule(c);assertEquals("Asar",shown());}
   finally{org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);}
  }
+ /** From Android 13 on nobody has to allow it. Without it Android may come an hour late, and the launcher counts on below zero. */
+ @Test @Config(sdk={31,33,35}) public void exactAlarmsNeedNoPermissionFromTheUser()throws Exception{
+  List<String> asked=Arrays.asList(c.getPackageManager().getPackageInfo(c.getPackageName(),android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions);
+  assertTrue(asked.contains("android.permission.USE_EXACT_ALARM"));assertEquals("Android 12 has only this one",Build.VERSION.SDK_INT<33,asked.contains("android.permission.SCHEDULE_EXACT_ALARM"));
+ }
+ /** The owner saw Isha at -33. All seven changes of a day go the same way: called on the minute, and then it counts to the next. */
+ @Test public void everyChangeIsCalledOnTheMinuteAndCountsOn()throws Exception{
+  org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true); // Robolectric does not look at the permission
+  place();Reminders.prefs(c).edit().putString("zone","KDH04").putString("monthKDH04",raw).putLong("updatedKDH04",at(0,0)).commit();clock(0,0,0);PrayerWidget.draw(c);
+  WidgetPlan day=WidgetPlan.of(raw,"KDH04",at(0,0));
+  for(int n=0;n<6;n++){
+   long when=WidgetPlan.at(calendar(),day.times[n]);assertEquals(WidgetPlan.bm[n],when,doze());
+   org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm a=null;for(org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm x:alarms())if(x.isAllowWhileIdle())a=x;
+   assertEquals("exact",0,a.getWindowLengthMs());Intent call=Shadows.shadowOf(a.operation).getSavedIntent();assertEquals(when,call.getLongExtra("due",0));
+   int m=PrayerMath.minutes(day.times[n]);clock(m/60,m%60,n==5?33:0);new Reminders().onReceive(c,call);for(int i=0;i<200&&doze()==when;i++)Thread.sleep(20);
+   WidgetPlan now=WidgetPlan.of(raw,"KDH04",Reminders.clock.now());assertTrue(WidgetPlan.bm[n]+" counts to the next",now.nextAt>Reminders.clock.now());assertTrue(doze()>Reminders.clock.now());
+  }
+  String s=WidgetSetup.report(c);assertTrue(s,s.contains("Exact alarms: yes")&&s.contains("came 33 s late"));
+ }
+ private static Calendar calendar(){Calendar d=Calendar.getInstance(Times.MY,Locale.US);d.setTimeInMillis(at(0,0));return d;}
  /** Alerts and widget share one Doze alarm; the one that moves the sun never wakes the phone. */
  @Test public void oneDozeAlarm()throws Exception{
   Calendar day=Times.now();
