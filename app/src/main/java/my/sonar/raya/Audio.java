@@ -287,8 +287,10 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
     }
     void resume(){if(item==null||desired)return;tools.prayer.cancel();tools.waiting=-1;version++;desired=true;health.reset();discover(item,false);prepare();tools.prayer.plan();}
     void toggle(){if(requested())pause();else resume();}
+    private boolean sounded;                     // since it was last prepared
     void prepare(){
         if(!desired||item==null||live!=this)return;
+        sounded=false;
         recovering=false;error="";health.interrupt();h.removeCallbacksAndMessages(null);
         MediaItem.Builder media=new MediaItem.Builder().setUri(stream);
         if(stream.contains(".m3u8")){
@@ -383,7 +385,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                         if(!offline.equals(error)){error=offline;changed();}
                         h.postDelayed(this,4000);return;
                     }
-                    reconnects++;stream=links.get((links.indexOf(stream)+1)%links.size());prepare();
+                    reconnects++;stream=Routes.next(links,stream,sounded,health.attempts());prepare();
                 }
             },delay);
         }else{
@@ -399,7 +401,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         if(state==Player.STATE_ENDED)fail();else changed();
     }
     public void onIsPlayingChanged(boolean b){
-        if(b)history.record(this);
+        if(b){sounded=true;history.record(this);}
         Updates.activityChanged(this);
         if(tools!=null)tools.tickSoon();
         if(b&&desired&&!recovering&&item!=null)Daily.success(this,item,stream);

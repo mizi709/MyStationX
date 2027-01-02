@@ -17,6 +17,8 @@ final class LyricLog {
   /** asking, failed, none, untimed, differ, start, title, exact, sung, tapped */
   String state="asking";
   String why="";                                  // of the last look-up that failed
+  int drops;                                      // how often the sound was started anew
+  String link="";                                 // HLS with its pieces, or the plain stream
   int failures;                                   // also of a song whose lyrics came in the end
   String net="";private final BitSet car=new BitSet(),phone=new BitSet();private boolean hadCar;
   Play(String i){id=i;}
@@ -24,7 +26,7 @@ final class LyricLog {
   void sent(boolean toCar,int line){if(line>=0)(toCar?car:phone).set(line);}
   void car(boolean on){hadCar|=on;}
   private String json(){
-   try{return new JSONObject().put("s",state).put("w",why).put("f",failures).put("n",net).put("c",hadCar||!car.isEmpty()?car.cardinality():-1).put("p",phone.cardinality()).toString();}catch(JSONException never){return "{}";}
+   try{return new JSONObject().put("s",state).put("w",why).put("f",failures).put("n",net).put("d",drops).put("l",link).put("c",hadCar||!car.isEmpty()?car.cardinality():-1).put("p",phone.cardinality()).toString();}catch(JSONException never){return "{}";}
   }
  }
  private static Play last;private static String written="";private static long at;
@@ -66,7 +68,7 @@ final class LyricLog {
    :s.equals("sung")?t("found, placed by the singing","jumpa, ikut nyanyian"):s.equals("tapped")?t("found, placed by your tap","jumpa, ikut tap"):s);
   if(f>0)b.append(" · ").append(t("failed ","gagal ")).append(f).append("x").append(w.isEmpty()?"":" ("+w+")");
   b.append("\n").append(t("Lines sent: ","Baris dihantar: "));if(c>=0)b.append(t("car ","kereta ")).append(c).append(", ");b.append(t("Ambient ","Ambient ")).append(p);
-  return b.append("\n").append(x.optString("n")).toString();
+  return b.append("\n").append(x.optString("n")).append(x.optString("l").isEmpty()?"":" · "+x.optString("l")).append(x.optInt("d")>0?t(" · started anew "," · sambung semula ")+x.optInt("d")+"x":"").toString();
  }
  private static boolean stations(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\b(era|sinar|gegar|mix|hitz|lite|hot|fly|kool|suria)\\b.*");}
  static void erase(Context c){last=null;written="";store(c).edit().clear().apply();}

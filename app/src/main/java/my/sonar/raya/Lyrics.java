@@ -108,7 +108,7 @@ final class Lyrics {
   LyricTitles.Timing g=a.item==null||a.item.k!=0?null:LyricTitles.timing(a.stream);
   LyricEar.Out want=g==null||ear.broken?null:tap;if(ear.out!=want)ear.out=want;
   // After a break in the sound nothing known about times holds any more.
-  boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;titles.restart();}
+  boolean broke=breaks!=ear.breaks;if(broke){breaks=ear.breaks;skew=null;titles.restart();}
   // Raw ICY/ID3 is not always delivered as a complete pair. Reuse the same merged
   // player metadata that drives the track and album cover on the ordinary UI.
   if(g!=null&&titles.now==null){titles.onMediaMetadataChanged(a.p.getMediaMetadata());titles.settle();}
@@ -146,6 +146,7 @@ final class Lyrics {
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
+ private Long skew;                              // the station's clock less that of the sound, until the sound breaks off
  /** Keeps LyricSide going, and takes from it what it found out. */
  private void beside(LyricTitles.Timing g,long at){
   String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
@@ -153,9 +154,17 @@ final class Lyrics {
   long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());if(n!=null)side.newest=n.newest;
   boolean is=song!=null&&song.song();
   if(is&&n!=null&&n.url!=null&&at!=Long.MIN_VALUE&&looked!=song){
-   looked=song;long number=LyricHls.number(n.url);
-   if(song.began){long first=LyricHls.first(a.p.getCurrentManifest(),song);LyricSide.began(a.stream,song.artist,song.title,first>=0?first:number);}
-   else{long ago=LyricSide.ago(a.stream,song,number),piece=at-n.into;if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,n.url,piece);}
+   looked=song;long here=LyricHls.number(n.url)*LyricHls.PIECE+n.into-at; // from the clock of the sound to the station's own, ms
+   if(song.began){
+    // The player counts 10 s for what lasts 9.984, so after hours it is some pieces off. The last name that came says it better: it came with the start of a piece.
+    long number=Math.round((song.at+(skew==null?here:skew))/(double)LyricHls.PIECE),first=LyricHls.first(a.p.getCurrentManifest(),song);if(first>=0)number=first;
+    skew=number*LyricHls.PIECE-song.at;LyricSide.began(a.stream,song.artist,song.title,number);
+   }else{
+    if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.ago(a.stream,song,number);
+    Long place=LyricSide.place(plain,n.url,song);long since=place==null?-1:now-place;
+    if(since>=0&&since<LyricSide.PLAY){from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
+    else if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,LyricHls.other(n.url,number),piece);
+   }
   }
   if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
@@ -279,16 +288,16 @@ final class Lyrics {
  }
  /** The history's ID of the song that the engine is at; empty while the two are not at the same one. */
  private String id(){return song==null||!song.song()?"":a.history.play(a,song.artist,song.title);}
- private LyricLog.Play play;private int failures;private String why="";
+ private LyricLog.Play play;private int had;private int failures;private String why="";
  /** What is noted of this play; null when the history has no row for it yet. */
- private LyricLog.Play play(){String i=id();if(i.isEmpty())return null;if(play==null||!play.id.equals(i))play=new LyricLog.Play(i);return play;}
+ private LyricLog.Play play(){String i=id();if(i.isEmpty())return null;if(play==null||!play.id.equals(i)){play=new LyricLog.Play(i);had=a.reconnects;}return play;}
  /** A screen says that it got this line. */
  void sent(boolean car,int line){LyricLog.Play p=play();if(p!=null)p.sent(car,line);}
  private void note(int how){
   LyricLog.Play p=play();if(p==null)return;
   p.state=answer==ASKING?"asking":answer==FAILED?"failed":answer==NONE||found.isEmpty()?"none":found.get(0).untimed?"untimed":how==LyricSheet.FREE?found.get(0).rival&&!found.get(0).guess?"differ":"start"
    :picked?"tapped":shown!=null?"sung":song.exact?"exact":"title";
-  p.failures=failures;p.why=why;p.net=way+(saving?" · Data Saver":"");p.car(a.lyricCar.connected!=0&&a.lyricCar.follow==this);LyricLog.note(a,p);
+  p.drops=Math.max(0,a.reconnects-had);p.link=LyricSide.plain(a.stream)!=null?"HLS":"ICY";p.failures=failures;p.why=why;p.net=way+(saving?" · Data Saver":"");p.car(a.lyricCar.connected!=0&&a.lyricCar.follow==this);LyricLog.note(a,p);
  }
  /** What to tell the listener while there are no lyrics; empty when there is nothing to tell. */
  static String message(boolean station,boolean song,int answer){

@@ -467,7 +467,7 @@ public class LyricsTest{
  /** An HLS playlist as the stations send it: every segment says 10 s, with the names of what is in it. */
  private static Object playlist(long first,String[]... songs)throws Exception{
   StringBuilder b=new StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:"+first+"\n");
-  for(String[] s:songs)b.append("#EXTINF:10,title=\"").append(s[1]).append("\",artist=\"").append(s[0]).append("\"\nhttps://x.example/").append(first++).append(".aac\n");
+  for(String[] s:songs)if(s==null)b.append("#EXTINF:10,\nhttps://x.example/").append(first++).append(".aac\n");else b.append("#EXTINF:10,title=\"").append(s[1]).append("\",artist=\"").append(s[0]).append("\"\nhttps://x.example/").append(first++).append(".aac\n");
   Object p=new androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser().parse(android.net.Uri.parse("https://x.example/a.m3u8"),new ByteArrayInputStream(b.toString().getBytes("UTF-8")));
   java.lang.reflect.Constructor<?> make=androidx.media3.exoplayer.hls.HlsManifest.class.getDeclaredConstructors()[0];make.setAccessible(true);
   return make.newInstance(androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist.createSingleVariantMultivariantPlaylist("https://x.example/a.m3u8"),p);
@@ -1050,11 +1050,14 @@ public class LyricsTest{
   List<String> before=new ArrayList<>();for(int i=95;i<100;i++)before.add(new String(frame(30_000+i),StandardCharsets.ISO_8859_1));for(int i=0;i<12;i++)before.add(new String(frame(31_000+i),StandardCharsets.ISO_8859_1));assertEquals("it began at the end of the piece before",-.05,LyricHls.place(p,before),1e-9);
   ByteArrayOutputStream sound=new ByteArrayOutputStream();int every=8000,index=-1;for(int i=0;i<400;i++){if(index<0&&sound.size()>=2*every)index=i-100;sound.write(frame(i<100?31_000+i:32_000+i-100));}byte[] s=sound.toByteArray();
   for(boolean named:new boolean[]{false,true})try(Paths w=new Paths()){
-   LyricSide x=new LyricSide();x.newest=w.at+"/main/30.aac";w.has.put("/main/30.aac",piece(30,"Budi","Lain",100));w.has.put("/main/31.aac",piece(31,"Budi","Lain",100));w.has.put("/main/32.aac",named?piece(32,"Ana","Lagu",200):piece(32,"Budi","Lain",200));
+   LyricSide.forget();LyricSide x=new LyricSide();x.newest=w.at+"/main/30.aac";w.has.put("/main/30.aac",piece(30,"Budi","Lain",100));w.has.put("/main/31.aac",piece(31,"Budi","Lain",100));w.has.put("/main/32.aac",named?piece(32,"Ana","Lagu",200):piece(32,"Budi","Lain",200));
    ByteArrayOutputStream o=new ByteArrayOutputStream();String[] says={"StreamTitle='Budi - Lain';","StreamTitle='Ana - Lagu';","",""};for(int k=0;k<4;k++){o.write(s,k*every,every);byte[] t=says[k].getBytes("UTF-8");int n=(t.length+15)/16;o.write(n);o.write(Arrays.copyOf(t,n*16));}
    LyricTitles.Title t=new LyricTitles.Title("ANA","Lagu",0,true);assertNull(x.late(t));try{x.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())),every,()->true);fail();}catch(EOFException end){}
    for(int i=0;i<200&&x.late(t)==null;i++)Thread.sleep(20);double in=index/200.;assertEquals((named?-in:1-in)*LyricHls.PIECE,x.late(t),1);assertNull("what was on before says nothing",x.late(new LyricTitles.Title("Budi","Lain",0,true)));x.close();
+   LyricSide y=new LyricSide();y.newest=x.newest;assertEquals("the next engine knows it too",x.late(t),y.late(t));y.newest="https://n01-us2.x/main/1.aac";assertNull("other servers cut elsewhere",y.late(t));assertEquals((32+in)*LyricHls.PIECE,LyricSide.place("",w.at,t),1);assertNull("of this station only",LyricSide.place("https://other",w.at,t));
+   shadowOf(LyricSide.PLAY+1000);assertNull("the next time it is played is another",x.late(t));
   }
+  LyricSide.forget();
  }
  /**
   * The owner's drive of 2 January 2027: on mobile data no song was ever placed exactly. A name that came ended the listening
@@ -1145,6 +1148,45 @@ public class LyricsTest{
  @Test public void namesWithAPlusBetweenThem()throws Exception{
   for(String k:new String[]{"NAJWA LATIF [+] SLEEQ [+] SYAMKAMARUL","NAJWA LATIF + SLEEQ","NAJWA LATIF[+]SLEEQ"}){assertEquals("NAJWA LATIF",LyricSource.first(k));assertEquals(k,1,rows(k,"SAHABAT","Najwa Latif","Sahabat"));}
   assertEquals(1,rows("NAJWA LATIF [+] SLEEQ [+] SYAMKAMARUL","SAHABAT","Najwa Latif Ft Syam Kamarul & Sleeq","Sahabat"));assertEquals(0,rows("NAJWA LATIF [+] SLEEQ","SAHABAT","Budi","Sahabat"));
+ }
+ /** Two groups of servers cut the same sound in different places. Who starts anew may get the other one. */
+ @Test public void thePlaceIsKnownForBothGroupsOfServers()throws Exception{
+  LyricSide.forget();long rest=LyricSide.rest;LyricSide.rest=30;ByteArrayOutputStream all=new ByteArrayOutputStream();for(int i=0;i<1000;i++)all.write(frame(50_000+i));
+  try(Paths w=new Paths()){
+   // one song after 430 frames; us1 cuts every 200 frames from 0, us2 every 200 from 130
+   for(int k=0;k<4;k++){w.has.put("/a-us1./main/"+(30+k)+".aac",sound(30+k,k*200,k*200>=430));w.has.put("/b-us2./main/"+(30+k)+".aac",sound(30+k,130+k*200,130+k*200>=430));}
+   w.has.put("/s/hls.m3u8",(w.at+"/b-us2./p.m3u8\n").getBytes());w.has.put("/b-us2./p.m3u8","#EXTINF:10,title=\"Lagu\",artist=\"Ana\"\nmain/33.aac\n".getBytes());
+   ByteArrayOutputStream o=new ByteArrayOutputStream(),b=new ByteArrayOutputStream();for(int i=430;i<700;i++)b.write(frame(50_000+i));byte[] s=b.toByteArray();int every=8000;
+   String[] says={"StreamTitle='Budi - Lain';","StreamTitle='Ana - Lagu';"};
+   for(int k=0;k<3;k++){if(k==0)o.write(new byte[every]);else o.write(s,(k-1)*every,every);if(k==0){byte[] t=says[0].getBytes("UTF-8");int n=(t.length+15)/16;o.write(n);o.write(Arrays.copyOf(t,n*16));o.write(new byte[every]);t=says[1].getBytes("UTF-8");n=(t.length+15)/16;o.write(n);o.write(Arrays.copyOf(t,n*16));}else o.write(0);}
+   LyricSide x=new LyricSide();x.of=w.at+"/s";x.newest=w.at+"/a-us1./main/32.aac";LyricTitles.Title t=new LyricTitles.Title("Ana","Lagu",0,true);
+   try{x.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())),every,()->true);fail();}catch(EOFException end){}
+   for(int i=0;i<300&&LyricSide.place(x.of,"/b-us2.",t)==null;i++)Thread.sleep(20);
+   assertEquals((32+30/200.)*LyricHls.PIECE,LyricSide.place(x.of,"/a-us1.",t),60);assertEquals((31+100/200.)*LyricHls.PIECE,LyricSide.place(x.of,"/b-us2.",t),60);
+   assertEquals("named in the next piece",.85*LyricHls.PIECE,x.late(t),60);x.newest=w.at+"/b-us2./main/33.aac";assertEquals(.5*LyricHls.PIECE,x.late(t),60);x.close();
+  }finally{LyricSide.rest=rest;LyricSide.forget();}
+ }
+ private static byte[] sound(long number,int from,boolean named)throws Exception{byte[] p=piece(number,named?"Ana":"Budi",named?"Lagu":"Lain",0);ByteArrayOutputStream o=new ByteArrayOutputStream();o.write(p);for(int i=from;i<from+200&&i<1000;i++)o.write(frame(50_000+i));return o.toByteArray();}
+ /** One lost connection used to send a station to its plain stream, for good, where nothing is known of its pieces. */
+ @Test public void aLostConnectionKeepsThePieces()throws Exception{
+  String hls="https://stream.rcs.revma.com/3930238mtd3vv/hls.m3u8",plain="https://stream.rcs.revma.com/3930238mtd3vv";Library.Item kool=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Kool 101").put("u",hls));
+  List<String> l=Routes.links(kool,Collections.emptyList(),plain);assertEquals("whatever played last",hls,l.get(0));assertTrue(l.contains(plain));
+  assertEquals(hls,Routes.next(l,hls,true,1));assertEquals(hls,Routes.next(l,hls,true,2));assertNotEquals("it does not get better",hls,Routes.next(l,hls,true,3));assertNotEquals("it never played",hls,Routes.next(l,hls,false,1));assertEquals("and back at the next failure",hls,Routes.next(Arrays.asList(hls,plain),plain,true,1));
+  String mp3="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3",aac="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac";Library.Item suria=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Suria FM").put("u",mp3));
+  l=Routes.links(suria,Collections.emptyList(),aac);assertEquals("others as before",aac,l.get(0));assertEquals(mp3,Routes.next(l,aac,true,1));
+ }
+ /** A list that was not asked for a minute has no names at first. That is no news of a song, and its return no beginning. */
+ @Test public void aListWithoutNamesSaysNothing()throws Exception{
+  String u=LyricSide.STATIONS.get(7),on=",title=\"Kekasih\",artist=\"Ana\"\nhttps://x/";LyricSide.forget();LyricTitles.Title t=new LyricTitles.Title("Ana","Kekasih",0,false);LyricSide.Watch w=new LyricSide.Watch();
+  LyricSide.look(u,w,LyricHls.items("#EXTINF:10,title=\"\",artist=\" \"\nhttps://x/40.aac\n#EXTINF:10"+on+"41.aac\n",u));assertEquals("talk, then the song",1,LyricSide.ago(u,t,42));
+  LyricSide.look(u,w,LyricHls.items("#EXTINF:10,\nhttps://x/52.aac\n#EXTINF:10,\nhttps://x/53.aac\n",u));LyricSide.look(u,w,LyricHls.items("#EXTINF:10"+on+"54.aac\n",u));assertEquals(13,LyricSide.ago(u,t,54));
+  LyricSide.forget();w=new LyricSide.Watch();LyricSide.look(u,w,LyricHls.items("#EXTINF:10,\nhttps://x/52.aac\n#EXTINF:10"+on+"53.aac\n",u));assertEquals("nobody knows when",-1,LyricSide.ago(u,t,53));
+  assertEquals(-1,LyricHls.first(playlist(40,null,new String[]{"Ana","Kekasih"}),t));assertEquals(41,LyricHls.first(playlist(40,new String[]{"",""},new String[]{"Ana","Kekasih"}),t));LyricSide.forget();
+ }
+ /** Hot FM, Fly FM and Kool 101 list half a minute. Who hears them later is before the list, not nowhere. */
+ @Test public void aPieceThatTheListHasDroppedIsStillKnown()throws Exception{
+  Object m=playlist(40,new String[]{"Ana","Lagu"},new String[]{"Ana","Lagu"});
+  for(int[] x:new int[][]{{-1,39,9983},{-9984,39,0},{-9985,38,9983},{-25000,37,4952}}){LyricHls.Now n=LyricHls.now(m,x[0]);assertEquals(x[1],LyricHls.number(n.url));assertEquals(x[2],n.into);assertEquals(41,LyricHls.number(n.newest));}
  }
  /** Words without times cannot follow. The car says so for a while, in place of a screen that looks broken. */
  @Test @Config(sdk={28,35}) public void theCarSaysWhenThereAreNoTimes()throws Exception{

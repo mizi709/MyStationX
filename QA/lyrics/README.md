@@ -201,3 +201,11 @@ Cross-validation on 48 songs from earlier recordings, with models trained on few
 The present rules were written knowing about the misplaced songs, so this is no proof that it cannot happen again. A song placed on a repeat of the wrong part remains the likeliest mistake.
 
 What this does not show: none of it ran on a real device; the true times are not checked by people; songs with unclear speech recognition are missing, and those are likely harder. No song on Kool 101, Hot FM, Suria FM, SINAR or GEGAR got lyrics in this set, which had few of theirs.
+
+## The whole app on ten stations, 2 January 2027
+
+A test that is not in this repository ran the real player service in Robolectric on the live stations, with the stations' sound decoded and a car connected, and noted every line that went to the car.
+
+Undisturbed, 0.9.6 before the last four fixes, about 28 minutes on the nine stations with pieces: all 46 songs that began meanwhile and have times at LRCLIB had their lines, 42 of them with an exact start. So the empty screens of the owner's drive do not come from finding songs. The connection was then cut on purpose every 75 s, as the app itself does after a failure. Before the fixes, the app went to the plain stream and had no start for the song; with them, on MIX, ERA and Kool 101, the start stayed within 0.35 s over up to three cuts of the same song. That this is what happened on the road is likely, not proven.
+
+What the stations' lists do: one that was not asked for 80 s came back with `#EXTINF:10,` and no names, 25 s later the names were there again (ERA, Fly FM, Kool 101). Their lists hold three pieces at Fly FM and Kool 101.

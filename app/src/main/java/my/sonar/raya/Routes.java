@@ -26,7 +26,13 @@ final class Routes {
    if(x.k==1&&x.g.equals("RTM")&&u.contains("/playlist.m3u8"))set.add(u.split("/playlist[.]m3u8")[0]+"/manifest.mpd");
   }
   List<String> list=new ArrayList<>(set);
-  if(!x.tag.equals("M3U")&&list.remove(preferred))list.add(0,preferred);
+  // Lyrics need the pieces. One lost connection used to make the plain stream the first choice for good.
+  if(!x.tag.equals("M3U")&&!(x.k==0&&LyricSide.plain(x.u)!=null)&&list.remove(preferred))list.add(0,preferred);
   return list;
+ }
+ /** The link to try after a failure. One that has played is tried again twice: in a car it is mostly the road, not the station. */
+ static String next(List<String> links,String now,boolean played,int attempts){
+  if(played&&attempts<=2&&LyricSide.plain(now)!=null&&links.contains(now))return now;
+  return links.get((links.indexOf(now)+1)%links.size());
  }
 }
