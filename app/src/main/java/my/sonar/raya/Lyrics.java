@@ -158,12 +158,16 @@ final class Lyrics {
    if(song.began){
     // The player counts 10 s for what lasts 9.984, so after hours it is some pieces off. The last name that came says it better: it came with the start of a piece.
     long number=Math.round((song.at+(skew==null?here:skew))/(double)LyricHls.PIECE),first=LyricHls.first(a.p.getCurrentManifest(),song);if(first>=0)number=first;
-    skew=number*LyricHls.PIECE-song.at;LyricSide.began(a.stream,song.artist,song.title,number);
+    skew=number*LyricHls.PIECE-song.at;LyricSide.began(a.stream,song.artist,song.title,number,n.newest);
    }else{
-    if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.ago(a.stream,song,number);
+    if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.since(a.stream,n.url,song,now);
     Long place=LyricSide.place(plain,n.url,song);long since=place==null?-1:now-place;
     if(since>=0&&since<LyricSide.PLAY){from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
-    else if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,LyricHls.other(n.url,number),piece);
+    else if(ago>=0)from(song,at-ago);
+    else{
+     final LyricTitles.Title was=song;side.compare(plain,n.url,()->h.post(()->{if(open&&song==was&&!was.began)looked=null;})); // and then once more
+     back(song,LyricHls.other(n.url,number),piece);
+    }
    }
   }
   if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}

@@ -197,7 +197,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
         lyricCar.drop();history.last="";history.previous=null;
         tools.prayer.cancel();song.clear();song.lookup=0;tools.waiting=-1;
         tone.apply(this,p.getAudioSessionId());
-        version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),getSharedPreferences("sona",0).getString("best:"+x.id(),"")));
+        version++;links.clear();links.addAll(Routes.links(x,Collections.emptyList(),Daily.best(this,x)));
         stream=links.get(0);discover(x,false);
         since=SystemClock.elapsedRealtime();dry=reconnects=buffering=0;health.reset();desired=true;recovering=false;item=x;idx=queue.indexOf(x);track=program="";error="";
         artwork=null;startForeground(9,note());metadata();prepare();tools.prayer.plan();

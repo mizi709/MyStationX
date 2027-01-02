@@ -1166,14 +1166,26 @@ public class LyricsTest{
    assertEquals("named in the next piece",.85*LyricHls.PIECE,x.late(t),60);x.newest=w.at+"/b-us2./main/33.aac";assertEquals(.5*LyricHls.PIECE,x.late(t),60);x.close();
   }finally{LyricSide.rest=rest;LyricSide.forget();}
  }
+ /** Asked about in one group, heard from the other, which numbers its pieces otherwise: not known, until the same sound was found in both. */
+ @Test public void aSongOnAnotherStationIsPlacedInEitherGroup()throws Exception{
+  LyricSide.forget();String plain="https://stream.rcs.revma.com/5k0z5ssbv4uvv",station=plain+"/hls.m3u8";LyricTitles.Title t=new LyricTitles.Title("Ana","Lagu",0,false);
+  try(Paths w=new Paths()){
+   for(int k=0;k<4;k++)w.has.put("/a-us1./main/"+(70+k)+".aac",sound(70+k,k*200,true));for(int k=0;k<4;k++)w.has.put("/b-us2./main/"+(30+k)+".aac",sound(30+k,130+k*200,true)); // number 30 of us2 begins 0.65 pieces into 70 of us1
+   String here=w.at+"/b-us2./main/31.aac";LyricSide.began(station,"Ana","Lagu",60,w.at+"/a-us1./main/72.aac");
+   assertEquals(12*LyricHls.PIECE,LyricSide.since(station,w.at+"/a-us1./main/72.aac",t,72*LyricHls.PIECE));assertEquals("the numbers say nothing here",-1,LyricSide.since(station,here,t,31*LyricHls.PIECE));
+   LyricSide x=new LyricSide();AtomicInteger done=new AtomicInteger();x.compare(plain,here,done::incrementAndGet);for(int i=0;i<200&&done.get()==0;i++)Thread.sleep(20);
+   assertEquals(1,done.get());assertEquals("70.65 less 60, and a piece",11.65*LyricHls.PIECE,LyricSide.since(station,here,t,31*LyricHls.PIECE),60);
+   x.compare(plain,here,done::incrementAndGet);Thread.sleep(100);assertEquals("once is enough",1,done.get());x.close();
+  }finally{LyricSide.forget();}
+ }
  private static byte[] sound(long number,int from,boolean named)throws Exception{byte[] p=piece(number,named?"Ana":"Budi",named?"Lagu":"Lain",0);ByteArrayOutputStream o=new ByteArrayOutputStream();o.write(p);for(int i=from;i<from+200&&i<1000;i++)o.write(frame(50_000+i));return o.toByteArray();}
  /** One lost connection used to send a station to its plain stream, for good, where nothing is known of its pieces. */
  @Test public void aLostConnectionKeepsThePieces()throws Exception{
   String hls="https://stream.rcs.revma.com/3930238mtd3vv/hls.m3u8",plain="https://stream.rcs.revma.com/3930238mtd3vv";Library.Item kool=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Kool 101").put("u",hls));
-  List<String> l=Routes.links(kool,Collections.emptyList(),plain);assertEquals("whatever played last",hls,l.get(0));assertTrue(l.contains(plain));
+  Context c=RuntimeEnvironment.getApplication();Daily.success(c,kool,plain);List<String> l=Routes.links(kool,Collections.emptyList(),Daily.best(c,kool));assertEquals("whatever played last",hls,l.get(0));assertEquals(hls,Daily.routes(c,kool,false).get(0));assertTrue(l.contains(plain));
   assertEquals(hls,Routes.next(l,hls,true,1));assertEquals(hls,Routes.next(l,hls,true,2));assertNotEquals("it does not get better",hls,Routes.next(l,hls,true,3));assertNotEquals("it never played",hls,Routes.next(l,hls,false,1));assertEquals("and back at the next failure",hls,Routes.next(Arrays.asList(hls,plain),plain,true,1));
   String mp3="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3",aac="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac";Library.Item suria=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Suria FM").put("u",mp3));
-  l=Routes.links(suria,Collections.emptyList(),aac);assertEquals("others as before",aac,l.get(0));assertEquals(mp3,Routes.next(l,aac,true,1));
+  Daily.success(c,suria,aac);l=Routes.links(suria,Collections.emptyList(),Daily.best(c,suria));assertEquals("others as before",aac,l.get(0));assertEquals(mp3,Routes.next(l,aac,true,1));
  }
  /** A list that was not asked for a minute has no names at first. That is no news of a song, and its return no beginning. */
  @Test public void aListWithoutNamesSaysNothing()throws Exception{

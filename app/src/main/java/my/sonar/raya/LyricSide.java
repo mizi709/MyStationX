@@ -22,8 +22,8 @@ final class LyricSide {
  /**
   * Where a station began a song, in its own pieces: ms after the start of piece 0. Kept for the whole process, for the engine ends with a pause
   * and the sound starts anew when the road had no connection; the song goes on. Good for this play only: later the song may come again.
-  * The servers are of two groups, us1 and us2 in their names, that cut the same sound in different places, up to seven seconds apart. Who starts anew
-  * may get the other group, so the place is kept for each.
+  * The servers are of two groups, us1 and us2 in their names, that cut and number the same sound differently: a second apart at SINAR, forty at
+  * GEGAR (2 January 2027). Who starts anew may get the other group, so the place is kept for each.
   */
  private static final class Begun {final long late,place,seen=android.os.SystemClock.elapsedRealtime();Begun(long l,long p){late=l;place=p;}}
  static final int PLAY=900000;
@@ -108,11 +108,41 @@ final class LyricSide {
   if(here.isEmpty())return;
   for(int i=0;i<8&&open;i++)try{
    String[] u={station+"/hls.m3u8"};String list=variant(u,c);if(list==null||group(list).isEmpty()||group(list).equals(here))continue;
-   u[0]=list;List<LyricHls.Item> l=LyricHls.items(text(u,c),u[0]);if(l.isEmpty())continue;String any=l.get(l.size()-1).url;
-   for(long n=number-1,tries=0;n<=number+1&&open;){Boolean is=look(station,pair,mark,LyricHls.other(any,n),c);if(is==null&&n>=number&&tries++<4){Thread.sleep(rest*4/3);continue;}if(is!=null&&is)return;n++;}
+   u[0]=list;List<LyricHls.Item> l=LyricHls.items(text(u,c),u[0]);String near=newest;if(l.isEmpty()||near==null||!group(near).equals(here))continue;
+   String any=l.get(l.size()-1).url;long about=number+LyricHls.number(any)-LyricHls.number(near); // the newest pieces are about the same sound
+   for(long n=about-2,tries=0;n<=about+2&&open;){
+    Boolean is=look(station,pair,mark,LyricHls.other(any,n),c);if(is==null&&n>=about&&tries++<4){Thread.sleep(rest*4/3);continue;}
+    if(is!=null&&is){
+     String k="\n"+key(pair[0],pair[1]);Begun a=places.get(station+"\n"+here+k),b=places.get(station+"\n"+group(any)+k);if(a!=null&&b!=null)shifted(station,here,group(any),b.place-a.place);return;}
+    n++;
+   }
    return;
   }catch(IOException|RuntimeException e){}catch(InterruptedException end){return;}
  }
+ /** How much later the clock of one group is than that of the other, ms, by station. It did not change in hours. */
+ private static final Map<String,Long> shifts=new ConcurrentHashMap<>();
+ private static void shifted(String station,String from,String to,long by){shifts.put(station+"\n"+from+"\n"+to,by);shifts.put(station+"\n"+to+"\n"+from,-by);}
+ private static Long shift(String station,String from,String to){return from.equals(to)?(Long)0L:shifts.get(station+"\n"+from+"\n"+to);}
+ /**
+  * Another station comes on in the middle of a song, from the other group than the one that was asked about it. Then the same sound is looked for
+  * in both, and done is told that it was found.
+  */
+ void compare(String plain,String here,Runnable done){
+  Start s=starts.get(plain+"/hls.m3u8");if(s==null||s.newest.isEmpty()||shift(plain,group(s.newest),group(here))!=null||!comparing.add(plain))return;
+  find.execute(()->{
+   LyricCall c=new LyricCall(()->open);
+   try{
+    long there=LyricHls.number(s.newest),ours=LyricHls.number(here);byte[] b=c.get(s.newest,8000)==200?Library.read(c.h.getInputStream(),1000000):null;c.done();if(b==null)return;
+    List<String> mark=LyricHls.frames(b);if(mark.size()>60)mark=mark.subList(0,60);double from=LyricHls.place(b,mark);if(Double.isNaN(from))return;
+    for(int i=0;i<9&&open;i++){ // the one that is heard is older by twenty seconds or so
+     long n=ours+2+(i%2==0?i/2:-(i+1)/2);byte[] x=null;try{if(c.get(LyricHls.other(here,n),8000)==200)x=Library.read(c.h.getInputStream(),1000000);}catch(IOException gone){}finally{c.done();}
+     double at=x==null?Double.NaN:LyricHls.place(x,mark);if(Double.isNaN(at))continue;
+     shifted(plain,group(s.newest),group(here),Math.round((n+at-there-from)*LyricHls.PIECE));done.run();return;
+    }
+   }catch(IOException|RuntimeException e){}finally{c.done();comparing.remove(plain);}
+  });
+ }
+ private final Set<String> comparing=Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());
  /** What the first list names: the list with the pieces. */
  private static String variant(String[] u,LyricCall c)throws IOException{
   String m=text(u,c);for(String l:m.split("[\\r\\n]+"))if(!l.isEmpty()&&l.charAt(0)!='#')return androidx.media3.common.util.UriUtil.resolve(u[0],l.trim());return null;
@@ -121,12 +151,18 @@ final class LyricSide {
  // ---- what other stations play
 
  /** The piece that was the first to name this song. */
- static final class Start {final String song;final long number;Start(String s,long n){song=s;number=n;}}
+ static final class Start {final String song;final long number;volatile String newest;Start(String s,long n,String u){song=s;number=n;newest=u;}} // newest: the last piece known from the same servers
  private static final Map<String,Start> starts=new ConcurrentHashMap<>();
- static void began(String station,String artist,String title,long number){starts.put(station,new Start(key(artist,title),number));}
+ static void began(String station,String artist,String title,long number){began(station,artist,title,number,"");}
+ static void began(String station,String artist,String title,long number,String url){starts.put(station,new Start(key(artist,title),number,url));}
  /** How many pieces ago the song began that this station has on now, or -1. */
- static long ago(String station,LyricTitles.Title t,long number){Start s=starts.get(station);long n=s==null?-1:number-s.number;return n<0||n>90||!s.song.equals(key(t.artist,t.title))?-1:n;}
- static void forget(){starts.clear();places.clear();}
+ static long ago(String station,LyricTitles.Title t,long number){long ms=since(station,"",t,number*LyricHls.PIECE);return ms<0?-1:ms/LyricHls.PIECE;}
+ /** The same in ms at a place in the sound of the servers that url is of; -1 also when theirs cannot be compared yet. */
+ static long since(String station,String url,LyricTitles.Title t,long place){
+  Start s=starts.get(station);if(s==null||!s.song.equals(key(t.artist,t.title)))return -1;String p=plain(station);Long by=shift(p==null?station:p,group(s.newest),group(url));
+  long ms=by==null?-1:place-s.number*LyricHls.PIECE-by;return ms>90L*LyricHls.PIECE?-1:ms;
+ }
+ static void forget(){starts.clear();places.clear();shifts.clear();}
  static final class Watch {String list,song;long number=-1;}
  static final List<String> STATIONS;
  static{List<String> s=new ArrayList<>();for(String c:new String[]{"gs7xxfmbv4uvv","azatk0tbv4uvv","5k0z5ssbv4uvv","v5pq3htbv4uvv","488kt4sbv4uvv","bn4ex8sbv4uvv","drakdf8mtd3vv","3930238mtd3vv","q17aka9mtd3vv"})s.add("https://stream.rcs.revma.com/"+c+"/hls.m3u8");STATIONS=Collections.unmodifiableList(s);}
@@ -145,8 +181,8 @@ final class LyricSide {
  static void look(String station,Watch w,List<LyricHls.Item> items){
   for(LyricHls.Item x:items){
    if(x.number<=w.number)continue;if(!x.named){w.song=null;w.number=x.number;continue;}String s=x.title.isEmpty()||x.artist.isEmpty()?"":key(x.artist,x.title);
-   if(!s.equals(w.song)){if(w.song!=null&&x.number==w.number+1&&!s.isEmpty())starts.put(station,new Start(s,x.number));else{Start old=starts.get(station);if(old==null||!old.song.equals(s))starts.remove(station);}} // what was known from listening to it stays
-   w.song=s;w.number=x.number;
+   if(!s.equals(w.song)){if(w.song!=null&&x.number==w.number+1&&!s.isEmpty())starts.put(station,new Start(s,x.number,x.url));else{Start old=starts.get(station);if(old==null||!old.song.equals(s))starts.remove(station);}} // what was known from listening to it stays
+   w.song=s;w.number=x.number;Start on=starts.get(station);if(on!=null&&group(on.newest).equals(group(x.url)))on.newest=x.url;
   }
  }
  /** url[0] becomes where the answer came from. */
