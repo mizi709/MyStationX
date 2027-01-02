@@ -187,7 +187,7 @@ final class Lyrics {
    long by;try{by=LyricHls.back(url,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
    h.post(()->{
     if(!open||song!=t||generation!=a.lyricMode.ear.breaks)return;
-    if(ago>=0){from(t,piece-ago);tick();}
+    if(ago>=0){from(t,piece-ago);if(song.began&&skew!=null)LyricSide.began(a.stream,song.artist,song.title,Math.round((piece-ago+skew)/(double)LyricHls.PIECE),url);tick();}
     else{LyricTitles.Timing g=LyricTitles.timing(a.stream);if(g!=null)t.before=piece+ago+Math.max(0,-g.early)+3000;}
    });
   });
