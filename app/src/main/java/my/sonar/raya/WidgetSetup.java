@@ -153,6 +153,11 @@ final class WidgetSetup{
  private static Boolean debug;
  private static void log(String s){if(debug!=null&&debug)android.util.Log.d("WidgetSetup",s);}
  static void init(Context c){debug=(c.getApplicationInfo().flags&ApplicationInfo.FLAG_DEBUGGABLE)!=0;}
+ /** How late Android was with the last change. With exact alarms more than a few seconds is the phone maker's saving. */
+ private static String late(Context c){
+  android.content.SharedPreferences p=Reminders.prefs(c);long due=p.getLong("alarmDue",0);if(due==0)return "";
+  Calendar d=Times.now();d.setTimeInMillis(due);return "\nLast change: due "+PrayerMath.clock(d.get(11),d.get(12))+", came "+p.getLong("alarmLate",0)/1000+" s late";
+ }
  /** Shown on the phone only, when the user opens it. Nothing personal, and nothing is sent. */
  static String report(Context c){
   String home="?";boolean pin=false;
@@ -166,6 +171,7 @@ final class WidgetSetup{
    +"\nLauncher: "+home+"\nLauncher can add widgets: "+(pin?"yes":"no")+"\nWidget switched on: "+(PrayerWidget.enabled(c)?"yes":"no")
    +"\nRegistered with Android: "+(registered(c)?"yes":"no")+"\nWidgets listed by Android: "+ids(c).size()+" (an app cannot see if they are drawn)"
    +"\nLast request: "+(running()?asked?"waiting for launcher":"preparing":result)+(tries>0?", "+tries+" waits":"")+(confirmed?", confirmed by launcher":"")
+   +"\nExact alarms: "+(Reminders.precise(c)?"yes":"no")+late(c)
    +(error.isEmpty()?"":"\nError: "+error);
  }
 }
