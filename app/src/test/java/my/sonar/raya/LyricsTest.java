@@ -1056,6 +1056,30 @@ public class LyricsTest{
    for(int i=0;i<200&&x.late(t)==null;i++)Thread.sleep(20);double in=index/200.;assertEquals((named?-in:1-in)*LyricHls.PIECE,x.late(t),1);assertNull("what was on before says nothing",x.late(new LyricTitles.Title("Budi","Lain",0,true)));x.close();
   }
  }
+ /**
+  * The owner's drive of 2 January 2027: on mobile data no song was ever placed exactly. A name that came ended the listening
+  * at once, before its frames were kept, and a jingle did so for a whole minute, in which the song came.
+  */
+ @Test public void onlyASongThatWasKeptEndsTheListening()throws Exception{
+  ByteArrayOutputStream sound=new ByteArrayOutputStream();for(int i=0;i<800;i++)sound.write(frame(31_000+i));byte[] s=sound.toByteArray();int every=8000;
+  for(String[] says:new String[][]{{"Budi - Lain","Ana - Lagu"},{"Budi - Lain","Kool FM - Malaysia Dah Kool","",""},{"Budi - Lain","ADBREAK - 30","",""},{"Budi - Lain","Kool FM - Malaysia Dah Kool","Ana - Lagu","",""}}){
+   LyricSide x=new LyricSide();x.newest="http://127.0.0.1:1/main/30.aac";ByteArrayOutputStream o=new ByteArrayOutputStream();
+   for(int k=0;k<says.length;k++){o.write(s,k*every,every);byte[] t=says[k].isEmpty()?new byte[0]:("StreamTitle='"+says[k]+"';").getBytes("UTF-8");int n=(t.length+15)/16;o.write(n);o.write(Arrays.copyOf(t,n*16));}
+   try{x.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())),every,()->true);fail();}catch(EOFException end){}
+   assertEquals(Arrays.toString(says),says.length==5,x.caught(android.os.SystemClock.elapsedRealtime())<60000);x.close();
+  }
+ }
+ /** Kool 101 writes those who sing together with a plus sign. */
+ @Test public void namesWithAPlusBetweenThem()throws Exception{
+  for(String k:new String[]{"NAJWA LATIF [+] SLEEQ [+] SYAMKAMARUL","NAJWA LATIF + SLEEQ","NAJWA LATIF[+]SLEEQ"}){assertEquals("NAJWA LATIF",LyricSource.first(k));assertEquals(k,1,rows(k,"SAHABAT","Najwa Latif","Sahabat"));}
+  assertEquals(1,rows("NAJWA LATIF [+] SLEEQ [+] SYAMKAMARUL","SAHABAT","Najwa Latif Ft Syam Kamarul & Sleeq","Sahabat"));assertEquals(0,rows("NAJWA LATIF [+] SLEEQ","SAHABAT","Budi","Sahabat"));
+ }
+ /** Words without times cannot follow. The car says so for a while, in place of a screen that looks broken. */
+ @Test @Config(sdk={28,35}) public void theCarSaysWhenThereAreNoTimes()throws Exception{
+  try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+plain(1,"Ana","Tanpa Masa","","satu dua\ntiga empat\nlima enam\ntujuh lapan\nsembilan\nsepuluh\nsebelas")+"]").getBytes(StandardCharsets.UTF_8))){
+   Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Tanpa Masa");until(()->c.line.equals("Lirik lagu ini belum ada masa"));shadowOf(Lyrics.SAY+1000);assertEquals("","",c.line);a.onDestroy();
+  }
+ }
  /** On metered data the plain stream is heard only when the song may soon be over, or for a while when nobody knows what is on. */
  @Test public void listensBesideOnlyWhenItIsWorthIt(){
   assertTrue(LyricSide.worth(false,-1,0,9999999,0));assertFalse(LyricSide.worth(true,100000,200000,0,9999999));assertTrue(LyricSide.worth(true,140000,200000,0,9999999));assertTrue("length not known",LyricSide.worth(true,147000,0,0,9999999));assertFalse(LyricSide.worth(true,146000,0,0,9999999));

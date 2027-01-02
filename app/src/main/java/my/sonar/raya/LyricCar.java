@@ -38,6 +38,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  private Side side;
  private long shown;
  private LyricLines lyrics;private int how=-1,at=NOWHERE;private String said="";
+ private long got;                               // when the lyrics came
  private long since;                             // when it said so
  private static final int NOWHERE=-2;               // the engine has not said which line
  private BroadcastReceiver updates;
@@ -188,7 +189,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  /** What one engine says. Once another has taken over, or none, it speaks to nobody. */
  private final class Side implements Lyrics.Screen {
   private boolean gone(){return side!=this;}
-  public void lyrics(LyricLines l){if(gone())return;lyrics=l;how=-1;at=NOWHERE;blank();put();}
+  public void lyrics(LyricLines l){if(gone())return;lyrics=l;got=SystemClock.elapsedRealtime();how=-1;at=NOWHERE;blank();put();}
   public void place(int x){if(gone()||how==x)return;how=x;if(x==LyricSheet.FREE)at=NOWHERE;put();}
   public void line(int i){if(gone()||at==i)return;at=i;since=SystemClock.elapsedRealtime();put();}
   public void state(String s){if(gone())return;said=s;put();}
@@ -196,6 +197,10 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
  private String now(){
   if(follow==null||!same())return "";
   if(lyrics==null)return said.equals(Lyrics.message(true,true,Lyrics.ASKING))?"":said; // that it looks for them, or does not know the time yet, helps nobody in a car
+  if(lyrics.untimed){ // an empty screen looked as if the app had failed
+   long left=got+Lyrics.SAY-SystemClock.elapsedRealtime();if(left<=0)return "";
+   h.removeCallbacks(rest);h.postDelayed(rest,left);return Library.ms?"Lirik lagu ini belum ada masa":"These lyrics have no timing yet";
+  }
   if(how==LyricSheet.FREE||at==NOWHERE)return "";
   String s=row(at);if(s.isEmpty())return PAUSE;
   // Only what is sung, but all of it: a car was seen to give two rows, and a line that needs more comes in parts, one after the other.

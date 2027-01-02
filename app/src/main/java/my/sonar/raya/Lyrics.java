@@ -160,7 +160,7 @@ final class Lyrics {
   if(clock-asked>=10000||asked==0){asked=clock;metered=Guide.metered(a);}
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
   long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
-  side.want(a.p.isPlaying()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
+  side.want(a.p.getPlayWhenReady()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
   if(a.p.isPlaying())side.others(a.stream,clock);
  }
  /** It was on already, but is now known to have begun here. */

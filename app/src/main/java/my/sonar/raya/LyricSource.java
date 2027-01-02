@@ -39,7 +39,7 @@ final class LyricSource {
  private static List<String> names(String artist){
   List<String> out=new ArrayList<>();for(String s:artist.replaceAll("(?i) - topic$","").split(SPLIT))if(!LyricMatch.normalize(s).isEmpty())out.add(s.trim());return out;
  }
- private static final String SPLIT="\\s*(?:/|,|;|&|\\(|(?i: f(?:ea)?t\\.? | featuring | x | and | dan | with | bersama ))\\s*";
+ private static final String SPLIT="\\s*(?:/|,|;|&|\\[\\+\\]|\\+|\\(|(?i: f(?:ea)?t\\.? | featuring | x | and | dan | with | bersama ))\\s*";
  /** Without "(feat. X)" and the like, but a version such as "(Live)" stays. */
  static String plain(String title){return title.replaceAll("(?i)\\s*[\\(\\[（](?:feat|ft)\\b[^\\)\\]）]*[\\)\\]）]","").replaceAll("\\s*[（(][^）)]*[《》][^）)]*[）)]","").trim();}
  private static final java.util.regex.Pattern ASIDE=java.util.regex.Pattern.compile("(?i)\\s*(?:[\\(\\[]([^\\)\\]]*)[\\)\\]]|\\s[-–—|]\\s+(.*)$)"),

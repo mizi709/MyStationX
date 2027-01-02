@@ -2,13 +2,20 @@
 
 Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android Auto media.
 
-**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.5 updates 0.9.4 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
+**Package:** my.sonar.raya.direct.test, signed with the original key used since 0.6.2. 0.9.6 updates 0.9.5 in place. Signed releases are on the [updates branch](https://github.com/mizi709/MyStationX/tree/updates).
 
 **Supported devices:** any brand of phone, tablet, Android TV or box with Android 5.0 or later (ARM or x86, 32 or 64 bit). Tests open every tab as a small phone, a tablet and a TV on simulated Android 6, 7, 9, 12 and 14. Simulation does not cover playback, remote controls or a maker's battery limits. Home screen widgets need a launcher that supports them, which most TVs do not have.
 
 **On a TV** the app hides what cannot work there: Qibla, prayer notifications, the widget and the car equalizer. Location stays on boxes and TVs that have a location source, such as Wi-Fi; elsewhere the zone is chosen by hand. Imsak is always listed, and Smart Prayer Pause stays. Phones and tablets without compass sensors get the Qibla bearing from true north instead of the live compass.
 
 **Contributing:** humans and AI agents follow [AGENTS.md](AGENTS.md). Auditors use [AUDIT.md](AUDIT.md).
+
+## 0.9.6 • Lyrics on time on mobile data too
+
+- **Fixed: on mobile data 0.9.5 never found out exactly when a song began.** It stopped listening to the second stream the moment a new name came, before the sound that it needed, and a station's jingle made it stop for a minute. So in the car nothing was better than in 0.9.4. Run on the nine live stations as on mobile data: 0 of 15 songs before, 14 of 18 now. The others began too soon after tuning in, after a long break, or earlier than expected.
+- **Duets on Kool 101,** written "NAJWA LATIF [+] SLEEQ", are found.
+- **Lyrics without times:** the car now says so for 20 seconds in place of an empty screen. LRCLIB has only the words of some songs, more often of older Malay ones.
+- **Still open:** those songs, and what 0.9.5 and 0.9.4 list. Not tested on a device. No other AI has audited it.
 
 ## 0.9.5 • Lyrics on time
 

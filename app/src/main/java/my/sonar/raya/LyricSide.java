@@ -22,7 +22,7 @@ final class LyricSide {
  private final Map<String,Long> lates=Collections.synchronizedMap(new LinkedHashMap<String,Long>(){protected boolean removeEldestEntry(Map.Entry<String,Long> e){return size()>8;}});
  volatile String newest;                         // the newest piece that the player knows of
  private volatile boolean open=true;private volatile String wanted;private String on;private LyricCall call;
- private volatile long caught=Long.MIN_VALUE/2;  // when a new name was last heard there
+ private volatile long caught=Long.MIN_VALUE/2;  // when a new song was last heard there, and its frames kept
  private static ExecutorService thread(String n){return Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,n);t.setPriority(Thread.MIN_PRIORITY);t.setDaemon(true);return t;});}
  static String plain(String hls){return hls!=null&&hls.startsWith("https://stream.rcs.revma.com/")&&hls.endsWith("/hls.m3u8")?hls.substring(0,hls.length()-9):null;}
  private static String key(String artist,String title){return LyricMatch.artistKey(artist)+"\n"+LyricMatch.normalize(title);}
@@ -63,11 +63,12 @@ final class LyricSide {
   byte[] b=new byte[every],mark=new byte[AFTER];int have=-1;String name=null;String[] pair=null;long first=-1;
   while(go.yes()){
    i.readFully(b);
-   if(have>=0){int n=Math.min(AFTER-have,every);System.arraycopy(b,0,mark,have,n);have+=n;if(have==AFTER){have=-1;List<String> m=LyricHls.frames(mark);String[] p=pair;long q=first;if(p!=null)find.execute(()->seek(p,m,q));}}
+   if(have>=0){int n=Math.min(AFTER-have,every);System.arraycopy(b,0,mark,have,n);have+=n;if(have==AFTER){have=-1;List<String> m=LyricHls.frames(mark);String[] p=pair;long q=first;if(p!=null){find.execute(()->seek(p,m,q));caught=android.os.SystemClock.elapsedRealtime();}}} // only now: on metered data this ends the listening
    int n=16*i.readUnsignedByte();if(n==0)continue;byte[] t=new byte[n];i.readFully(t);
    Matcher m=TITLE.matcher(new String(t,StandardCharsets.UTF_8));if(!m.find()||m.group(1).equals(name))continue;
    boolean began=name!=null;name=m.group(1);if(!began)continue;                    // what was on when we came says nothing
-   pair=Smart.song("",name);caught=android.os.SystemClock.elapsedRealtime();String u=newest;first=u==null?-1:LyricHls.number(u);have=pair==null?-1:0;
+   pair=Smart.song("",name);if(pair!=null&&!new LyricTitles.Title(pair[0],pair[1],0,true,0).song())pair=null; // a jingle between two songs is not what is waited for
+   String u=newest;first=u==null?-1:LyricHls.number(u);have=pair==null?-1:0;
   }
  }
  /** The piece with those frames is still being made when its name is heard, so it is waited for. */
