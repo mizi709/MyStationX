@@ -12,9 +12,11 @@ Malaysian radio, prayer times and TV for Android phones, TV, Mi Box and Android 
 
 ## 0.9.6 • Lyrics on time on mobile data too
 
-- **Fixed: on mobile data 0.9.5 never found out exactly when a song began.** It stopped listening to the second stream the moment a new name came, before the sound that it needed, and a station's jingle made it stop for a minute. So in the car nothing was better than in 0.9.4. Run on the nine live stations as on mobile data: 0 of 15 songs before, 14 of 18 now. The others began too soon after tuning in, after a long break, or earlier than expected.
+- **Fixed: on mobile data 0.9.5 never found out exactly when a song began.** It stopped listening to the second stream the moment a new name came, before the sound that it needed, and a station's jingle made it stop for a minute. So in the car nothing was better than in 0.9.4. Run on the nine live stations as on mobile data: 0 of 15 songs before, 14 of 18 now. On Kool 101 the same afternoon the titles of 13 songs came 2.1 to 9.9 s late in the pieces; the app reckoned with 2. The others began too soon after tuning in, after a long break, or earlier than expected.
 - **Duets on Kool 101,** written "NAJWA LATIF [+] SLEEQ", are found.
 - **Lyrics without times:** the car now says so for 20 seconds in place of an empty screen. LRCLIB has only the words of some songs, more often of older Malay ones.
+- **Song history says what became of the lyrics** of each song: exact or estimated start, no timing, not on LRCLIB, look-up failed, and whether on Wi-Fi or mobile data. On the device only.
+- **A look-up that fails is tried again** every 20 seconds for about five minutes, not three times only.
 - **Still open:** those songs, and what 0.9.5 and 0.9.4 list. Not tested on a device. No other AI has audited it.
 
 ## 0.9.5 • Lyrics on time

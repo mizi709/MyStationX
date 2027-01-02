@@ -95,8 +95,9 @@ final class SongLog {
     JSONObject r=getItem(i);String key=r.optString("id");
     ImageView image=(ImageView)row.getChildAt(0);
     LinearLayout lines=(LinearLayout)row.getChildAt(2);
+    String lyric=LyricLog.of(a,r.optString("station"),r.optString("track"),r.optLong("time"));
     ((TextView)lines.getChildAt(0)).setText(r.optString("track"));
-    ((TextView)lines.getChildAt(1)).setText(r.optString("station")+"  ·  "+date.format(new Date(r.optLong("time"))));
+    ((TextView)lines.getChildAt(1)).setText(r.optString("station")+"  ·  "+date.format(new Date(r.optLong("time")))+(lyric.isEmpty()?"":"\n"+lyric));
     image.setTag(key);image.setImageDrawable(null);image.setBackground(a.shape(a.card,10));image.setClipToOutline(true);
     File thumb=file(a,key);
     worker.execute(()->{
@@ -121,7 +122,7 @@ final class SongLog {
      .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(q,k)->{
       SharedPreferences p=a.prefs;Context app=a.getApplicationContext();
       worker.execute(()->{
-       JSONArray all=entries(p);p.edit().remove(KEY).apply();
+       JSONArray all=entries(p);p.edit().remove(KEY).apply();LyricLog.erase(app);
        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);if(r!=null)file(app,r.optString("id")).delete();}
       });
      }).show()).show();

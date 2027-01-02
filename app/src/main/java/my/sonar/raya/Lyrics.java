@@ -142,6 +142,7 @@ final class Lyrics {
    screen.place(how);if(how!=LyricSheet.FREE){long now=at-from;screen.line(l.indexAt(now));long then=l.nextAfter(now);if(then!=Long.MAX_VALUE&&a.p.isPlaying())wait=Math.max(30,Math.min(500,then-now));}
   }
   if(dev)screen.why(song==null?"no title":!song.song()?"not a song":(song.began?"from the start":"joined halfway")+(g!=null&&!known(song,g)?", no start time":"")+" · "+(over?"over":how==LyricSheet.FREE?l!=null&&l.untimed?"no times":l!=null&&l.rival&&!l.guess?"times differ":"time unknown":picked?"tapped":shown!=null?"heard":placed!=null?"heard before":kept!=null&&LyricPlaces.row(kept,found)!=null?"as last time":l!=null&&l.guess?"most releases":logged?"by the log":"by title")+" · "+rows+heard);
+  if(g!=null&&song!=null&&song.song()&&!over)LyricLog.note(a,song.artist,song.title,story(l,how));
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
@@ -243,7 +244,9 @@ final class Lyrics {
    List<LyricLines> got=l;boolean failed=error;long since=began;
    h.post(()->{
     if(!open||call!=c)return;
-    if(failed&&attempt<2){h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);return;}
+    if(failed&&attempt<TRIES){ // on the road the connection may be back later in the song
+     h.postDelayed(()->{if(open&&call==c)ask(t,mount,attempt+1);},20000);if(attempt>=2){rows=c.detail;answer=FAILED;tick();}return;
+    }
     cue(since);if(mount!=null&&!got.isEmpty()&&!got.get(0).untimed&&cue==Long.MIN_VALUE)again(t,mount,c,1);
     rows=c.detail;answer=!got.isEmpty()?FOUND:failed?FAILED:NONE;found=got;sung=m;tick();
    });
@@ -274,6 +277,15 @@ final class Lyrics {
   if(behind==androidx.media3.common.C.TIME_UNSET)behind=buffered;long ago=now-since;
   return since==0||speaker==Long.MIN_VALUE||behind<0||behind>900000||ago<-30000||ago>1200000?Long.MIN_VALUE:speaker+behind-ago;
  }
+ /** For the history: what the listener got, and why no more. */
+ private String story(LyricLines l,int how){
+  boolean ms=Library.ms;String net=metered?ms?"data mobile":"mobile data":"Wi-Fi";
+  String s=answer==ASKING?ms?"masih mencari":"still looking":answer==FAILED?(ms?"carian gagal, ":"look-up failed, ")+rows:answer==NONE||found.isEmpty()?ms?"tiada di LRCLIB":"not on LRCLIB"
+   :found.get(0).untimed?ms?"ada, tanpa masa":"no timing":picked?ms?"ikut tap":"by your tap":shown!=null?ms?"ikut nyanyian":"by the singing"
+   :how==LyricSheet.FREE&&found.get(0).rival&&!found.get(0).guess?ms?"masa bercanggah":"timings differ":how==LyricSheet.FREE?ms?"masa mula tak diketahui":"start not known"
+   :song.exact?ms?"masa tepat":"exact start":ms?"masa anggaran":"estimated start";
+  return s+" · "+net;
+ }
  /** What to tell the listener while there are no lyrics; empty when there is nothing to tell. */
  static String message(boolean station,boolean song,int answer){
   boolean ms=Library.ms;
@@ -290,6 +302,7 @@ final class Lyrics {
   screen.state(now-saidAt<SAY?s:"");
  }
  /** Milliseconds: a message stays up; a finger comes after the ear; lyrics stay after their last line. */
+ static final int TRIES=14;                       // of a look-up that fails, 20 s apart
  static final int SAY=20000,LATER=800,END=15000,LONGEST=600000;
  /** On Suria FM a song is heard this long after the log says it began, see QA/lyrics; and how often and how far apart the log is asked again. */
  static final int LOGGED=1500,ASKS=6,WAIT=8000;

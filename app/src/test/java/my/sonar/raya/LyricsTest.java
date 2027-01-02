@@ -1069,6 +1069,22 @@ public class LyricsTest{
    assertEquals(Arrays.toString(says),says.length==5,x.caught(android.os.SystemClock.elapsedRealtime())<60000);x.close();
   }
  }
+ /** What became of each song is in the history, so that a drive can be explained afterwards. */
+ @Test @Config(sdk={28,35}) public void theHistorySaysWhatBecameOfTheLyrics()throws Exception{
+  android.content.Context c=RuntimeEnvironment.getApplication();LyricLog.erase(c);Library.ms=false;long now=System.currentTimeMillis();assertEquals("before there was a log","",LyricLog.of(c,"Kool 101","Ana  •  Lagu",now));
+  LyricLog.note(c,"Ana","Lagu","no timing · Wi-Fi");assertEquals("Lyrics: no timing · Wi-Fi",LyricLog.of(c,"Kool 101","ANA  •  Lagu",now));assertEquals("played on another day","Lyrics: not looked for",LyricLog.of(c,"Kool 101","Ana  •  Lagu",now+9000000));
+  assertEquals("Lyrics: not looked for",LyricLog.of(c,"Kool 101","Budi  •  Lain",now+1000));assertEquals("",LyricLog.of(c,"Nasional FM","Budi  •  Lain",now+1000));
+  for(int i=0;i<LyricLog.MOST+20;i++)LyricLog.note(c,"Ana","Lagu nombor "+i,"x");assertTrue(c.getSharedPreferences("lyric-log",0).getAll().size()<=LyricLog.MOST+2);LyricLog.note(c,"Eka","Dua skrin","a");LyricLog.note(c,"Eka","Dua skrin","b");assertEquals("the phone and the car do not write in turns","Lyrics: a",LyricLog.of(c,"Kool 101","Eka  •  Dua skrin",now));shadowOf(6000);LyricLog.note(c,"Eka","Dua skrin","b");assertEquals("Lyrics: b",LyricLog.of(c,"Kool 101","Eka  •  Dua skrin",now));LyricLog.erase(c);
+  try(Web w=songs()){
+   Audio a=inCar(ERA);LyricCar r=a.lyricCar;singing(a,0);name(a,"Ana","Lagu Satu");until(()->LyricLog.of(a,"ERA","Ana  •  Lagu Satu",now).contains("masa anggaran"));r.follow.song.exact=true;until(()->LyricLog.of(a,"ERA","Ana  •  Lagu Satu",now).contains("masa tepat"));
+   LyricTitles.Title t=a.lyricMode.titles.now;a.onDestroy();assertNotNull(t);
+  }
+ }
+ /** Three failures used to be the end of it. In a car the connection comes back. */
+ @Test @Config(sdk=35) public void aLookUpThatFailsIsTriedThroughTheSong()throws Exception{
+  Audio a;try(Web w=new Web("500 Down",new byte[0])){a=inCar(ERA);singing(a,0);name(a,"Ana","Lagu Dua");final Audio b=a;for(int i=2;i<=4;i++){final int n=i;until(()->w.asked.get()>=n);}assertTrue(LyricLog.of(b,"ERA","Ana  •  Lagu Dua",System.currentTimeMillis()).contains("gagal"));}
+  try(Web w=songs()){final Audio b=a;until(()->b.lyricCar.follow.found().size()==1);assertTrue(b.lyricCar.line.contains("dua"));}a.onDestroy();
+ }
  /** Kool 101 writes those who sing together with a plus sign. */
  @Test public void namesWithAPlusBetweenThem()throws Exception{
   for(String k:new String[]{"NAJWA LATIF [+] SLEEQ [+] SYAMKAMARUL","NAJWA LATIF + SLEEQ","NAJWA LATIF[+]SLEEQ"}){assertEquals("NAJWA LATIF",LyricSource.first(k));assertEquals(k,1,rows(k,"SAHABAT","Najwa Latif","Sahabat"));}
