@@ -209,6 +209,10 @@ final class LyricSide {
  static void began(String station,String artist,String title,long number){began(station,artist,title,number,"");}
  /** It is on still, heard or asked about: the last piece that says so. */
  static void still(String station,LyricTitles.Title t,String url){Start s=starts.get(station);if(s!=null&&s.song.equals(key(t.artist,t.title)))s.still(url);}
+ /** The sound broke off before the name was heard, and then the song was found by its exact place: that is a start as good as one that was heard, and the next break asks for it. */
+ static void found(String station,LyricTitles.Title t,String newest){
+  synchronized(places){Begun b=begun(plain(station),newest,t);Start s=starts.get(station);if(b!=null&&(s==null||s.lost()||!s.song.equals(key(t.artist,t.title))))began(station,t.artist,t.title,Math.round((b.place+b.late)/(double)LyricHls.PIECE),newest);}
+ }
  static final int LOST=150000;                   // nobody knew for so long what was on: it may have ended and come again
  static void began(String station,String artist,String title,long number,String url){starts.put(station,new Start(key(artist,title),number,url));}
  /** How many pieces ago the song began that this station has on now, or -1. */

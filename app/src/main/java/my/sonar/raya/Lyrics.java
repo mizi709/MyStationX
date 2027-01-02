@@ -164,7 +164,7 @@ final class Lyrics {
    }else{
     if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.since(a.stream,n.url,song,now);
     Long since=LyricSide.exact(a.stream,n.url,song,now);
-    if(since!=null){from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
+    if(since!=null){LyricSide.found(a.stream,song,n.newest);from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
     else if(ago>=0)from(song,at-ago);
     else{
      final LyricTitles.Title was=song;side.compare(plain,n.url,()->h.post(()->{if(open&&song==was&&!was.began)looked=null;})); // and then once more

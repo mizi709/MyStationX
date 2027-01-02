@@ -1228,7 +1228,11 @@ public class LyricsTest{
    begun(plain,g,ana,3000,100*LyricHls.PIECE-3000);LyricSide.began(station,"Ana","Lagu",142,u+"143.aac");assertNull(LyricSide.exact(station,u+"143.aac",ana,143*LyricHls.PIECE));
    begun(plain,g,ana,3000,142*LyricHls.PIECE-3000);assertEquals("and the new place agrees with it",(Long)(LyricHls.PIECE+3000L),LyricSide.exact(station,u+"143.aac",ana,143*LyricHls.PIECE));
   }
-  LyricSide.forget();begun(plain,"us1",ana,3000,100*LyricHls.PIECE);assertNotNull("just found, the name not heard yet",LyricSide.exact(station,"https://n01-us1.x/101.aac",ana,101*LyricHls.PIECE));shadowOf(120000);assertNull(LyricSide.exact(station,"https://n01-us1.x/113.aac",ana,113*LyricHls.PIECE));LyricSide.forget();
+  LyricSide.forget();begun(plain,"us1",ana,3000,100*LyricHls.PIECE);assertNotNull("just found, the name not heard yet",LyricSide.exact(station,"https://n01-us1.x/101.aac",ana,101*LyricHls.PIECE));shadowOf(120000);assertNull(LyricSide.exact(station,"https://n01-us1.x/113.aac",ana,113*LyricHls.PIECE));
+  // Broken off before the name was heard, found, heard for three minutes, and broken off again.
+  LyricSide.forget();begun(plain,"us1",ana,3000,100*LyricHls.PIECE-3000);assertNotNull(LyricSide.exact(station,"https://n01-us1.x/101.aac",ana,101*LyricHls.PIECE));LyricSide.found(station,ana,"https://n01-us1.x/103.aac");
+  for(int i=0;i<18;i++){shadowOf(10000);LyricSide.still(station,ana,"https://n01-us1.x/"+(104+i)+".aac");}assertEquals((Long)(18*LyricHls.PIECE+3000L),LyricSide.exact(station,"https://n01-us1.x/118.aac",ana,118*LyricHls.PIECE));
+  shadowOf(LyricSide.LOST+1000);assertNull("nobody knew for too long",LyricSide.exact(station,"https://n01-us1.x/133.aac",ana,133*LyricHls.PIECE));LyricSide.forget();
  }
  /** The second audit: an answer that was asked for before all was thrown away came after, and brought the old place back. */
  @Test public void aLateAnswerBringsNothingBack()throws Exception{
