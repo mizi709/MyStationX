@@ -10,7 +10,7 @@ import java.util.regex.*;
  *
  * A piece of ten seconds names its song at its start, so a new name comes up to ten seconds late. The plain stream of the
  * same station says it within two or three, and half a minute before the player gets there. This listens to that one, keeps
- * the frames that came with the name, and looks for them in the pieces. On metered data only when the song may soon be over.
+ * the frames that came with the name, and looks for them in the pieces. With Android's Data Saver on, only when the song may soon be over.
  *
  * And it asks the other stations, every 25 seconds, what they play: who changes to one of them in the middle of a song then knows when it
  * began. The owner wanted all of them. Suria FM is not asked: its log says it.
@@ -20,6 +20,7 @@ final class LyricSide {
  private static final Pattern TITLE=Pattern.compile("StreamTitle='(.*?)';",Pattern.DOTALL);
  private final ExecutorService ear=thread("lyrics-plain"),find=thread("lyrics-find");
  private final Map<String,Long> lates=Collections.synchronizedMap(new LinkedHashMap<String,Long>(){protected boolean removeEldestEntry(Map.Entry<String,Long> e){return size()>8;}});
+ static volatile long rest=3000;                // between two tries, and up to eight times that
  volatile String newest;                         // the newest piece that the player knows of
  private volatile boolean open=true;private volatile String wanted;private String on;private LyricCall call;
  private volatile long caught=Long.MIN_VALUE/2;  // when a new song was last heard there, and its frames kept
@@ -32,8 +33,8 @@ final class LyricSide {
   * Whether listening there is worth it now. since: how long the song has been on in the newest sound, or -1; length: of its
   * recording, or 0; unknown: how long there has been no such song.
   */
- static boolean worth(boolean metered,long since,long length,long unknown,long caught){
-  if(!metered)return true;if(caught<60000)return false;
+ static boolean worth(boolean saving,long since,long length,long unknown,long caught){
+  if(!saving)return true;if(caught<60000)return false;
   return since>=0?since>=(length>60000?length:210000)*7/10&&since<600000:unknown<LIMIT;
  }
  long caught(long now){return now-caught;}
@@ -42,9 +43,9 @@ final class LyricSide {
   wanted=url;if(!open||url==null||url.equals(on)){if(url==null){on=null;stop();}return;}
   stop();on=url;final LyricCall c=call=new LyricCall(()->open&&url.equals(wanted));
   ear.execute(()->{
-   int fails=0;while(open&&url.equals(wanted)&&fails<4){
-    try{hear(url,c);fails=0;}catch(IOException|RuntimeException e){fails++;}
-    if(open&&url.equals(wanted))try{Thread.sleep(3000L<<fails);}catch(InterruptedException end){return;}
+   int fails=0;while(open&&url.equals(wanted)){ // a road has places without a connection: never given up
+    try{hear(url,c);fails=0;}catch(IOException|RuntimeException e){fails=Math.min(fails+1,3);}
+    if(open&&url.equals(wanted))try{Thread.sleep(rest<<fails);}catch(InterruptedException end){return;}
    }
   });
  }
@@ -63,7 +64,7 @@ final class LyricSide {
   byte[] b=new byte[every],mark=new byte[AFTER];int have=-1;String name=null;String[] pair=null;long first=-1;
   while(go.yes()){
    i.readFully(b);
-   if(have>=0){int n=Math.min(AFTER-have,every);System.arraycopy(b,0,mark,have,n);have+=n;if(have==AFTER){have=-1;List<String> m=LyricHls.frames(mark);String[] p=pair;long q=first;if(p!=null){find.execute(()->seek(p,m,q));caught=android.os.SystemClock.elapsedRealtime();}}} // only now: on metered data this ends the listening
+   if(have>=0){int n=Math.min(AFTER-have,every);System.arraycopy(b,0,mark,have,n);have+=n;if(have==AFTER){have=-1;List<String> m=LyricHls.frames(mark);String[] p=pair;long q=first;if(p!=null){find.execute(()->seek(p,m,q));caught=android.os.SystemClock.elapsedRealtime();}}} // only now: with Data Saver this ends the listening
    int n=16*i.readUnsignedByte();if(n==0)continue;byte[] t=new byte[n];i.readFully(t);
    Matcher m=TITLE.matcher(new String(t,StandardCharsets.UTF_8));if(!m.find()||m.group(1).equals(name))continue;
    boolean began=name!=null;name=m.group(1);if(!began)continue;                    // what was on when we came says nothing

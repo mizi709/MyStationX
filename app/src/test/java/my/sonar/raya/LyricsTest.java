@@ -1096,7 +1096,17 @@ public class LyricsTest{
    Audio a=inCar(ERA);LyricCar c=a.lyricCar;singing(a,0);name(a,"Ana","Tanpa Masa");until(()->c.line.equals("Lirik lagu ini belum ada masa"));shadowOf(Lyrics.SAY+1000);assertEquals("","",c.line);a.onDestroy();
   }
  }
- /** On metered data the plain stream is heard only when the song may soon be over, or for a while when nobody knows what is on. */
+ /** In the car as at home: only Android's Data Saver makes it listen less. */
+ @Test @Config(sdk=35) public void mobileDataIsNotSpared()throws Exception{
+  android.content.Context c=RuntimeEnvironment.getApplication();android.net.ConnectivityManager m=(android.net.ConnectivityManager)c.getSystemService("connectivity");
+  assertTrue("the test runs as on mobile data",Guide.metered(c));Shadows.shadowOf(m).setRestrictBackgroundStatus(android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED);assertFalse(Guide.saving(c));
+  Shadows.shadowOf(m).setRestrictBackgroundStatus(android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED);assertTrue(Guide.saving(c));
+ }
+ /** Four failures in a row used to end the listening for as long as the station was on. */
+ @Test public void aRoadWithoutAConnectionDoesNotEndTheListening()throws Exception{
+  long rest=LyricSide.rest;LyricSide.rest=5;LyricSide s=new LyricSide();try(Web w=new Web("500 Down",new byte[0])){s.want(LyricSource.base+"/plain");until(()->w.asked.get()>=9);}finally{s.close();LyricSide.rest=rest;}
+ }
+ /** With Data Saver the plain stream is heard only when the song may soon be over, or for a while when nobody knows what is on. */
  @Test public void listensBesideOnlyWhenItIsWorthIt(){
   assertTrue(LyricSide.worth(false,-1,0,9999999,0));assertFalse(LyricSide.worth(true,100000,200000,0,9999999));assertTrue(LyricSide.worth(true,140000,200000,0,9999999));assertTrue("length not known",LyricSide.worth(true,147000,0,0,9999999));assertFalse(LyricSide.worth(true,146000,0,0,9999999));
   assertFalse("the next one was just caught",LyricSide.worth(true,190000,200000,0,30000));assertTrue(LyricSide.worth(true,-1,0,179000,9999999));assertFalse("talk all night",LyricSide.worth(true,-1,0,181000,9999999));assertFalse("a title that never ends",LyricSide.worth(true,700000,200000,0,9999999));

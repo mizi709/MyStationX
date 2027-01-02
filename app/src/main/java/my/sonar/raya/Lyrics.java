@@ -31,7 +31,7 @@ final class Lyrics {
  private LyricCall call;
  private long cue=Long.MIN_VALUE;                // where Triton's log puts the start, when it has it
  private boolean logged;                         // and near enough to go by until the singing or the listener knows better
- private LyricSide side;private LyricTitles.Title looked;private long unknown,asked;private boolean metered; // see LyricSide
+ private LyricSide side;private LyricTitles.Title looked;private long unknown,asked;private boolean metered,saving; // see LyricSide
  private LyricLines shown;private long start;    // confirmed by the singing, while it lasts
  private LyricLines placed;private long best;    // the last such place, or the listener's
  private boolean picked;private LyricLines up;
@@ -158,10 +158,10 @@ final class Lyrics {
    else{long ago=LyricSide.ago(a.stream,song,number),piece=at-n.into;if(ago>=0)from(song,piece-ago*LyricHls.PIECE);else back(song,n.url,piece);}
   }
   if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}
-  if(clock-asked>=10000||asked==0){asked=clock;metered=Guide.metered(a);}
+  if(clock-asked>=10000||asked==0){asked=clock;metered=Guide.metered(a);saving=Guide.saving(a);}
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
   long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
-  side.want(a.p.getPlayWhenReady()&&LyricSide.worth(metered,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
+  side.want(a.p.getPlayWhenReady()&&LyricSide.worth(saving,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
   if(a.p.isPlaying())side.others(a.stream,clock);
  }
  /** It was on already, but is now known to have begun here. */
@@ -279,7 +279,7 @@ final class Lyrics {
  }
  /** For the history: what the listener got, and why no more. */
  private String story(LyricLines l,int how){
-  boolean ms=Library.ms;String net=metered?ms?"data mobile":"mobile data":"Wi-Fi";
+  boolean ms=Library.ms;String net=(metered?ms?"data mobile":"mobile data":"Wi-Fi")+(saving?" (Data Saver)":"");
   String s=answer==ASKING?ms?"masih mencari":"still looking":answer==FAILED?(ms?"carian gagal, ":"look-up failed, ")+rows:answer==NONE||found.isEmpty()?ms?"tiada di LRCLIB":"not on LRCLIB"
    :found.get(0).untimed?ms?"ada, tanpa masa":"no timing":picked?ms?"ikut tap":"by your tap":shown!=null?ms?"ikut nyanyian":"by the singing"
    :how==LyricSheet.FREE&&found.get(0).rival&&!found.get(0).guess?ms?"masa bercanggah":"timings differ":how==LyricSheet.FREE?ms?"masa mula tak diketahui":"start not known"

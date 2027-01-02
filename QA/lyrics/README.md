@@ -105,7 +105,7 @@ Everything above and below was measured on the plain streams. The app plays HLS.
 
 How far back pieces can be fetched: 8 or 9 on ERA, SINAR, GEGAR, MIX, HITZ and LITE, 3 or 4 on Hot FM, Kool 101 and Fly FM, tried on up to six servers each. No log with start times was found for these stations: Triton has none of 15 names tried, and the Astro websites' own service gives the title without a time.
 
-On mobile data `LyricSide.worth` decides when to listen. 0.9.5 was tried live only as on Wi-Fi, and that hid a fault: on 2 January 2027 the nine stations were followed for eight minutes as on mobile data, and none of 15 songs got its place. With 0.9.6 14 of 18 did, in the same time. It listened for 124 to 232 s of 490 s on each station.
+On mobile data, since 0.9.6 only with Data Saver on, `LyricSide.worth` decides when to listen. 0.9.5 was tried live only as on Wi-Fi, and that hid a fault: on 2 January 2027 the nine stations were followed for eight minutes as on mobile data, and none of 15 songs got its place. With 0.9.6 14 of 18 did, in the same time. It listened for 124 to 232 s of 490 s on each station.
 
 Not measured: how well lyrics as a whole keep time in the app with this.
 

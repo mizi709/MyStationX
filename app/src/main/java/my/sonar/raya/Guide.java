@@ -53,6 +53,11 @@ final class Guide {
   if(exists&&age>=0&&age<FRESH)return false;
   return sinceTry<0||sinceTry>=RETRY;
  }
+ /** Android's Data Saver is on and this is mobile data. Without it nothing is spared: the owner wants lyrics on time in the car. */
+ static boolean saving(android.content.Context c){
+  try{return android.os.Build.VERSION.SDK_INT>=24&&metered(c)&&((android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).getRestrictBackgroundStatus()!=android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED;}
+  catch(RuntimeException none){return false;}
+ }
  static boolean metered(android.content.Context c){
   try{return ((android.net.ConnectivityManager)c.getSystemService(android.content.Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered();}
   catch(RuntimeException e){return true;}
