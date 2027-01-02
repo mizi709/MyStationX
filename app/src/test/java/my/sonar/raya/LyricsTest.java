@@ -1214,6 +1214,48 @@ public class LyricsTest{
   java.lang.reflect.Field f=LyricSide.class.getDeclaredField("places");f.setAccessible(true);java.lang.reflect.Method k=LyricSide.class.getDeclaredMethod("key",String.class,String.class);k.setAccessible(true);
   java.lang.reflect.Constructor<?> c=Class.forName("my.sonar.raya.LyricSide$Begun").getDeclaredConstructor(long.class,long.class);c.setAccessible(true);@SuppressWarnings("unchecked") Map<String,Object> m=(Map<String,Object>)f.get(null);m.put(plain+"\n"+group+"\n"+k.invoke(null,t.artist,t.title),c.newInstance(late,place));
  }
+ /** The second audit: left during the first play, back in the middle of the second. The place of the first went before the fresh start. */
+ @Test public void backAtAStationWhereTheSongIsPlayedAgain()throws Exception{
+  String plain="https://stream.rcs.revma.com/3930238mtd3vv",station=plain+"/hls.m3u8";LyricTitles.Title ana=new LyricTitles.Title("Ana","Lagu",0,false);
+  for(String g:new String[]{"us1","us2"})for(boolean seen:new boolean[]{true,false}){
+   String u="https://n01-"+g+".x/";LyricSide.forget();begun(plain,g,ana,3000,100*LyricHls.PIECE-3000);LyricSide.began(station,"Ana","Lagu",100,u+"100.aac");LyricSide.Watch w=new LyricSide.Watch();
+   assertEquals("the sound broke off in it",(Long)(10*LyricHls.PIECE+3000L),LyricSide.exact(station,u+"110.aac",ana,110*LyricHls.PIECE));
+   shadowOf(100000);LyricSide.look(station,w,list(g,109,"Lagu","Ana","Lagu","Ana"));assertEquals("another station is on, this one is asked about",(Long)(10*LyricHls.PIECE+3000L),LyricSide.exact(station,u+"110.aac",ana,110*LyricHls.PIECE));
+   if(seen){shadowOf(100000);LyricSide.look(station,w,list(g,119,"Lagu","Ana","Lain","Budi"));shadowOf(215000);LyricSide.look(station,w,list(g,141,"Lain","Budi","Lagu","Ana"));}
+   else{shadowOf(315000);LyricSide.look(station,w,list(g,142,"Lagu","Ana"));} // nobody saw Budi
+   shadowOf(10000);assertNull("the first play says nothing of the second",LyricSide.exact(station,u+"143.aac",ana,143*LyricHls.PIECE));assertEquals(seen?LyricHls.PIECE:-1,LyricSide.since(station,u+"143.aac",ana,143*LyricHls.PIECE));
+   // Even when the old place is still there, the fresh start decides.
+   begun(plain,g,ana,3000,100*LyricHls.PIECE-3000);LyricSide.began(station,"Ana","Lagu",142,u+"143.aac");assertNull(LyricSide.exact(station,u+"143.aac",ana,143*LyricHls.PIECE));
+   begun(plain,g,ana,3000,142*LyricHls.PIECE-3000);assertEquals("and the new place agrees with it",(Long)(LyricHls.PIECE+3000L),LyricSide.exact(station,u+"143.aac",ana,143*LyricHls.PIECE));
+  }
+  LyricSide.forget();begun(plain,"us1",ana,3000,100*LyricHls.PIECE);assertNotNull("just found, the name not heard yet",LyricSide.exact(station,"https://n01-us1.x/101.aac",ana,101*LyricHls.PIECE));shadowOf(120000);assertNull(LyricSide.exact(station,"https://n01-us1.x/113.aac",ana,113*LyricHls.PIECE));LyricSide.forget();
+ }
+ /** The second audit: an answer that was asked for before all was thrown away came after, and brought the old place back. */
+ @Test public void aLateAnswerBringsNothingBack()throws Exception{
+  String plain="https://stream.rcs.revma.com/5k0z5ssbv4uvv",station=plain+"/hls.m3u8";LyricTitles.Title t=new LyricTitles.Title("Ana","Lagu",0,true);int every=8000;
+  for(String why:new String[]{"nothing","erased","clock","station","song","closed"}){
+   LyricSide.forget();byte[] p=sound(100,0,true);ByteArrayOutputStream o=new ByteArrayOutputStream(),b=new ByteArrayOutputStream();for(int i=50;i<250;i++)b.write(frame(50_000+i));
+   for(String s:new String[]{"Budi - Lain","Ana - Lagu"}){o.write(new byte[every]);byte[] n=("StreamTitle='"+s+"';").getBytes("UTF-8");int k=(n.length+15)/16;o.write(k);o.write(Arrays.copyOf(n,k*16));}for(int k=0;k<2;k++){o.write(b.toByteArray(),k*every,every);o.write(0);}
+   try(Web w=new Web("200 OK",p)){
+    w.hold=new java.util.concurrent.CountDownLatch(1);LyricSide x=new LyricSide();x.at(plain);x.newest=LyricSource.base+"/main/100.aac";LyricSide.clock(station,"https://h/100.aac");
+    try{x.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())),every,()->true);fail();}catch(EOFException end){}real(w.asked,1);
+    if(why.equals("erased"))LyricSide.forget();if(why.equals("clock"))assertTrue(LyricSide.clock(station,"https://h/9000.aac"));if(why.equals("station"))x.at("https://stream.rcs.revma.com/other");if(why.equals("closed"))x.close();
+    if(why.equals("song")){byte[] a=new String(o.toByteArray(),StandardCharsets.ISO_8859_1).replace("Ana - Lagu","Cik - Lagu").getBytes(StandardCharsets.ISO_8859_1);try{x.read(new DataInputStream(new ByteArrayInputStream(a)),every,()->true);fail();}catch(EOFException end){}}
+    w.hold.countDown();Thread.sleep(400);assertEquals(why,why.equals("nothing"),LyricSide.place(plain,LyricSource.base,t)!=null);x.close();
+   }
+  }
+  // the same for the offset between two groups, and for what other stations play
+  LyricSide.forget();try(Web w=new Web("200 OK",sound(70,0,true))){
+   w.hold=new java.util.concurrent.CountDownLatch(1);LyricSide.began(station,"Ana","Lagu",60,LyricSource.base+"/a-us1./main/70.aac");LyricSide x=new LyricSide();AtomicInteger done=new AtomicInteger();x.compare(plain,LyricSource.base+"/b-us2./main/70.aac",done::incrementAndGet);real(w.asked,1);
+   LyricSide.forget();w.hold.countDown();Thread.sleep(500);assertEquals("nobody is called",0,done.get());LyricSide.began(station,"Ana","Lagu",60,LyricSource.base+"/a-us1./main/70.aac");assertEquals("nor is an offset kept",-1,LyricSide.since(station,LyricSource.base+"/b-us2./main/70.aac",t,70*LyricHls.PIECE));x.close();
+  }
+  LyricSide.forget();try(Web w=new Web("200 OK","#EXTINF:10,title=\"Lain\",artist=\"Budi\"\nhttps://h/41.aac\n#EXTINF:10,title=\"Lagu\",artist=\"Ana\"\nhttps://h/42.aac\n".getBytes())){
+   for(boolean erased:new boolean[]{true,false}){
+    w.hold=new java.util.concurrent.CountDownLatch(1);int n=w.asked.get();LyricSide x=new LyricSide();java.lang.reflect.Field f=LyricSide.class.getDeclaredField("watched");f.setAccessible(true);LyricSide.Watch v=new LyricSide.Watch();v.list=LyricSource.base+"/p.m3u8";@SuppressWarnings("unchecked") Map<String,LyricSide.Watch> m=(Map<String,LyricSide.Watch>)f.get(x);m.put(station,v);
+    Thread q=new Thread(()->{try{x.ask(station);}catch(IOException e){}});q.start();real(w.asked,n+1);if(erased)LyricSide.forget();w.hold.countDown();q.join(3000);assertEquals(erased?-1:0,LyricSide.since(station,"https://h/42.aac",t,42*LyricHls.PIECE));x.close();
+   }
+  }LyricSide.forget();
+ }
  /** PR14-04: the other servers count otherwise, and lower. Their list was thrown away as old. */
  @Test public void theOtherServersListIsReadToo()throws Exception{
   String plain="https://stream.rcs.revma.com/5k0z5ssbv4uvv",station=plain+"/hls.m3u8";LyricTitles.Title ana=new LyricTitles.Title("Ana","Lagu",0,false),budi=new LyricTitles.Title("Budi","Lain",0,false);LyricSide.forget();LyricSide.Watch w=new LyricSide.Watch();

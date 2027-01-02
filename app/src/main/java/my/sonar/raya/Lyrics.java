@@ -151,9 +151,9 @@ final class Lyrics {
  /** Keeps LyricSide going, and takes from it what it found out. */
  private void beside(LyricTitles.Timing g,long at){
   String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
-  if(side==null)side=new LyricSide();side.of=plain;
+  if(side==null)side=new LyricSide();side.at(plain);
   long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());
-  if(n!=null){if(side.newest!=null&&!n.newest.equals(side.newest)&&LyricSide.clock(a.stream,n.newest)){looked=null;skew=null;}side.newest=n.newest;} // it has just come
+  if(n!=null){if(side.newest!=null&&!n.newest.equals(side.newest)&&LyricSide.clock(a.stream,n.newest)){looked=null;skew=null;}if(song!=null&&song==looked&&song.began&&!n.newest.equals(side.newest))LyricSide.still(a.stream,song,n.newest);side.newest=n.newest;} // it has just come
   boolean is=song!=null&&song.song();if(song!=null&&song!=titled){titled=song;LyricSide.on(a.stream,song);}
   if(is&&n!=null&&n.url!=null&&at!=Long.MIN_VALUE&&looked!=song){
    looked=song;long here=LyricHls.number(n.url)*LyricHls.PIECE+n.into-at; // from the clock of the sound to the station's own, ms
@@ -163,8 +163,8 @@ final class Lyrics {
     skew=number*LyricHls.PIECE-song.at;LyricSide.began(a.stream,song.artist,song.title,number,n.newest);
    }else{
     if(skew==null)skew=here;long now=at+skew,number=Math.floorDiv(now,(long)LyricHls.PIECE),piece=at-Math.floorMod(now,(long)LyricHls.PIECE),ago=LyricSide.since(a.stream,n.url,song,now);
-    Long place=LyricSide.place(plain,n.url,song);long since=place==null?-1:now-place;
-    if(since>=0&&since<LyricSide.PLAY){from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
+    Long since=LyricSide.exact(a.stream,n.url,song,now);
+    if(since!=null){from(song,at-since);if(song.began)song.exact=true;} // it was on before the sound broke off
     else if(ago>=0)from(song,at-ago);
     else{
      final LyricTitles.Title was=song;side.compare(plain,n.url,()->h.post(()->{if(open&&song==was&&!was.began)looked=null;})); // and then once more
@@ -184,11 +184,11 @@ final class Lyrics {
   song=looked=n;keep=LyricPlaces.key(a.stream,n.artist,n.title);kept=LyricPlaces.find(a,keep);
  }
  private void back(LyricTitles.Title t,String url,long piece){
-  final int generation=a.lyricMode.ear.breaks;final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
+  final int generation=a.lyricMode.ear.breaks,era=LyricSide.epoch();final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
   net.execute(()->{
    long by;try{by=LyricHls.back(url,t,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
    h.post(()->{
-    if(!open||song!=t||generation!=a.lyricMode.ear.breaks)return;
+    if(!open||song!=t||generation!=a.lyricMode.ear.breaks||era!=LyricSide.epoch())return;
     if(ago>=0){from(t,piece-ago);if(song.began&&skew!=null)LyricSide.began(a.stream,song.artist,song.title,Math.round((piece-ago+skew)/(double)LyricHls.PIECE),url);tick();}
     else{LyricTitles.Timing g=LyricTitles.timing(a.stream);if(g!=null)t.before=piece+ago+Math.max(0,-g.early)+3000;}
    });
