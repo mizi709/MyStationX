@@ -52,8 +52,9 @@ public class Daily extends JobService {
   try{feed=failed?fetch(c,x.k,false,true):cached(c,x.k);}catch(Exception e){feed=cached(c,x.k);}
   return Routes.links(x,feed,best(c,x));
  }
- /** The link that worked last. Not where the station comes in pieces: lyrics need them, and one lost connection used to make the plain stream the first choice for good. */
- static String best(Context c,Item x){return x.k==0&&Routes.pieces(x.u)?"":prefs(c).getString("best:"+x.id(),"");}
+ /** The link that worked last. Not where the station comes in pieces: lyrics need them, and one lost connection used to make the plain stream the first choice for good.
+  * Without lyrics it is as it always was. */
+ static String best(Context c,Item x){return x.k==0&&Routes.pieces(x.u)&&LyricMode.on(c)?"":prefs(c).getString("best:"+x.id(),"");}
  static void success(Context c,Item x,String url){
   if(x==null||x.k>1||x.tag.equals("M3U")||url==null||!url.startsWith("https://"))return;
   prefs(c).edit().putString("best:"+x.id(),url).apply();

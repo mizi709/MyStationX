@@ -30,7 +30,8 @@ final class Routes {
   return list;
  }
  static boolean pieces(String u){return u.startsWith("https://stream.rcs.revma.com/")&&u.endsWith("/hls.m3u8");}
- /** The link to try after a failure. One that has played is tried again twice: in a car it is mostly the road, not the station. */
+ /** The link to try after a failure. One that has just played is tried again, twice at most: in a car it is
+  * mostly the road, not the station. When that try stays silent, the next one is the other link. */
  static String next(List<String> links,String now,boolean played,int attempts){
   if(played&&attempts<=2&&pieces(now)&&links.contains(now))return now;
   return links.get((links.indexOf(now)+1)%links.size());

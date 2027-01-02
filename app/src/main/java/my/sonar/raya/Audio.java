@@ -385,7 +385,7 @@ public final class Audio extends MediaBrowserService implements Player.Listener 
                         if(!offline.equals(error)){error=offline;changed();}
                         h.postDelayed(this,4000);return;
                     }
-                    reconnects++;stream=Routes.next(links,stream,sounded,health.attempts());prepare();
+                    reconnects++;stream=Routes.next(links,stream,sounded&&LyricMode.on(Audio.this),health.attempts());prepare();
                 }
             },delay);
         }else{

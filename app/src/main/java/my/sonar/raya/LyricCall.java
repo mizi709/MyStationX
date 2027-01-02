@@ -29,7 +29,12 @@ final class LyricCall {
   catch(RuntimeException e){throw new IOException(e);} // HttpURLConnection stumbles when it is cut in the middle
  }
  synchronized void check()throws IOException{if(off||!allowed.yes())throw new IOException("called off");}
- void done(){HttpURLConnection c=h;h=null;if(c!=null)c.disconnect();}
+ /** One request is over, for another may follow. Nothing of it is kept. */
+ void done(){
+  HttpURLConnection c=h;h=null;if(c!=null)c.disconnect();
+  synchronized(this){for(Socket s:sockets)try{s.close();}catch(IOException gone){}sockets.clear();}
+ }
+ synchronized int kept(){return sockets.size();}
  /**
   * Any thread. Closing a plain socket neither waits nor counts as network use on Android; closing the secure one over it
   * does, so tidying up is left to the thread that asked, or to a short one for a connection without a socket of ours.

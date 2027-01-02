@@ -75,8 +75,12 @@ final class LyricHls {
   String s=new String(b,i+1,n-1,c);int z=s.indexOf('\0');return (z<0?s:s.substring(0,z)).trim();
  }
  /** How long before the piece at url its song was first named, ms; or, when that is further back than can be fetched, how long it was at least, as a negative number (never 0). */
- static long back(String url,LyricCall c)throws IOException{
-  long n=number(url);Head first=fetch(url,c);if(first==null||first.title.isEmpty())throw new IOException("no name");long by=0;
+ static long back(String url,LyricCall c)throws IOException{return back(url,null,c);}
+ /** of: the song that it must be, or the place was wrong and nothing is known. */
+ static long back(String url,LyricTitles.Title of,LyricCall c)throws IOException{
+  long n=number(url);Head first=fetch(url,c);if(first==null||first.title.isEmpty())throw new IOException("no name");
+  if(of!=null){String[] p=Smart.song(first.artist,first.title);if(p==null)p=new String[]{first.artist,first.title};if(!LyricMatch.artistKey(p[0]).equals(LyricMatch.artistKey(of.artist))||!LyricMatch.normalize(p[1]).equals(LyricMatch.normalize(of.title)))throw new IOException("another song");}
+  long by=0;
   for(int k=1;k<=BACK;k++){
    Head h=fetch(other(url,n-k),c);if(h==null)break;if(!h.same(first))return by;
    long ticks=first.clock-h.clock;by=first.clock>=0&&h.clock>=0&&ticks>0&&Math.abs(ticks/90-k*(long)PIECE)<2000?ticks/90:k*(long)PIECE;

@@ -69,6 +69,8 @@ final class LyricSource {
    catch(Exception e){shelf=LyricShelf.take(key,true);if(shelf==null)throw e;c.detail="Kept, old";return shelf;}
   }
  }
+ /** How many rows there were when none could be used, and why, as far as it is known. */
+ static String none(String detail){java.util.regex.Matcher m=java.util.regex.Pattern.compile("API (\\d+).*? usable \\d+(?: · (.*))?$").matcher(detail);return m.find()?m.group(1)+(Library.ms?" rekod":" rows")+(m.group(2)==null?"":", "+m.group(2)):"";}
  /** In a word why a look-up failed. What the server answered is one thing, that there was no answer another. */
  static String why(String detail,Exception e){
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("HTTP (\\d+)").matcher(detail+" "+e.getMessage());if(detail.contains("Rate limited"))return Library.ms?"server minta tunggu":"server asked to wait";

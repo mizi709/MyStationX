@@ -1116,7 +1116,7 @@ public class LyricsTest{
   try(Web w=new Web("200 OK\r\nContent-Type: application/json",("["+plain(1,"Ana","Tanpa Masa","",words)+","+row(2,"Ana","Lagu Dua","",lines("dua"))+"]").getBytes(StandardCharsets.UTF_8))){
    Audio a=inCar(ERA);LyricLog.erase(a);singing(a,0);
    final String x=play(a,"Ana","Tanpa Masa");until(()->told(a,x).contains("jumpa, tanpa masa"));shadowOf(6000);assertTrue("a note is not a line",told(a,x).contains("kereta 0, "));
-   final String y=play(a,"Budi","Entah Apa");until(()->told(a,y).contains("tiada padanan di LRCLIB"));
+   final String y=play(a,"Budi","Entah Apa");until(()->told(a,y).contains("tiada padanan yang boleh diguna di LRCLIB"));
    final String z=play(a,"Ana","Lagu Dua");until(()->told(a,z).contains("masa mula anggaran"));a.lyricMode.titles.restart();a.lyricMode.ear.breaks++;until(()->told(a,z).contains("masa mula lagu belum diketahui"));
    for(String k:new String[]{x,y,z})assertFalse(told(a,k),told(a,k).contains("gagal"));a.onDestroy();
   }
@@ -1127,7 +1127,7 @@ public class LyricsTest{
   android.content.Context c=RuntimeEnvironment.getApplication();LyricLog.erase(c);Library.ms=false;
   for(int i=0;i<LyricLog.MOST+20;i++)LyricLog.note(c,new LyricLog.Play("p"+i));assertTrue(c.getSharedPreferences("lyric-log",0).getAll().size()<=LyricLog.MOST+2);
   LyricLog.Play p=new LyricLog.Play("q");LyricLog.note(c,p);p.state="none";LyricLog.note(c,p);assertTrue("not written at every look",LyricLog.of(c,"q","ERA",0).contains("still looking"));
-  LyricLog.note(c,new LyricLog.Play("r"));assertTrue("but nothing is lost when the next begins",LyricLog.of(c,"q","ERA",0).contains("no match"));LyricLog.erase(c);assertTrue(c.getSharedPreferences("lyric-log",0).getAll().isEmpty());
+  LyricLog.note(c,new LyricLog.Play("r"));assertTrue("but nothing is lost when the next begins",LyricLog.of(c,"q","ERA",0).contains("nothing usable"));LyricLog.erase(c);assertTrue(c.getSharedPreferences("lyric-log",0).getAll().isEmpty());
  }
  /** Wi-Fi or mobile is one thing, metered or not another. */
  @Test @Config(sdk={23,35}) public void whatCarriesIsNotWhatItCosts()throws Exception{
@@ -1179,10 +1179,95 @@ public class LyricsTest{
   }finally{LyricSide.forget();}
  }
  private static byte[] sound(long number,int from,boolean named)throws Exception{byte[] p=piece(number,named?"Ana":"Budi",named?"Lagu":"Lain",0);ByteArrayOutputStream o=new ByteArrayOutputStream();o.write(p);for(int i=from;i<from+200&&i<1000;i++)o.write(frame(50_000+i));return o.toByteArray();}
+ /** Dot's audit, PR14-02: stopped and started again for the same station while it waited to try again, the old one went on for ever with a connection that was called off. */
+ @Test public void listeningBeginsAnewForTheSameStation()throws Exception{
+  long rest=LyricSide.rest;LyricSide.rest=3000;LyricSide s=new LyricSide();
+  try(Web w=new Web("500 Down",new byte[0])){
+   String a=LyricSource.base+"/a",b=LyricSource.base+"/b";s.want(a);real(w.asked,1);Thread.sleep(150); // now it waits, six seconds
+   s.want(null);s.want(a);real(w.asked,2);assertTrue(w.seen.get().startsWith("GET /a"));Thread.sleep(150);
+   s.want(b);real(w.asked,3);assertTrue(w.seen.get().startsWith("GET /b"));s.want(a);real(w.asked,4);assertTrue(w.seen.get().startsWith("GET /a"));Thread.sleep(150);
+   for(int i=0;i<20;i++){s.want(null);s.want(a);}real(w.asked,5);Thread.sleep(300);int n=w.asked.get();assertTrue(""+n,n<=6);s.want(null);Thread.sleep(300);assertEquals("nobody listens",n,w.asked.get());
+   LyricSide.rest=5;s.want(a);real(w.asked,n+5); // and the next one is not given up either
+  }finally{s.close();LyricSide.rest=rest;}
+ }
+ private static void real(AtomicInteger n,int least)throws Exception{for(int i=0;i<100&&n.get()<least;i++)Thread.sleep(20);assertTrue(n.get()+" of "+least,n.get()>=least);} // two seconds at most, by the real clock
+ /** PR14-07: a call that is used again keeps nothing of the requests before. */
+ @Test public void aCallKeepsNoOldConnections()throws Exception{
+  LyricCall c=new LyricCall(()->true);java.lang.reflect.Method m=LyricCall.class.getDeclaredMethod("keep",Socket.class);m.setAccessible(true);
+  for(int i=0;i<1000;i++){Socket k=new Socket();m.invoke(c,k);assertEquals(1,c.kept());c.done();assertTrue(k.isClosed());assertEquals(0,c.kept());}
+ }
+ /** PR14-03: the same song twice within minutes. What was known of the first time is not true of the second. */
+ @Test public void theSameSongAgainIsAnotherPlay()throws Exception{
+  String plain="https://stream.rcs.revma.com/3930238mtd3vv",station=plain+"/hls.m3u8";LyricTitles.Title ana=new LyricTitles.Title("Ana","Lagu",0,true),budi=new LyricTitles.Title("Budi","Lain",0,true),jingle=new LyricTitles.Title("Kool FM","Malaysia Dah Kool",0,true);assertFalse(jingle.song());
+  for(String g:new String[]{"us1","us2"}){
+   String u="https://n01-"+g+".x/main/";LyricSide x=new LyricSide();x.of=plain;x.newest=u+"104.aac";
+   LyricSide.forget();begun(plain,g,ana,7000,100*LyricHls.PIECE+2984);assertEquals((Long)7000L,x.late(ana,101*LyricHls.PIECE));
+   assertNull("42 pieces later, 419 s: another play",x.late(ana,142*LyricHls.PIECE));
+   LyricSide.on(station,ana);assertNotNull("it is this song",LyricSide.place(plain,u,ana));
+   shadowOf(200000);begun(plain,g,budi,1000,120*LyricHls.PIECE);LyricSide.on(station,ana);assertNotNull("the next one is known before it is heard",LyricSide.place(plain,u,budi));
+   LyricSide.on(station,budi);assertNull("Ana is over",LyricSide.place(plain,u,ana));assertNotNull(LyricSide.place(plain,u,budi));
+   shadowOf(200000);LyricSide.on(station,jingle);assertNull("and Budi with the jingle",LyricSide.place(plain,u,budi));
+   LyricSide.began(station,"Ana","Lagu",100,u+"104.aac");assertEquals(5*LyricHls.PIECE,LyricSide.since(station,u+"105.aac",ana,105*LyricHls.PIECE));LyricSide.on(station,jingle);assertEquals(-1,LyricSide.since(station,u+"105.aac",ana,105*LyricHls.PIECE));x.close();
+  }LyricSide.forget();
+ }
+ private static void begun(String plain,String group,LyricTitles.Title t,long late,long place)throws Exception{
+  java.lang.reflect.Field f=LyricSide.class.getDeclaredField("places");f.setAccessible(true);java.lang.reflect.Method k=LyricSide.class.getDeclaredMethod("key",String.class,String.class);k.setAccessible(true);
+  java.lang.reflect.Constructor<?> c=Class.forName("my.sonar.raya.LyricSide$Begun").getDeclaredConstructor(long.class,long.class);c.setAccessible(true);@SuppressWarnings("unchecked") Map<String,Object> m=(Map<String,Object>)f.get(null);m.put(plain+"\n"+group+"\n"+k.invoke(null,t.artist,t.title),c.newInstance(late,place));
+ }
+ /** PR14-04: the other servers count otherwise, and lower. Their list was thrown away as old. */
+ @Test public void theOtherServersListIsReadToo()throws Exception{
+  String plain="https://stream.rcs.revma.com/5k0z5ssbv4uvv",station=plain+"/hls.m3u8";LyricTitles.Title ana=new LyricTitles.Title("Ana","Lagu",0,false),budi=new LyricTitles.Title("Budi","Lain",0,false);LyricSide.forget();LyricSide.Watch w=new LyricSide.Watch();
+  LyricSide.look(station,w,list("us1",99,"Lain","Budi","Lagu","Ana"));assertEquals(100,w.number);assertEquals(LyricHls.PIECE,LyricSide.since(station,"https://n01-us1.x/1.aac",ana,101*LyricHls.PIECE));
+  LyricSide.look(station,w,list("us2",30,"Lagu","Ana","Lagu","Ana"));assertEquals("read",31,w.number);assertEquals("what was known stays",LyricHls.PIECE,LyricSide.since(station,"https://n01-us1.x/1.aac",ana,101*LyricHls.PIECE));
+  LyricSide.look(station,w,list("us2",32,"Lagu","Ana","Lain","Budi"));assertEquals(0,LyricSide.since(station,"https://n02-us2.x/1.aac",budi,33*LyricHls.PIECE));assertEquals(-1,LyricSide.since(station,"https://n01-us1.x/1.aac",ana,103*LyricHls.PIECE));
+  LyricSide.look(station,w,list("us1",104,"Lain","Budi","Lain","Budi"));assertEquals("and back",105,w.number);
+  // The same servers began to count anew: nothing from before holds.
+  begun(plain,"us1",budi,0,104*LyricHls.PIECE);LyricSide.look(station,w,list("us1",5000,"Lain","Budi","Lain","Budi"));assertEquals(5001,w.number);assertNull(LyricSide.place(plain,"https://n01-us1.x/1.aac",budi));assertEquals(-1,LyricSide.since(station,"https://n01-us1.x/1.aac",budi,5001*LyricHls.PIECE));
+  LyricSide.look(station,w,list("us1",40,"Lain","Budi","Lagu","Ana"));assertEquals("lower too",41,w.number);assertEquals(0,LyricSide.since(station,"https://n01-us1.x/1.aac",ana,41*LyricHls.PIECE));
+  LyricSide.forget();assertFalse(LyricSide.clock(station,"https://n01-us1.x/100.aac"));shadowOf(3*3600000);assertFalse("three hours of 9.984 s",LyricSide.clock(station,"https://n01-us1.x/"+(100+3*3600000/LyricHls.PIECE)+".aac"));assertTrue(LyricSide.clock(station,"https://n01-us1.x/100.aac"));LyricSide.forget();
+ }
+ private static List<LyricHls.Item> list(String group,long n,String... names){StringBuilder b=new StringBuilder();for(int i=0;i<names.length;i+=2)b.append("#EXTINF:10,title=\"").append(names[i]).append("\",artist=\"").append(names[i+1]).append("\"\nhttps://n01-").append(group).append(".x/").append(n++).append(".aac\n");return LyricHls.items(b.toString(),"https://x/");}
+ /** Going back through the pieces begins at the song that is meant, or not at all. */
+ @Test public void goingBackBeginsAtTheSongThatIsMeant()throws Exception{
+  try(Paths w=new Paths()){
+   for(int n=10;n<=20;n++)w.has.put("/main/"+n+".aac",n<16?piece(n,"Budi","Lain",2):piece(n,"Ana","Lagu",2));
+   assertEquals(4*LyricHls.PIECE,LyricHls.back(w.at+"/main/20.aac",new LyricTitles.Title("ANA","Lagu",0,false),yes()));
+   try{LyricHls.back(w.at+"/main/20.aac",new LyricTitles.Title("Budi","Lain",0,false),yes());fail();}catch(IOException other){assertEquals("another song",other.getMessage());}
+  }
+ }
+ /** PR14-05: Ambient closed and opened in the same song is the same play, and what happened before is not forgotten. */
+ @Test public void theRecordGoesOnWithANewEngine()throws Exception{
+  Context c=RuntimeEnvironment.getApplication();LyricLog.erase(c);Library.ms=false;LyricLog.Play p=LyricLog.play(c,"one");p.failures=3;p.why="HTTP 500";p.drops=2;p.car(true);p.sent(true,70);p.net="mobile data (metered)";p.state="failed";LyricLog.note(c,p);
+  assertSame(p,LyricLog.play(c,"one"));LyricLog.note(c,LyricLog.play(c,"two"));LyricLog.Play q=LyricLog.play(c,"one");assertNotSame(p,q);assertEquals("another one meanwhile",LyricLog.of(c,"one","ERA",0),tellOf(c,q));
+  q.state="exact";q.sent(true,70);q.sent(true,71);q.sent(false,1);q.net=LyricLog.Play.then(q.net,"Wi-Fi (not metered)");shadowOf(6000);LyricLog.note(c,q);String s=LyricLog.of(c,"one","ERA",0);
+  assertTrue(s,s.contains("start exact")&&s.contains("failed 3x (HTTP 500)")&&s.contains("car 2, Ambient 1")&&s.contains("mobile data (metered) → Wi-Fi (not metered)")&&s.contains("started anew 2x"));
+  assertEquals("a",LyricLog.Play.then("a","a"));assertEquals("b → a → b",LyricLog.Play.then(LyricLog.Play.then(LyricLog.Play.then("a","b"),"a"),"b"));LyricLog.erase(c);
+  // and through the engine
+  forgotten();try(Web w=songs()){
+   Audio a=inCar(ERA);LyricLog.erase(a);singing(a,0);final String id=play(a,"Ana","Lagu Satu");until(()->a.lyricCar.line.contains("satu"));for(int i=0;i<4;i++){a.lyricMode.ear.cursor+=4_000_000L;shadowOf(2000);}shadowOf(6000);int n=toCar(told(a,id));assertTrue(told(a,id),n>=4);
+   Lyrics old=a.lyricCar.follow;a.lyricCar.connection(0);shadowOf(600);assertFalse(old.runs());assertTrue(told(a,id).contains("jumpa"));a.lyricCar.connection(2);shadowOf(600);assertNotSame(old,a.lyricCar.follow);until(()->!told(a,id).contains("mencari"));shadowOf(6000);assertTrue(told(a,id),toCar(told(a,id))>=n);a.onDestroy();
+  }
+ }
+ private static String tellOf(Context c,LyricLog.Play p){LyricLog.note(c,p);return LyricLog.of(c,p.id,"ERA",0);}
+ private static int toCar(String told){java.util.regex.Matcher m=java.util.regex.Pattern.compile("kereta (\\d+)").matcher(told);return m.find()?Integer.parseInt(m.group(1)):-1;}
+ /** PR14-01: all cleared while the lyrics run. It was done on another thread, which could end the app; and the next look wrote the record again. */
+ @Test @Config(sdk=35) public void clearingTheHistoryWhileLyricsRun()throws Exception{
+  forgotten();try(Web w=songs()){
+   Audio a=inCar(ERA);LyricLog.erase(a);singing(a,0);final String id=play(a,"Ana","Lagu Satu");until(()->told(a,id).contains("jumpa"));
+   Main m=Robolectric.buildActivity(Main.class).setup().get();prefs().edit().putString(SongLog.KEY,new org.json.JSONArray().put(new org.json.JSONObject().put("id",id).put("track","Ana  •  Lagu Satu").put("station","ERA").put("time",System.currentTimeMillis())).toString()).commit();
+   SongLog.show(m);android.app.AlertDialog d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();shadowOf(1);
+   d=(android.app.AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();shadowOf(1);
+   android.content.SharedPreferences log=a.getSharedPreferences("lyric-log",0);assertTrue("at once, on this thread",log.getAll().isEmpty());
+   for(int i=0;i<10;i++){a.lyricMode.ear.cursor+=4_000_000L;shadowOf(2000);}assertTrue("and it does not come back: "+log.getAll(),log.getAll().isEmpty());assertTrue("the lyrics go on",a.lyricCar.line.contains("satu"));
+   final String next=play(a,"Ana","Lagu Dua");assertNotEquals("",next);until(()->told(a,next).contains("jumpa"));
+   prefs().edit().putBoolean("lyrics",false).commit();LyricLog.erase(a);shadowOf(1000);assertTrue("switched off",log.getAll().isEmpty());prefs().edit().putBoolean("lyrics",true).commit();shadowOf(600);until(()->told(a,next).contains("jumpa"));
+   a.onDestroy();m.finish();
+  }
+ }
  /** One lost connection used to send a station to its plain stream, for good, where nothing is known of its pieces. */
  @Test public void aLostConnectionKeepsThePieces()throws Exception{
   String hls="https://stream.rcs.revma.com/3930238mtd3vv/hls.m3u8",plain="https://stream.rcs.revma.com/3930238mtd3vv";Library.Item kool=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Kool 101").put("u",hls));
-  Context c=RuntimeEnvironment.getApplication();Daily.success(c,kool,plain);List<String> l=Routes.links(kool,Collections.emptyList(),Daily.best(c,kool));assertEquals("whatever played last",hls,l.get(0));assertEquals(hls,Daily.routes(c,kool,false).get(0));assertTrue(l.contains(plain));
+  Context c=RuntimeEnvironment.getApplication();Daily.success(c,kool,plain);List<String> l=Routes.links(kool,Collections.emptyList(),Daily.best(c,kool));assertEquals("whatever played last",hls,l.get(0));c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",false).commit();assertEquals("without lyrics as it was",plain,Daily.best(c,kool));c.getSharedPreferences("sona",0).edit().putBoolean("lyrics",true).commit();assertEquals(hls,Daily.routes(c,kool,false).get(0));assertTrue(l.contains(plain));
   assertEquals(hls,Routes.next(l,hls,true,1));assertEquals(hls,Routes.next(l,hls,true,2));assertNotEquals("it does not get better",hls,Routes.next(l,hls,true,3));assertNotEquals("it never played",hls,Routes.next(l,hls,false,1));assertEquals("and back at the next failure",hls,Routes.next(Arrays.asList(hls,plain),plain,true,1));
   String mp3="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FM.mp3",aac="https://playerservices.streamtheworld.com/api/livestream-redirect/SURIA_FMAAC.aac";Library.Item suria=new Library.Item(new org.json.JSONObject().put("k",0).put("t","Suria FM").put("u",mp3));
   Daily.success(c,suria,aac);l=Routes.links(suria,Collections.emptyList(),Daily.best(c,suria));assertEquals("others as before",aac,l.get(0));assertEquals(mp3,Routes.next(l,aac,true,1));

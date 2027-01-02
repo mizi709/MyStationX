@@ -37,12 +37,14 @@ final class SongLog {
    }catch(Exception ignored){}
   });
  }
+ /** The row of what is on now is gone: nothing more is noted of this play. */
+ void cleared(){id="";}
  void record(Audio a){
   if(a.p.isPlaying())heard(a);
  }
  /** The ID of the row of what is on now, if it is this song; otherwise empty. */
  String play(Audio a,String artist,String title){
-  return a.item!=null&&last.equals(a.item.t+"\n"+a.song.label)&&LyricMatch.normalize(a.song.label.replace('•',' ')).equals(LyricMatch.normalize(artist+" "+title))?id:"";
+  return a.item!=null&&!id.isEmpty()&&last.equals(a.item.t+"\n"+a.song.label)&&LyricMatch.normalize(a.song.label.replace('•',' ')).equals(LyricMatch.normalize(artist+" "+title))?id:"";
  }
  void heard(Audio a){
   if(a.item==null||a.item.k!=0||a.song.label.isEmpty())return;
@@ -128,9 +130,9 @@ final class SongLog {
    .setNeutralButton(ms?"Padam semua":"Clear all",(d,n)->new AlertDialog.Builder(a)
      .setMessage(ms?"Padam sejarah lagu pada peranti ini?":"Clear song history on this device?")
      .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(q,k)->{
-      SharedPreferences p=a.prefs;Context app=a.getApplicationContext();
+      SharedPreferences p=a.prefs;Context app=a.getApplicationContext();LyricLog.erase(app);Audio on=Audio.live;if(on!=null)on.history.cleared(); // here, for the record is of this thread
       worker.execute(()->{
-       JSONArray all=entries(p);p.edit().remove(KEY).apply();LyricLog.erase(app);
+       JSONArray all=entries(p);p.edit().remove(KEY).apply();
        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);if(r!=null)file(app,r.optString("id")).delete();}
       });
      }).show()).show();

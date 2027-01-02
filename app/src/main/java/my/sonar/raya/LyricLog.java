@@ -19,18 +19,36 @@ final class LyricLog {
   String why="";                                  // of the last look-up that failed
   int drops;                                      // how often the sound was started anew
   String link="";                                 // HLS with its pieces, or the plain stream
+  String rows="";                                 // what LRCLIB had, when none of it could be used
   int failures;                                   // also of a song whose lyrics came in the end
-  String net="";private final BitSet car=new BitSet(),phone=new BitSet();private boolean hadCar;
+  String net="";private BitSet car=new BitSet(),phone=new BitSet();private boolean hadCar;
   Play(String i){id=i;}
+  /** Goes on with what was noted of it before: Ambient was closed and opened, or the engine was another one. */
+  private Play(String i,JSONObject x){
+   id=i;state=x.optString("s",state);why=x.optString("w");rows=x.optString("r");failures=x.optInt("f");net=x.optString("n");drops=x.optInt("d");link=x.optString("l");hadCar=x.optInt("c",-1)>=0;car=bits(x.optJSONArray("cl"));phone=bits(x.optJSONArray("pl"));
+  }
+  /** What came one after the other, the last three. */
+  static String then(String old,String now){
+   if(old.isEmpty()||old.equals(now))return now;if(old.endsWith(" → "+now))return old;
+   String s=old+" → "+now;String[] p=s.split(" → ");return p.length<=3?s:p[p.length-3]+" → "+p[p.length-2]+" → "+p[p.length-1];
+  }
+  private static BitSet bits(JSONArray a){long[] l=new long[a==null?0:a.length()];for(int i=0;i<l.length;i++)l[i]=new java.math.BigInteger(a.optString(i,"0"),16).longValue();return BitSet.valueOf(l);}
+  private static JSONArray bits(BitSet b){JSONArray a=new JSONArray();for(long l:b.toLongArray())a.put(Long.toHexString(l));return a;}
   /** This line was handed to Android Auto, or drawn in Ambient. Whether anybody saw it, the app cannot know. */
   void sent(boolean toCar,int line){if(line>=0)(toCar?car:phone).set(line);}
   void car(boolean on){hadCar|=on;}
   private String json(){
-   try{return new JSONObject().put("s",state).put("w",why).put("f",failures).put("n",net).put("d",drops).put("l",link).put("c",hadCar||!car.isEmpty()?car.cardinality():-1).put("p",phone.cardinality()).toString();}catch(JSONException never){return "{}";}
+   try{return new JSONObject().put("s",state).put("w",why).put("r",rows).put("f",failures).put("n",net).put("d",drops).put("l",link).put("c",hadCar||!car.isEmpty()?car.cardinality():-1).put("p",phone.cardinality()).put("cl",bits(car)).put("pl",bits(phone)).toString();}catch(JSONException never){return "{}";}
   }
  }
  private static Play last;private static String written="";private static long at;
  private static SharedPreferences store(Context c){return c.getSharedPreferences("lyric-log",0);}
+ /** The record of this play, whoever began it. */
+ static Play play(Context c,String id){
+  if(last!=null&&last.id.equals(id))return last;
+  String s=store(c).getString(id,"");if(!s.isEmpty())try{return new Play(id,new JSONObject(s.substring(s.indexOf(' ')+1)));}catch(JSONException|RuntimeException bad){}
+  return new Play(id);
+ }
  /** At every look; written when it changed, no more than once in five seconds. */
  static void note(Context c,Play p){
   long now=SystemClock.elapsedRealtime();
@@ -62,7 +80,7 @@ final class LyricLog {
   String s=x.optString("s"),w=x.optString("w");int f=x.optInt("f"),c=x.optInt("c",-1),p=x.optInt("p");
   StringBuilder b=new StringBuilder(t("Lyrics: ","Lirik: ")).append(
     s.equals("asking")?t("still looking","masih mencari"):s.equals("failed")?t("LRCLIB could not be asked","carian LRCLIB gagal")
-   :s.equals("none")?t("no match on LRCLIB","tiada padanan di LRCLIB"):s.equals("untimed")?t("found, without times","jumpa, tanpa masa")
+   :s.equals("none")?t("nothing usable on LRCLIB","tiada padanan yang boleh diguna di LRCLIB")+(x.optString("r").isEmpty()?"":" ("+x.optString("r")+")"):s.equals("untimed")?t("found, without times","jumpa, tanpa masa")
    :s.equals("differ")?t("found, but the timings differ","jumpa, tapi masa bercanggah"):s.equals("start")?t("found, start of the song not known","jumpa, masa mula lagu belum diketahui")
    :s.equals("title")?t("found, start estimated","jumpa, masa mula anggaran"):s.equals("exact")?t("found, start exact","jumpa, masa mula tepat")
    :s.equals("sung")?t("found, placed by the singing","jumpa, ikut nyanyian"):s.equals("tapped")?t("found, placed by your tap","jumpa, ikut tap"):s);

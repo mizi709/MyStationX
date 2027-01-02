@@ -146,13 +146,15 @@ final class Lyrics {
   say(message(g!=null,song!=null&&song.song()&&!over,answer));
   h.postDelayed(tick,wait);
  }
+ private LyricTitles.Title titled;
  private Long skew;                              // the station's clock less that of the sound, until the sound breaks off
  /** Keeps LyricSide going, and takes from it what it found out. */
  private void beside(LyricTitles.Timing g,long at){
   String plain=LyricSide.plain(a.stream);if(plain==null){if(side==null)side=new LyricSide();side.want(null);if(a.p.isPlaying())side.others(a.stream,SystemClock.elapsedRealtime());return;}
-  if(side==null)side=new LyricSide();
-  long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());if(n!=null)side.newest=n.newest;
-  boolean is=song!=null&&song.song();
+  if(side==null)side=new LyricSide();side.of=plain;
+  long clock=SystemClock.elapsedRealtime();LyricHls.Now n=LyricHls.now(a.p.getCurrentManifest(),a.p.getCurrentPosition());
+  if(n!=null){if(side.newest!=null&&!n.newest.equals(side.newest)&&LyricSide.clock(a.stream,n.newest)){looked=null;skew=null;}side.newest=n.newest;} // it has just come
+  boolean is=song!=null&&song.song();if(song!=null&&song!=titled){titled=song;LyricSide.on(a.stream,song);}
   if(is&&n!=null&&n.url!=null&&at!=Long.MIN_VALUE&&looked!=song){
    looked=song;long here=LyricHls.number(n.url)*LyricHls.PIECE+n.into-at; // from the clock of the sound to the station's own, ms
    if(song.began){
@@ -170,7 +172,7 @@ final class Lyrics {
     }
    }
   }
-  if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE){Long late=side.late(song);if(late!=null){song.at-=late;song.exact=true;}}
+  if(is&&song.began&&!song.exact&&song.at!=Long.MIN_VALUE&&skew!=null){Long late=side.late(song,song.at+skew);if(late!=null){song.at-=late;song.exact=true;}}
   if(is&&song.began)unknown=0;else if(unknown==0)unknown=clock;
   long ahead=Math.max(0,a.p.getTotalBufferedDuration()),since=is&&song.began&&at!=Long.MIN_VALUE&&song.at!=Long.MIN_VALUE?at-song.at+ahead:-1,length=found.isEmpty()?0:found.get(0).length;
   side.want(a.p.getPlayWhenReady()&&LyricSide.worth(saving,since,length,unknown==0?0:clock-unknown,side.caught(clock))?plain:null);
@@ -184,7 +186,7 @@ final class Lyrics {
  private void back(LyricTitles.Title t,String url,long piece){
   final int generation=a.lyricMode.ear.breaks;final LyricCall c=new LyricCall(()->open&&LyricMode.on(a));
   net.execute(()->{
-   long by;try{by=LyricHls.back(url,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
+   long by;try{by=LyricHls.back(url,t,c);}catch(IOException|RuntimeException e){return;}final long ago=by;
    h.post(()->{
     if(!open||song!=t||generation!=a.lyricMode.ear.breaks)return;
     if(ago>=0){from(t,piece-ago);if(song.began&&skew!=null)LyricSide.began(a.stream,song.artist,song.title,Math.round((piece-ago+skew)/(double)LyricHls.PIECE),url);tick();}
@@ -294,14 +296,15 @@ final class Lyrics {
  private String id(){return song==null||!song.song()?"":a.history.play(a,song.artist,song.title);}
  private LyricLog.Play play;private int had;private int failures;private String why="";
  /** What is noted of this play; null when the history has no row for it yet. */
- private LyricLog.Play play(){String i=id();if(i.isEmpty())return null;if(play==null||!play.id.equals(i)){play=new LyricLog.Play(i);had=a.reconnects;}return play;}
+ private LyricLog.Play play(){String i=id();if(i.isEmpty())return null;if(play==null||!play.id.equals(i)){play=LyricLog.play(a,i);had=a.reconnects;}return play;}
  /** A screen says that it got this line. */
  void sent(boolean car,int line){LyricLog.Play p=play();if(p!=null)p.sent(car,line);}
  private void note(int how){
   LyricLog.Play p=play();if(p==null)return;
-  p.state=answer==ASKING?"asking":answer==FAILED?"failed":answer==NONE||found.isEmpty()?"none":found.get(0).untimed?"untimed":how==LyricSheet.FREE?found.get(0).rival&&!found.get(0).guess?"differ":"start"
+  if(answer!=ASKING)p.state=answer==FAILED?"failed":answer==NONE||found.isEmpty()?"none":found.get(0).untimed?"untimed":how==LyricSheet.FREE?found.get(0).rival&&!found.get(0).guess?"differ":"start"
    :picked?"tapped":shown!=null?"sung":song.exact?"exact":"title";
-  p.drops=Math.max(0,a.reconnects-had);p.link=LyricSide.plain(a.stream)!=null?"HLS":"ICY";p.failures=failures;p.why=why;p.net=way+(saving?" · Data Saver":"");p.car(a.lyricCar.connected!=0&&a.lyricCar.follow==this);LyricLog.note(a,p);
+  if(a.reconnects>had)p.drops+=a.reconnects-had;had=a.reconnects;p.failures+=failures;failures=0;if(!why.isEmpty())p.why=why;p.rows=answer==NONE?LyricSource.none(rows):"";
+  p.link=LyricLog.Play.then(p.link,LyricSide.plain(a.stream)!=null?"HLS":"ICY");p.net=LyricLog.Play.then(p.net,way+(saving?" · Data Saver":""));p.car(a.lyricCar.connected!=0&&a.lyricCar.follow==this);LyricLog.note(a,p);
  }
  /** What to tell the listener while there are no lyrics; empty when there is nothing to tell. */
  static String message(boolean station,boolean song,int answer){
