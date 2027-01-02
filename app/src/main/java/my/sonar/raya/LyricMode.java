@@ -64,7 +64,7 @@ final class LyricMode {
    boolean change=(l!=null)!=(lyrics.lines!=null);if(l==null&&lyrics.hasFocus())a.toggle.requestFocus();
    lyrics.lines(l);how=-1;if(change)room(l!=null);label();
   }
-  public void line(int i){lyrics.at(i,how);}
+  public void line(int i){lyrics.at(i,how);Lyrics f=follow;if(f!=null&&how!=LyricSheet.FREE)f.sent(false,i);}
   public void place(int h){if(h==how)return;how=h;if(h==LyricSheet.FREE)lyrics.at(-1,h);label();}
   public void state(String s){said=s;label();}
   private TextView why;

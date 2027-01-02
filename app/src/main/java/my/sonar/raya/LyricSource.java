@@ -69,6 +69,14 @@ final class LyricSource {
    catch(Exception e){shelf=LyricShelf.take(key,true);if(shelf==null)throw e;c.detail="Kept, old";return shelf;}
   }
  }
+ /** In a word why a look-up failed. What the server answered is one thing, that there was no answer another. */
+ static String why(String detail,Exception e){
+  java.util.regex.Matcher m=java.util.regex.Pattern.compile("HTTP (\\d+)").matcher(detail+" "+e.getMessage());if(detail.contains("Rate limited"))return Library.ms?"server minta tunggu":"server asked to wait";
+  if(m.find()&&!m.group(1).equals("200"))return "HTTP "+m.group(1);
+  if(e instanceof SocketTimeoutException)return "timeout";
+  if(e instanceof UnknownHostException||e instanceof ConnectException||e instanceof NoRouteToHostException)return Library.ms?"tiada sambungan":"no connection";
+  return e.getClass().getSimpleName();
+ }
  private static void out(String key,String artist,String title,String a,String t,LyricCall c)throws Exception{
    if(SystemClock.elapsedRealtime()<blocked){c.detail="Rate limited";throw new IOException("asked to wait");}
    List<LyricLines> out=Collections.emptyList();LyricLines words=null;Set<String> asked=new HashSet<>();

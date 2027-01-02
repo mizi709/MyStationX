@@ -223,6 +223,7 @@ final class LyricCar implements SharedPreferences.OnSharedPreferenceChangeListen
   if(s.equals(line))return;long time=SystemClock.elapsedRealtime();
   if(!s.startsWith(PAUSE)){long wait=shown+REST-time;if(shown!=0&&wait>0){h.postDelayed(put,wait);return;}shown=time;}
   LyricTitles.Title t=follow.song;line=s;name=t==null?"":t.artist+"  •  "+t.title;a.line();
+  if(lyrics!=null&&!lyrics.untimed&&at>=0&&!s.startsWith(PAUSE))follow.sent(true,at);
  }
 
  /**
